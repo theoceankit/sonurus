@@ -1,5 +1,4 @@
 import json
-import os
 import sqlite3
 from datetime import datetime, date, timedelta
 
@@ -457,7 +456,7 @@ class TranscriptStorageService:
 
             speaker_ids = [s for s in (speaker_ids_str or "").split(",") if s]
             duration_str = _fmt_duration(duration_sec or 0)
-            title = title_db or os.path.splitext(os.path.basename(audio_file))[0]
+            title = search_index.shown_title(title_db, audio_file)
 
             records.append({
                 "id":         db_id,
@@ -507,7 +506,7 @@ class TranscriptStorageService:
         if row is None:
             return None
         db_id, title, audio_file, created_at, duration = row
-        return {"id": db_id, "title": title or os.path.splitext(os.path.basename(audio_file))[0],
+        return {"id": db_id, "title": search_index.shown_title(title, audio_file),
                 "created_at": created_at or "", "duration_sec": duration or 0.0}
 
     def speaker_stats(self) -> dict[str, dict]:
@@ -552,7 +551,7 @@ class TranscriptStorageService:
         return [
             {
                 "id": db_id,
-                "title": title or os.path.splitext(os.path.basename(audio_file))[0],
+                "title": search_index.shown_title(title, audio_file),
                 "audio_file": audio_file,
                 "created_at": created_at or "",
                 "segments": segments,
