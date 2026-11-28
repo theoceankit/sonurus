@@ -31,8 +31,10 @@
 //       {"names": true, "holders": [{"pid": 1234, "app_id": "zoom", "name": "Zoom"}]}
 //       A holder is the process of an active audio session on any active input
 //       device (the system sounds session and this process left out). app_id
-//       is its exe name in lower case without the extension, name the exe's
-//       FileDescription (or the exe name). An app hosted in WebView2 is named
+//       is its exe name in lower case without the extension. name is what
+//       the Start menu calls a packaged app, else the exe's FileDescription,
+//       else the exe name; a FileDescription that is a file name
+//       ("SoundRec.exe") does not count. An app hosted in WebView2 is named
 //       after the app that hosts it. Session, device and state notifications
 //       wake the watch at once; it also looks once a second. Stops on a "stop"
 //       line or EOF on stdin, like a recording. Needs no permission: it opens
@@ -50,6 +52,8 @@
 #include <functiondiscoverykeys_devpkey.h>
 #include <tlhelp32.h>
 #include <winver.h>
+#include <appmodel.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -62,6 +66,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "app_name.h"
 
 namespace {
 
@@ -527,20 +533,6 @@ std::wstring process_path(DWORD pid) {
   return path;
 }
 
-// "C:\\Program Files\\Zoom\\bin\\Zoom.exe" → "Zoom"
-std::wstring exe_stem(const std::wstring& path) {
-  const size_t slash = path.find_last_of(L"\\/");
-  std::wstring name = slash == std::wstring::npos ? path : path.substr(slash + 1);
-  const size_t dot = name.find_last_of(L'.');
-  if (dot != std::wstring::npos && dot > 0) name.erase(dot);
-  return name;
-}
-
-std::wstring lower(std::wstring s) {
-  for (auto& c : s) c = static_cast<wchar_t>(std::towlower(c));
-  return s;
-}
-
 std::wstring file_description(const std::wstring& path) {
   DWORD ignored = 0;
   const DWORD size = GetFileVersionInfoSizeW(path.c_str(), &ignored);
@@ -567,12 +559,34 @@ std::wstring file_description(const std::wstring& path) {
     UINT len = 0;
     if (!VerQueryValueW(data.data(), key.c_str(), reinterpret_cast<void**>(&value), &len) || !value || len < 2)
       continue;
-    std::wstring text(value);
-    const size_t first = text.find_first_not_of(L" \t");
-    const size_t last = text.find_last_not_of(L" \t");
-    if (first != std::wstring::npos) return text.substr(first, last - first + 1);
+    const std::wstring text = trimmed(value);
+    if (!text.empty()) return text;
   }
   return {};
+}
+
+// The name the Start menu shows for a packaged app (one from the Microsoft
+// Store, or the new Teams), in the user's language: "Voice Recorder" for
+// SoundRec.exe. Empty for an ordinary program.
+std::wstring package_display_name(DWORD pid) {
+  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process) return {};
+  wchar_t aumid[256];  // an AppUserModelID is at most 130 characters
+  UINT32 length = sizeof aumid / sizeof aumid[0];
+  const LONG found = GetApplicationUserModelId(process, &length, aumid);
+  CloseHandle(process);
+  if (found != ERROR_SUCCESS) return {};
+  const std::wstring item = std::wstring(L"shell:AppsFolder\\") + aumid;
+  IShellItem* app = nullptr;
+  if (FAILED(SHCreateItemFromParsingName(item.c_str(), nullptr, IID_PPV_ARGS(&app)))) return {};
+  std::wstring name;
+  wchar_t* display = nullptr;
+  if (SUCCEEDED(app->GetDisplayName(SIGDN_NORMALDISPLAY, &display)) && display) {
+    if (aumid != std::wstring(display)) name = display;
+    CoTaskMemFree(display);
+  }
+  app->Release();
+  return name;
 }
 
 DWORD parent_pid(DWORD pid) {
@@ -602,10 +616,9 @@ bool describe(DWORD pid, Holder* holder) {
   }
   const std::wstring stem = exe_stem(path);
   if (stem.empty()) return false;
-  const std::wstring description = file_description(path);
   holder->pid = pid;
   holder->app_id = utf8(lower(stem).c_str());
-  holder->name = utf8((description.empty() ? stem : description).c_str());
+  holder->name = utf8(app_display_name(package_display_name(host), file_description(path), path).c_str());
   return true;
 }
 
