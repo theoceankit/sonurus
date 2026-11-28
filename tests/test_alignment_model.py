@@ -6,7 +6,7 @@ the third constructor parameter alignment_models_dir.
 """
 import threading
 from pathlib import Path
-from unittest.mock import patch, call
+from unittest.mock import patch
 
 import pytest
 

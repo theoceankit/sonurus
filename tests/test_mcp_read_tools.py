@@ -42,9 +42,6 @@ def services(tmp_path):
     app.dependency_overrides.pop(get_memory_service, None)
 
 
-ANSWERS: list[str] = []
-
-
 async def _session(calls):
     async with mcp_endpoint.running(), httpx2.AsyncClient(
         transport=httpx2.ASGITransport(app=app), base_url="http://127.0.0.1:8000"

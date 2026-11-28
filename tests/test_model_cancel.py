@@ -13,7 +13,7 @@ import time
 import uuid
 from asyncio import CancelledError
 from pathlib import Path
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient

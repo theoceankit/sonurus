@@ -29,8 +29,6 @@ FIREFOX = {"application.name": "Firefox", "application.process.id": "2200",
            "application.process.binary": "firefox", "media.name": "AudioStream"}
 PEAK = {"application.name": "Volume Control", "application.id": "org.PulseAudio.pavucontrol",
         "application.process.id": "3300", "application.process.binary": "pavucontrol", "media.name": "Peak detect"}
-OWN_PAREC = {"application.name": "parec", "application.process.id": "4400",
-             "application.process.binary": "parec", "media.name": "parec"}
 
 
 # ── Linux: pactl output ──────────────────────────────────────────────────────
