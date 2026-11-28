@@ -1,6 +1,6 @@
 // How the microphone watch names an app, apart from the Windows calls that
 // gather the candidates, so it builds and is tested on any system
-// (tests/native/capture_app_name.cpp).
+// (tests/build/capture-app-name.cpp).
 
 #pragma once
 
