@@ -131,14 +131,6 @@ def test_patch_handle_of_an_unnamed_speaker_is_refused(client):
     assert r.json()["code"] == "handle_needs_name"
 
 
-def test_rename_route_moves_an_automatic_handle(client):
-    spk = _unnamed()  # the route renames speakers with a voice profile only
-    client.patch(f"/speakers/{spk}", json={"name": "Ivan Petrov"})
-    assert _row(client, spk)["handle"] == "ivan.petrov"
-    assert client.post(f"/speakers/{spk}/rename", json={"name": "Ivan Sidorov"}).status_code == 204
-    assert _row(client, spk)["handle"] == "ivan.sidorov"
-
-
 def test_deleted_speaker_frees_its_handle(client):
     first = _named("Ivan Petrov")
     second = _named("Ivan Petrov")

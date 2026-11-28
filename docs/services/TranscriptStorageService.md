@@ -238,7 +238,7 @@ Deletes the transcript's note, if it has one, and its blocks in the search index
 
 ### `reindex_notes_mentioning(speaker_id)`
 
-Indexes again the notes that mention a speaker, so that a mention is found by the name the speaker has now. Called after a speaker's name changes (`PATCH /speakers/{id}`, `POST /speakers/{id}/rename`) and by `CommitService.merge_speaker()` for the speaker kept, who may take the merged one's name.
+Indexes again the notes that mention a speaker, so that a mention is found by the name the speaker has now. Called after a speaker's name changes (`PATCH /speakers/{id}`) and by `CommitService.merge_speaker()` for the speaker kept, who may take the merged one's name.
 
 ---
 

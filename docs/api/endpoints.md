@@ -721,16 +721,6 @@ Changes the display name, color and/or handle. At least one field is required.
 
 Works for any speaker listed by `GET /speakers`, including one that only has segments (naming it makes it recognized and gives it a handle). A `name`, new or the same, then has `CommitService.commit_speaker()` recompute the speaker's voice profile from their segments with embeddings, as an assignment in the editor does: a voice no job recognized has segments but no profile, and without one the next recording would not recognize the speaker. A speaker with no such segments gets no profile. `color_index` and `handle` alone never touch the profile. Returns `200` with the updated `GET /speakers` row, `400` for an empty body, `404` for an unknown id.
 
-### `POST /speakers/{id}/rename`
-
-`id` must be a UUID in `speaker_embeddings`.
-
-```json
-{ "name": "Alice Ivanova" }
-```
-
-Returns `204`. Returns `404` if speaker is not in `known_speakers`. Only updates `speaker_names` and a handle that follows the name — does not touch the embedding or count. Kept for compatibility; new code uses `PATCH /speakers/{id}`.
-
 ### Speaker handles
 
 A handle is the speaker's unique id for people, as in `@ivan.petrov`, next to a display name that may repeat. The backend alone makes handles (`app/services/speaker_handle.py`):

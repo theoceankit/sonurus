@@ -157,7 +157,7 @@ Called only from `CommitService`.
 
 ### `save_names_only()`
 
-Persists names changed by `set_name()` since the last save (including speakers without an embedding) to `speaker_names` without touching `speaker_embeddings`. Each of those speakers whose handle was not set by hand then gets the handle made from the new name. Called from `PATCH /speakers/{id}`, `POST /speakers/{id}/rename` and the assign-by-name path.
+Persists names changed by `set_name()` since the last save (including speakers without an embedding) to `speaker_names` without touching `speaker_embeddings`. Each of those speakers whose handle was not set by hand then gets the handle made from the new name. Called from `PATCH /speakers/{id}` and the assign-by-name path.
 
 ---
 

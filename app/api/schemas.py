@@ -412,15 +412,6 @@ class JobDeleted(BaseModel):
     deleted: bool
 
 
-class RenameRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=128)
-
-    @field_validator('name', mode='before')
-    @classmethod
-    def strip_name(cls, v: str) -> str:
-        return v.strip() if isinstance(v, str) else v
-
-
 class SpeakerAssignmentRequest(BaseModel):
     """The segments that change, all together, by their start, and exactly one of:
     an existing speaker_id, or speaker_name to create a new speaker. color_index

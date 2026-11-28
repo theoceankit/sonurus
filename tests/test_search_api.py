@@ -317,12 +317,3 @@ def test_a_speaker_renamed_in_the_speakers_window_is_found_in_notes_by_the_new_n
     assert client.patch(f"/speakers/{MASHA}", json={"name": "Мария"}).status_code == 200
     assert _snippets(client, "мария") == {"Мария позвонит"}
     assert _snippets(client, "маша") == set()
-
-
-def test_a_speaker_renamed_by_the_rename_route_is_found_in_notes_by_the_new_name(client, lib):
-    lib.name(MASHA, "Маша", "masha")
-    lib.memory.update_embedding(MASHA, np.ones(4, dtype=np.float32))
-    lib.memory.save()
-    _note_mentioning(lib, MASHA)
-    assert client.post(f"/speakers/{MASHA}/rename", json={"name": "Мария"}).status_code == 204
-    assert _snippets(client, "мария") == {"Мария позвонит"}

@@ -23,9 +23,9 @@ Rules that must always hold. Violating any of these corrupts speaker memory or p
 No code other than `CommitService` may call `SpeakerMemoryService.update_embedding()` or write to `speaker_embeddings`.
 
 Permitted exceptions that do not write embeddings:
-- `SpeakerMemoryService.save_names_only()` — writes only `speaker_names` (display names). Called from `PATCH /speakers/{id}`, `POST /speakers/{id}/rename` and via `create_named_speaker()` when a user assigns segments to a new name or creates a speaker with `POST /speakers`.
+- `SpeakerMemoryService.save_names_only()` — writes only `speaker_names` (display names). Called from `PATCH /speakers/{id}` and via `create_named_speaker()` when a user assigns segments to a new name or creates a speaker with `POST /speakers`.
 - `SpeakerMemoryService.set_color()` — writes only `speaker_meta` (palette color). Called from `PATCH /speakers/{id}` and, with the optional `color_index`, when `POST /transcripts/{id}/speaker-assignments` creates a speaker by name.
-- `SpeakerMemoryService.set_handle()` and the handle that `save_names_only()` makes from a new name — write only `speaker_meta` (handle). Called from `PATCH /speakers/{id}`, `POST /speakers/{id}/rename` and when a speaker is created by name.
+- `SpeakerMemoryService.set_handle()` and the handle that `save_names_only()` makes from a new name — write only `speaker_meta` (handle). Called from `PATCH /speakers/{id}` and when a speaker is created by name.
 - `SpeakerMemoryService.set_photo()` and `remove_photo()` — write only `speaker_meta` (photo) and the photo file in `speaker_photos/`. Called from `PUT` and `DELETE /speakers/{id}/photo`.
 - `SpeakerMemoryService.remove_speaker()` — deletes a speaker (embedding, names, color, handle, photo) from memory and DB. Called only through `CommitService`: `recompute_or_remove()` and `release_speaker()` drop unnamed speakers left without segments, `release_speaker()` also a speaker an undone assignment created, `delete_speaker()` (`DELETE /speakers/{id}`) first unassigns the speaker's segments so nothing can recompute the profile back, and `merge_speaker()` (`POST /speakers/{id}/merge`) first moves them to the speaker who stays.
 - `SpeakerMemoryService.take_identity()` — gives one speaker the names, colour, handle and photo of another; writes only `speaker_names` and `speaker_meta`. Called only through `CommitService.merge_speaker()`, for a speaker without a name who takes the merged speaker's.
@@ -141,7 +141,7 @@ After any write, `search_segments`, `search_titles` and `search_notes` hold exac
 
 **Why:** Search answers from the index alone and reads the data only for the hits it returns; a stale row is a hit pointing at text that is not there, a missing one a recording that cannot be found.
 
-**In code:** triggers on `segments` (`app/db/search_index.py`) keep segments, whoever writes them. Titles and notes are written only by `TranscriptStorageService` methods, each of which updates the index in the same transaction (`save`, `update_title`, `save_note`, `delete_note`, `rewrite_note_mentions`, `delete`, `clear`). A note's mention reads as the speaker's current name, so whatever changes a name calls `reindex_notes_mentioning()`: `PATCH /speakers/{id}`, `POST /speakers/{id}/rename` and `CommitService.merge_speaker()`. New code that writes a title or a note, or changes a speaker's name, does the same. `tests/test_search_index.py` covers every path.
+**In code:** triggers on `segments` (`app/db/search_index.py`) keep segments, whoever writes them. Titles and notes are written only by `TranscriptStorageService` methods, each of which updates the index in the same transaction (`save`, `update_title`, `save_note`, `delete_note`, `rewrite_note_mentions`, `delete`, `clear`). A note's mention reads as the speaker's current name, so whatever changes a name calls `reindex_notes_mentioning()`: `PATCH /speakers/{id}` and `CommitService.merge_speaker()`. New code that writes a title or a note, or changes a speaker's name, does the same. `tests/test_search_index.py` covers every path.
 
 **Target state:** The principle stays.
 
