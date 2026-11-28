@@ -152,12 +152,14 @@ TranscriptBuilder.build()
 TranscriptBuilder.attach_embeddings()
     → segment.embedding populated where possible
 
-user review (Electron editor)
-    → user sets speaker_final on corrected segments
-
-CommitService.commit()
-    → reads speaker_final / speaker_resolved and segment.embedding
-
 TranscriptStorageService.save()
-    → reads all segment fields, writes to the database
+    → writes the effective speaker to segments.speaker_id and the embeddings;
+      after a load it is speaker_resolved, speaker_final = None
+
+CommitService.commit_recognized_speakers()
+    → recomputes the profiles of the recognized speakers from the database
+
+user review (Electron editor)
+    → a speaker change writes segments.speaker_id; CommitService.commit_speaker()
+      and release_speaker() recompute the profiles it touched
 ```

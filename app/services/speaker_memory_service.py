@@ -403,7 +403,7 @@ class SpeakerMemoryService:
 
     Speaker embeddings are persisted in a SQLite database.
     resolve() is a pure function — it never mutates known_speakers.
-    Only CommitService.commit() writes to memory via update_embedding() + save().
+    Only CommitService writes to memory, via update_embedding() + save().
     """
 
     def __init__(self, db_path="speaker_memory.db", threshold=SPEAKER_SIMILARITY_THRESHOLD, photos_dir=None):

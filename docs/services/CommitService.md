@@ -13,9 +13,10 @@ It recomputes speaker embeddings from all segments stored in the database and up
 ## Position in the pipeline
 
 ```
-User review (speaker assigned in the editor)
+Job saved (commit_recognized_speakers), or a speaker changed
+in the editor (commit_speaker, release_speaker, ...)
     ↓
-CommitService.commit(transcript)
+CommitService
     ↓ queries all DB segments per speaker
     ↓ averages embeddings
     memory.update_embedding()

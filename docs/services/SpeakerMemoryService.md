@@ -10,7 +10,7 @@ Diarization produces unstable IDs (`SPEAKER_00`, `SPEAKER_01`) that change from 
 
 **Key contracts:**
 - `resolve()` is a pure function — it never writes to memory
-- Memory is only written via `CommitService.commit()`
+- Memory is only written via `CommitService` (`update_embedding()` + `save()`)
 
 ---
 
@@ -111,7 +111,7 @@ Matches new speakers against known ones using **exclusive greedy matching**.
 }
 ```
 
-**Important:** this method never modifies `self.known_speakers`. Only `CommitService.commit()` may update memory.
+**Important:** this method never modifies `self.known_speakers`. Only `CommitService` may update memory.
 
 ---
 
@@ -247,8 +247,9 @@ SpeakerMemoryService.resolve_with_scores()
 TranscriptBuilder.build()
     → Transcript (speaker_resolved populated)
 
-... after user review ...
-
-CommitService.commit()
+TranscriptStorageService.save()
+    ↓
+CommitService.commit_recognized_speakers(), and after each speaker change
+in the editor commit_speaker() / release_speaker()
     → SpeakerMemoryService.update_embedding() + save()
 ```
