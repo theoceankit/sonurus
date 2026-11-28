@@ -21,6 +21,7 @@ from app.api.schemas import (
     NoteResponse, NoteRequest, NoteSaved, NoteConflictResponse, NoteWriterKind,
 )
 from app.services.audio_store import discard_levels
+from app.services.transcript_text import effective_speaker
 from app.services.speaker_candidates import is_possible_match, possible_match_candidates, rank_candidates, voice_centroid
 from app.services.voice_sample import pick_voice_sample
 from app.services.waveform import WINDOWS_PER_SECOND, WaveformError, bar_levels, ensure_levels
@@ -28,12 +29,6 @@ from app.services.waveform import WINDOWS_PER_SECOND, WaveformError, bar_levels,
 router = APIRouter(prefix="/transcripts", tags=["transcripts"])
 
 log = get_logger("TranscriptsAPI")
-
-
-def _effective_speaker(seg) -> str:
-    if seg.unassigned:
-        return UNASSIGNED
-    return seg.speaker_final or seg.speaker_resolved or seg.speaker_raw
 
 
 def _recompute_after_delete(speaker_ids, memory, storage) -> None:
@@ -166,7 +161,7 @@ def get_transcript_audio(
     """The audio file of a recording, with Range requests for seeking. The path
     comes from the database only."""
     try:
-        audio_path = storage.load(transcript_id, with_embeddings=False).audio_path
+        audio_path = storage.audio_file(transcript_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Transcript not found")
     if not audio_path or not os.path.isfile(audio_path):
@@ -196,7 +191,7 @@ def get_transcript_waveform(
     if end is not None and end <= start:
         raise HTTPException(status_code=422, detail="end must be after start")
     try:
-        audio_path = storage.load(transcript_id, with_embeddings=False).audio_path
+        audio_path = storage.audio_file(transcript_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Transcript not found")
     if not audio_path or not os.path.isfile(audio_path):
@@ -235,7 +230,7 @@ def get_speaker_candidates(
     profiles = {spk_id: memory.known_speakers[spk_id] for spk_id in names}
 
     matches = storage.speaker_matches(transcript_id)
-    speakers = dict.fromkeys(_effective_speaker(seg) for seg in t.segments)
+    speakers = dict.fromkeys(effective_speaker(seg) for seg in t.segments)
     result = {}
     for spk_id in speakers:
         # Unassigned segments may mix several voices — nothing to compare.
@@ -394,7 +389,7 @@ def delete_transcript(
     except ValueError:
         raise HTTPException(status_code=404, detail="Transcript not found")
     storage.delete(transcript_id)
-    _recompute_after_delete({_effective_speaker(s) for s in t.segments}, memory, storage)
+    _recompute_after_delete({effective_speaker(s) for s in t.segments}, memory, storage)
     _delete_owned_recording(t.audio_path, storage)
 
 
@@ -433,7 +428,7 @@ def assign_speaker(
     storage.set_segments_speaker(transcript_id, [(seg.start, seg.end) for seg in segments], to_spk_id)
     commit_svc = CommitService(memory, storage)
     commit_svc.commit_speaker(to_spk_id)
-    for from_spk_id in {_effective_speaker(seg) for seg in segments} - {to_spk_id}:
+    for from_spk_id in {effective_speaker(seg) for seg in segments} - {to_spk_id}:
         commit_svc.release_speaker(from_spk_id, transcript_id)
     return SpeakerAssignmentResponse(speaker_id=to_spk_id)
 
@@ -462,7 +457,7 @@ def undo_speaker_assignment(
         transcript_id,
         [(seg.start, seg.end) for seg in segments],
         body.speaker_id,
-        {_effective_speaker(seg) for seg in segments},
+        {effective_speaker(seg) for seg in segments},
         body.created_speaker_id,
     )
 
@@ -499,4 +494,4 @@ def delete_segment(
     if seg is None:
         raise HTTPException(status_code=404, detail="Segment not found")
     storage.delete_segment(transcript_id, start, seg.end)
-    _recompute_after_delete({_effective_speaker(seg)}, memory, storage)
+    _recompute_after_delete({effective_speaker(seg)}, memory, storage)

@@ -636,23 +636,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/speakers/{speaker_id}/rename": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Rename Speaker */
-        post: operations["rename_speaker_speakers__speaker_id__rename_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/speakers/{speaker_id}/sample": {
         parameters: {
             query?: never;
@@ -1474,11 +1457,6 @@ export interface components {
             code: "whisper_model_missing" | "diarization_model_missing" | "alignment_model_missing" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "transcript_not_diarized" | "note_version_conflict";
             /** Detail */
             detail: string;
-        };
-        /** RenameRequest */
-        RenameRequest: {
-            /** Name */
-            name: string;
         };
         /**
          * SearchHit
@@ -3144,39 +3122,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SpeakerResponse"];
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    rename_speaker_speakers__speaker_id__rename_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                speaker_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RenameRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {

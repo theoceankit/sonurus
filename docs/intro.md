@@ -49,9 +49,9 @@ copy imported audio → transcribe → extract_all → resolve → build → att
 | 3 | `SpeakerMemoryService.resolve()` | Cosine similarity matching against known speakers — pure function, no writes |
 | 4 | `TranscriptBuilder.build()` | Assembles `Transcript` from raw ML output |
 | 5 | `TranscriptBuilder.attach_embeddings()` | Attaches per-segment embeddings via overlap matching |
-| 6 | Review | Transcript editor + speaker reassignment |
-| 7 | `CommitService.commit()` | Aggregates embeddings by final speaker, updates `speaker_memory.db` |
-| 8 | `TranscriptStorageService.save()` | Persists transcript and segments to SQLite |
+| 6 | `TranscriptStorageService.save()` | Persists transcript and segments to SQLite |
+| 7 | `CommitService.commit_recognized_speakers()` | Recomputes, from the database, the profiles of the known speakers recognized in the recording |
+| 8 | Review | Transcript editor; each speaker change recomputes the profiles it touches (`CommitService.commit_speaker()`, `release_speaker()`) |
 
 Every import and live recording becomes a job in the **transcription queue** ([Transcription Queue](services/TranscriptionQueue.md)): jobs are persisted and run one at a time in the background, and the queue can be paused, reordered and retried. Steps 1–5 run in a child process that is stopped at once when the queue pauses ([Pipeline Process](services/PipelineProcess.md)); saving and speaker commits happen in the backend.
 
@@ -88,7 +88,7 @@ Stored in `speaker_memory.db` (SQLite, location: `$SONORUS_DATA_DIR`):
 ## Architecture rules
 
 1. **`resolve()` is a pure function** — returns a `SPEAKER_XX → id` mapping, never writes to memory.
-2. **Only `CommitService.commit()` writes to speaker memory** — no other code calls `save()`.
+2. **Only `CommitService` writes to speaker memory**, through `update_embedding()` and `save()` — no other code calls `save()`.
 3. **`speaker_final` always wins** over `speaker_resolved` and `speaker_raw`.
 
 ---

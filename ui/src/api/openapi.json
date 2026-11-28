@@ -1309,21 +1309,6 @@
         "title": "RefusalResponse",
         "type": "object"
       },
-      "RenameRequest": {
-        "properties": {
-          "name": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "RenameRequest",
-        "type": "object"
-      },
       "SearchHit": {
         "description": "One match: in the title, a segment or a block (paragraph, list item) of\nthe note. start, end and the speaker are those of a segment, else null; a\nsegment of no speaker is unassigned. highlights are [start, end) ranges of\nthe matches in snippet.",
         "properties": {
@@ -4013,51 +3998,6 @@
           }
         },
         "summary": "Set Speaker Photo",
-        "tags": [
-          "speakers"
-        ]
-      }
-    },
-    "/speakers/{speaker_id}/rename": {
-      "post": {
-        "operationId": "rename_speaker_speakers__speaker_id__rename_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "speaker_id",
-            "required": true,
-            "schema": {
-              "title": "Speaker Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RenameRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Rename Speaker",
         "tags": [
           "speakers"
         ]

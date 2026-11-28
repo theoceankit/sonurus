@@ -15,7 +15,7 @@ from app.api.dependencies import (
 )
 from app.api.refusals import Refusal
 from app.api.schemas import (
-    SpeakerResponse, RenameRequest, SpeakerCreateRequest, SpeakerUpdateRequest, HandleFormatBody, HandleSuggestionResponse,
+    SpeakerResponse, SpeakerCreateRequest, SpeakerUpdateRequest, HandleFormatBody, HandleSuggestionResponse,
     RefusalResponse, SpeakerDeleteResponse, SpeakerMergeRequest, SpeakerMergeResponse, SpeakerTranscriptItem, SpeakerSampleResponse,
 )
 
@@ -164,20 +164,6 @@ def update_speaker(
     if body.color_index is not None:
         memory.set_color(speaker_id, body.color_index)
     return _speaker_response(speaker_id, memory, stats)
-
-
-@router.post("/{speaker_id}/rename", status_code=204)
-def rename_speaker(
-    speaker_id: str,
-    body: RenameRequest,
-    memory: SpeakerMemoryService = Depends(get_memory_service),
-    storage: TranscriptStorageService = Depends(get_storage_service),
-):
-    if speaker_id not in memory.known_speakers:
-        raise HTTPException(status_code=404, detail="Speaker not found")
-    memory.set_name(speaker_id, body.name)
-    memory.save_names_only()
-    storage.reindex_notes_mentioning(speaker_id)
 
 
 @router.delete("/{speaker_id}", response_model=SpeakerDeleteResponse)

@@ -794,6 +794,23 @@ def test_update_title_missing_id_returns_false(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# audio_file(db_id)
+# ---------------------------------------------------------------------------
+
+def test_audio_file_of_one_transcript(tmp_path):
+    svc = make_service(tmp_path)
+    svc.save(make_transcript(audio_path="/data/recordings/a.wav"))
+    db_id = svc.save(make_transcript(audio_path="/data/recordings/b.mp3"))
+
+    assert svc.audio_file(db_id) == "/data/recordings/b.mp3"
+
+
+def test_audio_file_of_an_unknown_transcript_raises(tmp_path):
+    with pytest.raises(ValueError):
+        make_service(tmp_path).audio_file(999)
+
+
+# ---------------------------------------------------------------------------
 # audio_files()
 # ---------------------------------------------------------------------------
 

@@ -6,8 +6,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-NITE = "{http://nite.sourceforge.net/}"
-
 
 @dataclass(frozen=True)
 class Speaker:

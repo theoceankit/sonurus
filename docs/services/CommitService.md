@@ -13,9 +13,10 @@ It recomputes speaker embeddings from all segments stored in the database and up
 ## Position in the pipeline
 
 ```
-User review (speaker assigned in the editor)
+Job saved (commit_recognized_speakers), or a speaker changed
+in the editor (commit_speaker, release_speaker, ...)
     ↓
-CommitService.commit(transcript)
+CommitService
     ↓ queries all DB segments per speaker
     ↓ averages embeddings
     memory.update_embedding()
@@ -35,9 +36,9 @@ Any other code writing to `known_speakers` or calling `memory.save()` violates t
 - Only after user review is the final speaker assignment known
 
 Permitted exceptions that do not write embeddings:
-- `SpeakerMemoryService.save_names_only()` — writes only `speaker_names`. Called from `PATCH /speakers/{id}`, `POST /speakers/{id}/rename` and via `create_named_speaker()` when segments are assigned to a new name or a speaker is created with `POST /speakers`.
+- `SpeakerMemoryService.save_names_only()` — writes only `speaker_names`. Called from `PATCH /speakers/{id}` and via `create_named_speaker()` when segments are assigned to a new name or a speaker is created with `POST /speakers`.
 - `SpeakerMemoryService.set_color()` — writes only `speaker_meta`. Called from `PATCH /speakers/{id}` and when an assign endpoint creates a speaker by name with `color_index`.
-- `SpeakerMemoryService.set_handle()` and the handle `save_names_only()` makes from a new name — write only `speaker_meta`. Called from `PATCH /speakers/{id}`, `POST /speakers/{id}/rename` and when a speaker is created by name.
+- `SpeakerMemoryService.set_handle()` and the handle `save_names_only()` makes from a new name — write only `speaker_meta`. Called from `PATCH /speakers/{id}` and when a speaker is created by name.
 - `SpeakerMemoryService.remove_speaker()` — deletes a speaker's profile, names, color and handle; called only through `CommitService` (`recompute_or_remove()`, `release_speaker()`, `delete_speaker()`, `merge_speaker()`).
 - `SpeakerMemoryService.take_identity()` — moves one speaker's names, colour, handle and photo to another; writes only `speaker_names` and `speaker_meta`. Called only by `merge_speaker()`.
 - `SpeakerMemoryService.clear()` — full data reset (`POST /data/reset`).

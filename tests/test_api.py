@@ -201,25 +201,6 @@ def test_list_speakers_after_commit(client):
     assert speakers[0]["name"] == "Alice"
 
 
-def test_rename_speaker(client):
-    """POST /speakers/{id}/rename sets the display name for a speaker UUID."""
-    memory = app.dependency_overrides[get_memory_service]()
-    spk_uuid = str(uuid_module.uuid4())
-    memory.update_embedding(spk_uuid, np.array([1.0, 0.0, 0.0], dtype=np.float32))
-    memory.save()
-
-    r = client.post(f"/speakers/{spk_uuid}/rename", json={"name": "Alice Ivanova"})
-    assert r.status_code == 204
-
-    memory2 = app.dependency_overrides[get_memory_service]()
-    assert memory2.get_name(spk_uuid) == "Alice Ivanova"
-
-
-def test_rename_speaker_not_found(client):
-    r = client.post("/speakers/ghost/rename", json={"name": "Ghost"})
-    assert r.status_code == 404
-
-
 def _client_with_shared_memory(tmp_path):
     """
     Return (TestClient, memory_instance) where the same SpeakerMemoryService
@@ -242,7 +223,7 @@ def _client_with_shared_memory(tmp_path):
 
 
 def test_rename_does_not_change_embedding(tmp_path):
-    """POST /speakers/{id}/rename must not touch the embedding blob in
+    """PATCH /speakers/{id} with a name must not touch the embedding blob in
     speaker_embeddings.
 
     Uses a shared (long-lived) memory instance to mirror production behaviour.
@@ -280,8 +261,8 @@ def test_rename_does_not_change_embedding(tmp_path):
         # Do NOT call memory.save() — only CommitService is allowed to do that.
         # Now memory.known_speakers["spk_aaa"] differs from what is in the DB.
 
-        r = tc.post("/speakers/spk_aaa/rename", json={"name": "Alice"})
-        assert r.status_code == 204
+        r = tc.patch("/speakers/spk_aaa", json={"name": "Alice"})
+        assert r.status_code == 200
 
         blob_after = _read_blob()
         assert blob_after is not None, "Speaker row disappeared after rename"
@@ -294,7 +275,7 @@ def test_rename_does_not_change_embedding(tmp_path):
 
 
 def test_rename_does_not_inflate_count(tmp_path):
-    """POST /speakers/{id}/rename must not touch the count column in
+    """PATCH /speakers/{id} with a name must not touch the count column in
     speaker_embeddings.
 
     Uses a shared (long-lived) memory instance to mirror production behaviour.
@@ -318,8 +299,8 @@ def test_rename_does_not_inflate_count(tmp_path):
         memory.update_embedding("spk_aaa", emb2)
         # memory.known_counts["spk_aaa"] is now 2; DB still has 1.
 
-        r = tc.post("/speakers/spk_aaa/rename", json={"name": "Alice"})
-        assert r.status_code == 204
+        r = tc.patch("/speakers/spk_aaa", json={"name": "Alice"})
+        assert r.status_code == 200
 
         with _sqlite3.connect(db_path) as conn:
             row = conn.execute(
@@ -781,11 +762,6 @@ def test_patch_speaker_rejects_invalid_body(client, body):
 
 def test_patch_unknown_speaker_returns_404(client):
     assert client.patch(f"/speakers/{_BOB}", json={"name": "X"}).status_code == 404
-
-
-def test_rename_allows_a_name_another_speaker_has(client):
-    _speakers_fixture()
-    assert client.post(f"/speakers/{_BOB}/rename", json={"name": "Alice"}).status_code == 204
 
 
 _NEW_VOICE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"

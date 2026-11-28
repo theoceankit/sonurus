@@ -40,7 +40,6 @@ def make_transcript(segments=None, audio_path="files/test.wav", language="en"):
 
 EMB_4D = np.array([0.1, 0.2, 0.3, 0.4], dtype=np.float32)
 EMB_4D_B = np.array([0.9, 0.8, 0.7, 0.6], dtype=np.float32)
-EMB_4D_C = np.array([0.5, 0.5, 0.5, 0.5], dtype=np.float32)
 
 
 # ---------------------------------------------------------------------------

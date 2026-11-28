@@ -1,5 +1,4 @@
 import json
-import os
 import sqlite3
 from datetime import datetime, date, timedelta
 
@@ -321,6 +320,15 @@ class TranscriptStorageService:
                 "SELECT COUNT(*) FROM transcriptions WHERE audio_file = ?", (audio_file,)
             ).fetchone()[0]
 
+    def audio_file(self, db_id: int) -> str | None:
+        """The audio path of one transcription, without reading its segments.
+        Raises ValueError for an unknown id, as load() does."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT audio_file FROM transcriptions WHERE id = ?", (db_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Transcription {db_id} not found")
+        return row[0]
+
     def audio_files(self) -> set[str]:
         """Every audio path referenced by a transcript."""
         with self._connect() as conn:
@@ -448,7 +456,7 @@ class TranscriptStorageService:
 
             speaker_ids = [s for s in (speaker_ids_str or "").split(",") if s]
             duration_str = _fmt_duration(duration_sec or 0)
-            title = title_db or os.path.splitext(os.path.basename(audio_file))[0]
+            title = search_index.shown_title(title_db, audio_file)
 
             records.append({
                 "id":         db_id,
@@ -498,7 +506,7 @@ class TranscriptStorageService:
         if row is None:
             return None
         db_id, title, audio_file, created_at, duration = row
-        return {"id": db_id, "title": title or os.path.splitext(os.path.basename(audio_file))[0],
+        return {"id": db_id, "title": search_index.shown_title(title, audio_file),
                 "created_at": created_at or "", "duration_sec": duration or 0.0}
 
     def speaker_stats(self) -> dict[str, dict]:
@@ -543,7 +551,7 @@ class TranscriptStorageService:
         return [
             {
                 "id": db_id,
-                "title": title or os.path.splitext(os.path.basename(audio_file))[0],
+                "title": search_index.shown_title(title, audio_file),
                 "audio_file": audio_file,
                 "created_at": created_at or "",
                 "segments": segments,
