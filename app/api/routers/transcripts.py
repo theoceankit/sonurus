@@ -161,7 +161,7 @@ def get_transcript_audio(
     """The audio file of a recording, with Range requests for seeking. The path
     comes from the database only."""
     try:
-        audio_path = storage.load(transcript_id, with_embeddings=False).audio_path
+        audio_path = storage.audio_file(transcript_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Transcript not found")
     if not audio_path or not os.path.isfile(audio_path):
@@ -191,7 +191,7 @@ def get_transcript_waveform(
     if end is not None and end <= start:
         raise HTTPException(status_code=422, detail="end must be after start")
     try:
-        audio_path = storage.load(transcript_id, with_embeddings=False).audio_path
+        audio_path = storage.audio_file(transcript_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Transcript not found")
     if not audio_path or not os.path.isfile(audio_path):

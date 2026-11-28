@@ -321,6 +321,15 @@ class TranscriptStorageService:
                 "SELECT COUNT(*) FROM transcriptions WHERE audio_file = ?", (audio_file,)
             ).fetchone()[0]
 
+    def audio_file(self, db_id: int) -> str | None:
+        """The audio path of one transcription, without reading its segments.
+        Raises ValueError for an unknown id, as load() does."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT audio_file FROM transcriptions WHERE id = ?", (db_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Transcription {db_id} not found")
+        return row[0]
+
     def audio_files(self) -> set[str]:
         """Every audio path referenced by a transcript."""
         with self._connect() as conn:

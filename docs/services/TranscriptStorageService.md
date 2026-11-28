@@ -248,6 +248,12 @@ Deletes a transcription, all its segments, its `speaker_matches` rows and its no
 
 ---
 
+### `audio_file(db_id) → str | None`
+
+The audio path of one transcription, read without its segments; `ValueError` for an unknown id, as `load()`. `GET /transcripts/{id}/audio` and `GET /transcripts/{id}/waveform` use it.
+
+---
+
 ### `count_by_audio_file(audio_file) → int`
 
 Number of transcriptions whose `audio_file` equals the given path. `DELETE /transcripts/{id}` uses it to delete a live recording only once no transcript references it.
