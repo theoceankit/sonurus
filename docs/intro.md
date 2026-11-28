@@ -4,104 +4,68 @@ sidebar_position: 1
 
 # Introduction
 
-**Sonorus** — a local AI transcription app with persistent speaker identification across sessions.
+## What is Sonorus?
 
-Transcribes audio, automatically matches speakers against a memory of known voices, lets the user correct results through a desktop UI, and saves updated speaker embeddings for future sessions. All processing is local — no audio leaves the machine.
+**Sonorus** is a desktop app that transcribes meetings and other recordings on your own computer and remembers who speaks in them. Once you name a voice, Sonorus recognizes it in later recordings. Audio, transcripts and speaker profiles never leave the machine: the app goes online only to download what it needs to run ([Privacy](privacy.md)).
 
----
-
-## Stack
-
-| Component | Role |
-|---|---|
-| [WhisperX](https://github.com/m-bain/whisperX) | ASR + timestamp alignment |
-| [PyAnnote](https://github.com/pyannote/pyannote-audio) | Diarisation + speaker embedding extraction |
-| FastAPI + uvicorn | REST + WebSocket API server |
-| Electron + Vanilla JS | Desktop UI (macOS, Windows, Linux) |
-| PyTorch | Model inference |
-| NumPy / scikit-learn | Embedding operations, cosine similarity |
-| SQLite | Speaker memory and transcript storage |
+The source is on [GitHub](https://github.com/theoceankit/sonurus).
 
 ---
 
-## Entry points
+## Features
 
-| Command | Description |
-|---|---|
-| `npm start` | Electron app — starts the FastAPI backend automatically |
-| `.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000` | Start backend manually (dev only; do not add `--reload`) |
+### Private by design
 
-In the packaged app and in `npm start`, the backend lifecycle is managed by `electron/backend.js` — no manual server start is needed.
+Everything runs on your computer, with no subscription and no cloud. Audio, transcripts and speaker profiles never leave the machine: Sonorus goes online only to download its models, then works offline ([Privacy](privacy.md)).
 
----
+### Knows who is speaking
 
-## Pipeline
+Sonorus splits every recording by speaker. Name a voice once, and Sonorus recognizes it in every recording after that.
 
-```
-copy imported audio → transcribe → extract_all → resolve → build → attach_embeddings → [review] → commit → save
-```
+### Records without a meeting bot
 
-| Step | Service | Description |
-|---|---|---|
-| 0 | `audio_store.import_audio()` | Copies an imported file into `$SONORUS_DATA_DIR/recordings/` so the transcript does not depend on the original |
-| 1 | `TranscriptionService` | WhisperX ASR + alignment + diarisation |
-| 2 | `EmbeddingService.extract_all()` | Single PyAnnote pass: aggregated embeddings per `SPEAKER_XX` + per-segment embeddings |
-| 3 | `SpeakerMemoryService.resolve()` | Cosine similarity matching against known speakers — pure function, no writes |
-| 4 | `TranscriptBuilder.build()` | Assembles `Transcript` from raw ML output |
-| 5 | `TranscriptBuilder.attach_embeddings()` | Attaches per-segment embeddings via overlap matching |
-| 6 | `TranscriptStorageService.save()` | Persists transcript and segments to SQLite |
-| 7 | `CommitService.commit_recognized_speakers()` | Recomputes, from the database, the profiles of the known speakers recognized in the recording |
-| 8 | Review | Transcript editor; each speaker change recomputes the profiles it touches (`CommitService.commit_speaker()`, `release_speaker()`) |
+Recording starts in the app itself: no bot joins your meeting. Sonorus records your microphone and the system audio, so it works with any call app. It notices when a call starts and offers to record it, and when the call ends it offers to stop the recording.
 
-Every import and live recording becomes a job in the **transcription queue** ([Transcription Queue](services/TranscriptionQueue.md)): jobs are persisted and run one at a time in the background, and the queue can be paused, reordered and retried. Steps 1–5 run in a child process that is stopped at once when the queue pauses ([Pipeline Process](services/PipelineProcess.md)); saving and speaker commits happen in the backend.
+### Works with your AI agent
+
+Connect any agent that supports MCP, such as Claude Code, and ask it to analyse your meetings or write minutes. Its notes show up next to the recording in the app. You can also send the same data into your own knowledge base, to-do list or any other tool.
+
+### And also
+
+- Import audio files you already have
+- Edit the transcript while the recording plays, and fix who said what
+- Markdown notes with timecodes and speaker mentions
+- Search across transcripts, titles and notes
+- A transcription queue that runs in the background
+- GPU acceleration on NVIDIA cards
 
 ---
 
-## Speaker identification
+## Supported platforms
 
-Each segment carries three speaker fields in priority order:
+| Platform | System | Installer | GPU acceleration |
+|---|---|---|---|
+| Linux | x86_64 with glibc 2.28 or later | AppImage | NVIDIA, downloaded in Settings |
+| macOS | Apple Silicon, macOS 14 or later | DMG | No: CPU only, CUDA is not available on macOS |
+| Windows | Windows 10 or 11, x64 | Setup EXE | NVIDIA, downloaded in Settings |
 
-| Field | Source | Stable |
-|---|---|---|
-| `speaker_raw` | Diarisation output (`SPEAKER_00`, `SPEAKER_01`, …) | No |
-| `speaker_resolved` | Auto-matched from memory via cosine similarity | Yes, if similarity ≥ 0.6 (`SPEAKER_SIMILARITY_THRESHOLD`) |
-| `speaker_final` | User correction in UI | Yes — always wins |
-
-Unrecognised speakers get a UUID4 as their ID. Display names are stored separately in `speaker_names`.
+Without a GPU every platform transcribes on the CPU, more slowly. GPU acceleration needs an NVIDIA card with compute capability 7.0 or newer and driver 570 or newer ([GPU acceleration](environment/setup.md#gpu-acceleration)).
 
 ---
 
-## Speaker memory
+## Get started
 
-Stored in `speaker_memory.db` (SQLite, location: `$SONORUS_DATA_DIR`):
-
-| Table | Contents |
-|---|---|
-| `speaker_embeddings` | Speaker ID + embedding vector (float32 BLOB) |
-| `speaker_names` | Display names by label (`display`, …) |
-| `transcriptions` | One row per pipeline run |
-| `segments` | All transcript segments |
-| `transcription_jobs`, `transcription_queue_settings` | The transcription queue and its start mode |
+- **Install the app.** Download the installer from [GitHub Releases](https://github.com/theoceankit/sonurus/releases) or build it yourself: [Build and install](/category/build-and-install) has a guide for each operating system. The installer includes everything the app needs; models are downloaded in Settings → Models.
+- **Run from source.** For development: Python, Node.js and the first start in [Setup → Developer setup](environment/setup.md#developer-setup).
 
 ---
 
-## Architecture rules
+## For developers
 
-1. **`resolve()` is a pure function** — returns a `SPEAKER_XX → id` mapping, never writes to memory.
-2. **Only `CommitService` writes to speaker memory**, through `update_embedding()` and `save()` — no other code calls `save()`.
-3. **`speaker_final` always wins** over `speaker_resolved` and `speaker_raw`.
+Sonorus is an Electron window with a React and TypeScript UI over a local FastAPI backend that runs the models and keeps everything in SQLite. Start with [Architecture](system/architecture.md): the stack, the processes and the path of a recording through the pipeline. Then:
 
----
-
-## Quick start (dev)
-
-```bash
-# Install Python deps (PyTorch separately — see environment/setup.md)
-python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python scripts/fetch_nltk_data.py   # alignment sentence data
-
-# Start the app (backend starts automatically)
-npm ci && npm start
-```
-
-Set your HuggingFace token in **Settings → API Keys** on first run. See [Setup](./environment/setup.md) for the full guide.
+- [Data Models](data-models.md) and [Domain Invariants](system/invariants.md): what is stored and the rules that must hold.
+- [API endpoints](api/endpoints.md), [Services](/category/services) and [MCP server](api/mcp.md): the backend.
+- [Electron UI](ui/electron/overview.md): the window and every screen.
+- [Testing](testing/overview.md) and [Configuration](environment/configuration.md).
+- [CONTRIBUTING.md](https://github.com/theoceankit/sonurus/blob/main/CONTRIBUTING.md): how to send a change.

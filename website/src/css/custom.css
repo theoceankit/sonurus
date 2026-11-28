@@ -416,8 +416,6 @@ html .pagination-nav__link--next .pagination-nav__label::after {
 
 .markdown > h2 {
   margin-top: var(--space-8);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--border-width-default) solid var(--color-border-default);
 }
 
 .markdown a {

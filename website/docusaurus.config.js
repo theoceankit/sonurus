@@ -151,7 +151,7 @@ const config = {
             ],
           },
         ],
-        copyright: `© ${new Date().getFullYear()} Sonorus · Your audio never leaves your device.`,
+        copyright: `© ${new Date().getFullYear()} Sonorus`,
       },
       prism: {
         theme: prismTheme,
