@@ -7,7 +7,7 @@ import { encodeWav, synthesize } from './test-audio'
 const RATE = 8000
 
 const segment = (start: number, end: number, speaker: string) => ({
-  start, end, text: '', speaker_raw: speaker, speaker_resolved: speaker, speaker_final: null, unassigned: false,
+  start, end, text: '', speaker_raw: speaker, speaker_resolved: speaker, unassigned: false,
 }) as unknown as Segment
 
 const crossings = (samples: Int16Array) => samples.reduce((count, sample, i) => count + (i && sample >= 0 !== samples[i - 1] >= 0 ? 1 : 0), 0)

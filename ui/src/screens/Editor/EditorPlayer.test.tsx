@@ -16,7 +16,7 @@ afterEach(() => {
 })
 
 const segment = (start: number, end: number, changes: Partial<Segment>) => ({
-  start, end, text: '', speaker_raw: 'SPEAKER_00', speaker_resolved: null, speaker_final: null, unassigned: false, ...changes,
+  start, end, text: '', speaker_raw: 'SPEAKER_00', speaker_resolved: null, unassigned: false, ...changes,
 }) as Segment
 const speaker = (id: string, name: string | null, color_index: number) => ({ id, name, color_index }) as Speaker
 
@@ -34,11 +34,6 @@ test('turns: speakers with no name and Unassigned are gray', () => {
     ['Unknown speaker', 6], ['Unknown speaker', 6], ['Unassigned', 6],
   ])
   expect(turns[2].speaker).toBe(UNASSIGNED)
-})
-
-test('turns: the correction wins, as everywhere', () => {
-  const [turn] = playerTurns([segment(0, 1, { speaker_resolved: 'a', speaker_final: 'b' })], [speaker('b', 'Bea', 0), speaker('a', 'Anna', 4)])
-  expect(turn.name).toBe('Bea')
 })
 
 function Wired({ transcriptId }: { transcriptId: number | null }) {

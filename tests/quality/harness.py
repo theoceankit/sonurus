@@ -145,7 +145,7 @@ def prepare(variant: Variant, clip: str, work: Path) -> Path:
 def effective_speaker(seg) -> str | None:
     if seg.unassigned:
         return None
-    return seg.speaker_final or seg.speaker_resolved or seg.speaker_raw
+    return seg.speaker_resolved or seg.speaker_raw
 
 
 def _speaker_embeddings(transcript, hyp_to_ref) -> dict[str, np.ndarray]:

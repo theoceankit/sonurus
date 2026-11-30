@@ -18,11 +18,11 @@ from app.services.note_markdown import NoteSpeaker, NoteSpeakers
 
 
 def effective_speaker(segment: Segment) -> str:
-    """UNASSIGNED if the segment waits for a speaker, else the user's choice,
-    then the match from memory, then diarization (invariant 3)."""
+    """UNASSIGNED if the segment waits for a speaker, else its speaker (the
+    match from memory or the user's choice), else diarization (invariant 3)."""
     if segment.unassigned:
         return UNASSIGNED
-    return segment.speaker_final or segment.speaker_resolved or segment.speaker_raw
+    return segment.speaker_resolved or segment.speaker_raw
 
 
 def unknown_speaker_names(segments: Iterable[Segment], named: Set[str]) -> dict[str, str]:

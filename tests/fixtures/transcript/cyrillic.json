@@ -20,7 +20,6 @@
       "text": "Доброе утро. Ёлка «стоит» — где?",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": "0a1b2c3d-4e5f-4061-8728-394a5b6c7d8e",
-      "speaker_final": null,
       "unassigned": false
     },
     {
@@ -29,7 +28,6 @@
       "text": "На складе, как обычно.",
       "speaker_raw": "SPEAKER_01",
       "speaker_resolved": "c4d5e6f7-0819-4a2b-8c3d-4e5f60718293",
-      "speaker_final": null,
       "unassigned": false
     },
     {
@@ -38,7 +36,6 @@
       "text": "Хорошо: заберу после обеда.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": "0a1b2c3d-4e5f-4061-8728-394a5b6c7d8e",
-      "speaker_final": null,
       "unassigned": false
     }
   ]

@@ -209,7 +209,7 @@ def test_reassignment_on_loaded_transcript_updates_speaker_memory(tmp_path):
     2. It is saved to DB (simulating pipeline completion).
     3. It is loaded back from DB (simulating the user opening it from the
        sidebar — this is the broken path: previously embeddings came back None).
-    4. The user reassigns the segment to a named speaker via speaker_final.
+    4. The user reassigns the segment to a named speaker.
     5. CommitService.commit() is called on the loaded transcript.
     6. The speaker memory must contain the named speaker with the original
        embedding.
@@ -237,7 +237,7 @@ def test_reassignment_on_loaded_transcript_updates_speaker_memory(tmp_path):
     loaded = storage.load(db_id)
 
     # Step 4: user assigns the speaker
-    loaded.segments[0].speaker_final = "carol"
+    loaded.segments[0].speaker_resolved = "carol"
     storage.set_segments_speaker(db_id, [(0.0, 2.0)], "carol")
 
     # Step 5: commit

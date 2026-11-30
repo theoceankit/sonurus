@@ -1527,8 +1527,6 @@ export interface components {
         SegmentResponse: {
             /** End */
             end: number;
-            /** Speaker Final */
-            speaker_final: string | null;
             /** Speaker Raw */
             speaker_raw: string;
             /** Speaker Resolved */

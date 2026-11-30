@@ -62,7 +62,6 @@ class TranscriptBuilder:
                 speaker_raw=raw_speaker,
                 speaker_resolved=resolved,
 
-                speaker_final=None,
                 # no diarization speaker at all — the user assigns one
                 unassigned=resolved is None,
             )

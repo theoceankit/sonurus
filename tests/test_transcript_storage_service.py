@@ -71,11 +71,11 @@ def test_save_creates_segment_rows(tmp_path):
     assert row0[4] == "SPEAKER_00"
 
 
-def test_speaker_final_takes_priority_over_resolved(tmp_path):
+def test_the_users_choice_replaces_the_match_in_the_saved_speaker(tmp_path):
     svc = make_service(tmp_path)
 
     seg = Segment(0.0, 2.0, "Text", "SPEAKER_00", speaker_resolved="Alice")
-    seg.speaker_final = "Carol"
+    seg.speaker_resolved = "Carol"
     transcript = make_transcript(segments=[seg])
 
     transcription_id = svc.save(transcript)
@@ -403,8 +403,8 @@ def test_get_embeddings_returns_embeddings_for_known_speaker(tmp_path):
 
     seg1 = Segment(0.0, 2.0, "Hello", "SPEAKER_00", speaker_resolved="speaker-A", embedding=emb1)
     seg2 = Segment(2.0, 4.0, "World", "SPEAKER_00", speaker_resolved="speaker-A", embedding=emb2)
-    seg1.speaker_final = "speaker-A"
-    seg2.speaker_final = "speaker-A"
+    seg1.speaker_resolved = "speaker-A"
+    seg2.speaker_resolved = "speaker-A"
 
     svc.save(make_transcript([seg1, seg2]))
 
@@ -424,7 +424,7 @@ def test_get_embeddings_returns_empty_for_unknown_speaker(tmp_path):
 
     seg = Segment(0.0, 2.0, "Hi", "SPEAKER_00", speaker_resolved="speaker-A",
                   embedding=np.array([1.0, 0.0, 0.0], dtype=np.float32))
-    seg.speaker_final = "speaker-A"
+    seg.speaker_resolved = "speaker-A"
     svc.save(make_transcript([seg]))
 
     result = _all_embeddings(svc, "speaker-NOBODY")
@@ -443,9 +443,9 @@ def test_get_embeddings_ignores_null_embeddings(tmp_path):
     seg1 = Segment(0.0, 1.0, "one",   "SPEAKER_00", speaker_resolved="speaker-A", embedding=emb1)
     seg2 = Segment(1.0, 2.0, "two",   "SPEAKER_00", speaker_resolved="speaker-A", embedding=None)
     seg3 = Segment(2.0, 3.0, "three", "SPEAKER_00", speaker_resolved="speaker-A", embedding=emb2)
-    seg1.speaker_final = "speaker-A"
-    seg2.speaker_final = "speaker-A"
-    seg3.speaker_final = "speaker-A"
+    seg1.speaker_resolved = "speaker-A"
+    seg2.speaker_resolved = "speaker-A"
+    seg3.speaker_resolved = "speaker-A"
 
     svc.save(make_transcript([seg1, seg2, seg3]))
 
@@ -467,8 +467,8 @@ def test_get_embeddings_aggregates_across_transcripts(tmp_path):
 
     seg1 = Segment(0.0, 2.0, "First",  "SPEAKER_00", speaker_resolved="speaker-A", embedding=emb1)
     seg2 = Segment(0.0, 2.0, "Second", "SPEAKER_00", speaker_resolved="speaker-A", embedding=emb2)
-    seg1.speaker_final = "speaker-A"
-    seg2.speaker_final = "speaker-A"
+    seg1.speaker_resolved = "speaker-A"
+    seg2.speaker_resolved = "speaker-A"
 
     svc.save(make_transcript([seg1], audio_path="files/session1.wav"))
     svc.save(make_transcript([seg2], audio_path="files/session2.wav"))
@@ -494,11 +494,11 @@ def test_get_embeddings_grouped_by_transcript_groups_correctly(tmp_path):
     emb3 = np.array([0.0, 0.0, 1.0], dtype=np.float32)
 
     seg1 = Segment(0.0, 2.0, "T1", "SPEAKER_00", speaker_resolved="spk-A", embedding=emb1)
-    seg1.speaker_final = "spk-A"
+    seg1.speaker_resolved = "spk-A"
     seg2 = Segment(0.0, 2.0, "T2a", "SPEAKER_00", speaker_resolved="spk-A", embedding=emb2)
     seg3 = Segment(2.0, 4.0, "T2b", "SPEAKER_00", speaker_resolved="spk-A", embedding=emb3)
-    seg2.speaker_final = "spk-A"
-    seg3.speaker_final = "spk-A"
+    seg2.speaker_resolved = "spk-A"
+    seg3.speaker_resolved = "spk-A"
 
     t1_id = svc.save(make_transcript([seg1], audio_path="files/t1.wav"))
     t2_id = svc.save(make_transcript([seg2, seg3], audio_path="files/t2.wav"))
@@ -519,7 +519,7 @@ def test_get_embeddings_grouped_returns_empty_for_unknown_speaker(tmp_path):
     svc = make_service(tmp_path)
     seg = Segment(0.0, 2.0, "Hi", "SPEAKER_00", speaker_resolved="spk-A",
                   embedding=np.array([1.0, 0.0, 0.0], dtype=np.float32))
-    seg.speaker_final = "spk-A"
+    seg.speaker_resolved = "spk-A"
     svc.save(make_transcript([seg]))
 
     assert svc.get_embeddings_grouped_by_transcript("spk-NOBODY") == {}
@@ -535,8 +535,8 @@ def test_get_embeddings_does_not_return_other_speakers(tmp_path):
 
     seg_a = Segment(0.0, 2.0, "A speaks", "SPEAKER_00", speaker_resolved="speaker-A", embedding=emb_a)
     seg_b = Segment(2.0, 4.0, "B speaks", "SPEAKER_01", speaker_resolved="speaker-B", embedding=emb_b)
-    seg_a.speaker_final = "speaker-A"
-    seg_b.speaker_final = "speaker-B"
+    seg_a.speaker_resolved = "speaker-A"
+    seg_b.speaker_resolved = "speaker-B"
 
     svc.save(make_transcript([seg_a, seg_b]))
 

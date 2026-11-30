@@ -9,7 +9,6 @@
       "text": "First paragraph of a recording without speakers.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": null,
-      "speaker_final": null,
       "unassigned": false
     },
     {
@@ -18,7 +17,6 @@
       "text": "Second paragraph.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": null,
-      "speaker_final": null,
       "unassigned": false
     },
     {
@@ -27,7 +25,6 @@
       "text": "Third paragraph.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": null,
-      "speaker_final": null,
       "unassigned": false
     }
   ]

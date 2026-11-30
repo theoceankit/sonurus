@@ -93,36 +93,32 @@ Inline segment text edits (`update_segment_text`) write directly to the `segment
 
 ## 4. Segment: Speaker Identity
 
-Each `Segment` carries three speaker fields. Their priority is fixed.
+Each `Segment` carries two speaker fields and the `unassigned` flag.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Raw : diarization output
 
-    Raw --> Resolved : resolve()
+    Raw --> Resolved : resolve(), or a new UUID in build()
+    Raw --> Unassigned : no diarization speaker
 
-    Resolved --> Overridden : user reassigns in UI
-
-    Resolved --> Collapsed : save() + load()
-    Overridden --> Collapsed : save() + load()
-
-    Collapsed --> Unassigned : DELETE /speakers/{id}
-    Unassigned --> Collapsed : user assigns a speaker
+    Resolved --> Resolved : user reassigns in UI
+    Resolved --> Unassigned : DELETE /speakers/{id}
+    Unassigned --> Resolved : user assigns a speaker
 ```
 
-**Effective speaker** = `UNASSIGNED` if `unassigned`, else `speaker_final ?? speaker_resolved ?? speaker_raw`
+**Effective speaker** = `UNASSIGNED` if `unassigned`, else `speaker_resolved ?? speaker_raw`
 
 | Field | Set by | Stable across sessions |
 |---|---|---|
 | `speaker_raw` | `TranscriptionService` — diarization | No — `SPEAKER_00` can be a different person next run |
-| `speaker_resolved` | `SpeakerMemoryService.resolve()` — cosine similarity matching | Yes, if similarity ≥ 0.6 (`SPEAKER_SIMILARITY_THRESHOLD`) |
-| `speaker_final` | User action in UI | Yes — explicit user decision |
+| `speaker_resolved` | `SpeakerMemoryService.resolve()` (cosine similarity, ≥ 0.6, `SPEAKER_SIMILARITY_THRESHOLD`) or a new UUID from `TranscriptBuilder`; replaced by the user's choice | Yes |
 
 **Raw is never persisted.** `resolve()` maps only diarization speakers that have an embedding (enough speech). `TranscriptBuilder.build()` gives every other `SPEAKER_XX` its own new UUID (one per label per transcript — an unnamed speaker without a voice profile), and segments with no diarization speaker at all (`UNKNOWN`) start as **Unassigned**. So a stored segment always has either a UUID or the unassigned flag.
 
-**Unassigned** — the segment's speaker was deleted (`CommitService.delete_speaker()`). `segments.speaker_id` is `NULL` and `segments.unassigned = 1`; the same state is used for segments diarization gave no speaker. The segment does not fall back to `speaker_raw`, feeds no voice profile, and is never committed. Assigning a speaker to it — one segment or all unassigned segments of a transcript at once — sets `speaker_id` and clears the flag. Undoing that assignment is the only way back to this state from a user's action (`POST /speaker-assignments/undo`).
+**Resolved** is stored in `segments.speaker_id` and read back into `speaker_resolved`. A user's correction rewrites that column (`set_segments_speaker()`), so from then on it is the segment's speaker; the database does not keep whether a speaker was matched or chosen by the user.
 
-**Collapsed** is not a named state in the code — it describes what happens after `save()` + `load()`. `TranscriptStorageService` stores only the effective speaker in the `speaker_id` column and restores it into `speaker_resolved`. `speaker_final` is always `None` after load. The distinction between "auto-matched" and "user-corrected" is permanently lost.
+**Unassigned** — the segment's speaker was deleted (`CommitService.delete_speaker()`). `segments.speaker_id` is `NULL` and `segments.unassigned = 1`; the same state is used for segments diarization gave no speaker. The segment does not fall back to `speaker_raw`, feeds no voice profile, and is never committed. Assigning a speaker to it — one segment or all unassigned segments of a transcript at once — sets `speaker_id` and clears the flag. Undoing that assignment is the only way back to this state from a user's action (`POST /speaker-assignments/undo`).
 
 :::note
 `resolve()` is a pure function — it never mutates `SpeakerMemoryService.known_speakers`. The Raw → Resolved transition is the only moment in the pipeline where speaker matching runs automatically.

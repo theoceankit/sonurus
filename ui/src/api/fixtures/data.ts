@@ -73,7 +73,6 @@ const segment = (start: number, end: number, text: string, resolved: string, raw
   text,
   speaker_raw: raw,
   speaker_resolved: resolved,
-  speaker_final: null,
   unassigned: false,
 })
 

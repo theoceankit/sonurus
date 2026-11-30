@@ -15,7 +15,6 @@
       "text": "A sentence whose speaker was deleted.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a00",
-      "speaker_final": null,
       "unassigned": true
     },
     {
@@ -24,7 +23,6 @@
       "text": "And another one.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": null,
-      "speaker_final": null,
       "unassigned": true
     },
     {
@@ -33,7 +31,6 @@
       "text": "Anna takes over.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": "3f0c8a52-6d1e-4b7a-9c2d-1e5f7a9b0c11",
-      "speaker_final": null,
       "unassigned": false
     },
     {
@@ -42,7 +39,6 @@
       "text": "Nobody again.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": null,
-      "speaker_final": "3f0c8a52-6d1e-4b7a-9c2d-1e5f7a9b0c11",
       "unassigned": true
     }
   ]

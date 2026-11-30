@@ -5,7 +5,7 @@ import {
 } from './transcript'
 
 const segment = (start: number, end: number, speaker: string | null, changes: Partial<Segment> = {}) => ({
-  start, end, text: `at ${start}`, speaker_raw: 'SPEAKER_00', speaker_resolved: speaker, speaker_final: null, unassigned: false, ...changes,
+  start, end, text: `at ${start}`, speaker_raw: 'SPEAKER_00', speaker_resolved: speaker, unassigned: false, ...changes,
 }) as Segment
 const speaker = (id: string, name: string | null, color_index = 0, changes: Partial<Speaker> = {}) => ({
   id, name, color_index, segments: 1, transcripts: 1, duration_sec: 60, ...changes,
@@ -39,10 +39,6 @@ describe('buildTurns', () => {
     const turns = buildTurns([segment(0, 1, 'anna', { unassigned: true }), segment(1, 2, 'gone')], SPEAKERS)
     expect(turns[0].speaker).toEqual({ id: UNASSIGNED, kind: 'unassigned', name: 'Unassigned', color: 6 })
     expect(turns[1].speaker.name).toBe('Unknown speaker 1')
-  })
-
-  test('a correction wins, as everywhere', () => {
-    expect(buildTurns([segment(0, 1, 'anna', { speaker_final: 'mark' })], SPEAKERS)[0].speaker.id).toBe('mark')
   })
 
   test('segments that overlap stay in their order', () => {
@@ -145,7 +141,7 @@ describe('transcriptText', () => {
   })
 
   test('the user\'s correction of the speaker and the edited text are what is copied', () => {
-    const turns = buildTurns([segment(0, 1, 'anna', { speaker_final: 'mark', text: 'Edited.' })], SPEAKERS)
+    const turns = buildTurns([segment(0, 1, 'mark', { text: 'Edited.' })], SPEAKERS)
     expect(transcriptText('Call', turns)).toBe('Call\n\nMark 00:00\nEdited.')
   })
 
@@ -156,8 +152,8 @@ describe('transcriptText', () => {
 
 test('transcriptText: a recording without speakers is the title and its paragraphs', () => {
   const turns = buildTurns([
-    { start: 0, end: 1, text: 'One.', speaker_raw: 'UNKNOWN', speaker_resolved: null, speaker_final: null, unassigned: true },
-    { start: 2, end: 3, text: 'Two.', speaker_raw: 'UNKNOWN', speaker_resolved: null, speaker_final: null, unassigned: true },
+    { start: 0, end: 1, text: 'One.', speaker_raw: 'UNKNOWN', speaker_resolved: null, unassigned: true },
+    { start: 2, end: 3, text: 'Two.', speaker_raw: 'UNKNOWN', speaker_resolved: null, unassigned: true },
   ], [])
   expect(transcriptText('Call', turns, false)).toBe('Call\n\nOne.\nTwo.')
 })

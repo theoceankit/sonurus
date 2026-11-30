@@ -852,7 +852,7 @@ describe('a recording without speakers', () => {
       overrides: {
         getTranscript: async id => {
           const transcript = await base.getTranscript(id)
-          return { ...transcript, diarized: false, segments: transcript.segments.map(segment => ({ ...segment, speaker_resolved: null, speaker_final: null, unassigned: true })) }
+          return { ...transcript, diarized: false, segments: transcript.segments.map(segment => ({ ...segment, speaker_resolved: null, unassigned: true })) }
         },
       },
     }
@@ -875,7 +875,7 @@ describe('a recording without speakers', () => {
       overrides: {
         getTranscript: async id => {
           const transcript = await base.getTranscript(id)
-          return { ...transcript, diarized: false, segments: longSegments().map(segment => ({ ...segment, speaker_resolved: null, speaker_final: null, unassigned: true })) }
+          return { ...transcript, diarized: false, segments: longSegments().map(segment => ({ ...segment, speaker_resolved: null, unassigned: true })) }
         },
       },
     })

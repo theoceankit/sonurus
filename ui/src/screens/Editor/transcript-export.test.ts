@@ -4,18 +4,18 @@ import { buildTurns, transcriptText } from './transcript'
 import { exportContent, headingsBelowNotes, type ExportOptions, type ExportSource } from './transcript-export'
 
 const segment = (start: number, text: string, change: Partial<Segment> = {}): Segment => ({
-  start, end: start + 2, text, speaker_raw: 'SPEAKER_00', speaker_resolved: null, speaker_final: null, unassigned: false, ...change,
+  start, end: start + 2, text, speaker_raw: 'SPEAKER_00', speaker_resolved: null, unassigned: false, ...change,
 })
 const speakers = [
   { id: 'anna', name: 'Anna', handle: 'anna.p', color_index: 0 },
   { id: 'mark', name: 'Mark', handle: 'mark', color_index: 1 },
 ] as Speaker[]
 const segments = [
-  segment(0, 'Hello.', { speaker_resolved: 'mark', speaker_final: 'anna' }),
+  segment(0, 'Hello.', { speaker_resolved: 'anna' }),
   segment(2, 'Second line.', { speaker_resolved: 'anna' }),
   segment(65, 'Hi.', { speaker_resolved: 'mark' }),
   segment(70, 'Who is this?', { speaker_raw: 'SPEAKER_01' }),
-  segment(75, 'Gone.', { speaker_final: 'anna', unassigned: true }),
+  segment(75, 'Gone.', { speaker_resolved: 'anna', unassigned: true }),
 ]
 const source: ExportSource = { title: 'Weekly sync', language: 'en', turns: buildTurns(segments, speakers) }
 const all = { timestamps: true, speakers: true }
@@ -134,7 +134,7 @@ describe('speakers by handle', () => {
   })
 
   test('a named speaker with no handle keeps the name', () => {
-    const turns = buildTurns([segment(0, 'Hi.', { speaker_final: 'bo' })], [{ id: 'bo', name: 'Bo', handle: null, color_index: 2 }] as unknown as Speaker[])
+    const turns = buildTurns([segment(0, 'Hi.', { speaker_resolved: 'bo' })], [{ id: 'bo', name: 'Bo', handle: null, color_index: 2 }] as unknown as Speaker[])
     expect(exportContents({ ...source, turns }, byHandle).txt).toContain('Bo 00:00')
   })
 })

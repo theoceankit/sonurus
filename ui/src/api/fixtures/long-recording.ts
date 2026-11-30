@@ -47,7 +47,6 @@ export function longSegments(): Segment[] {
       text: PHRASES[Math.floor(random() * PHRASES.length)],
       speaker_raw: `SPEAKER_0${speaker}`,
       speaker_resolved: speakers[speaker],
-      speaker_final: null,
       unassigned: false,
     })
     time = Math.round((end + (random() < 0.1 ? random() * 2 : 0)) * 100) / 100

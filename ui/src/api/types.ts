@@ -77,10 +77,10 @@ export type SpeakerCandidates = Record<string, Schemas['UnknownSpeakerCandidates
 
 export const UNASSIGNED = 'UNASSIGNED'
 
-// The user's correction wins over automatic results.
+// A user's correction replaces the match in speaker_resolved, so it wins over automatic results.
 export function effectiveSpeaker(segment: Segment): string {
   if (segment.unassigned) return UNASSIGNED
-  return segment.speaker_final ?? segment.speaker_resolved ?? segment.speaker_raw
+  return segment.speaker_resolved ?? segment.speaker_raw
 }
 
 // The longest title the backend takes, for a recording (TranscriptUpdateRequest) and a

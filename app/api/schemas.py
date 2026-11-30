@@ -17,7 +17,6 @@ class SegmentResponse(ResponseModel):
     text: str
     speaker_raw: str
     speaker_resolved: str | None
-    speaker_final: str | None
     unassigned: bool = False
 
 

@@ -237,11 +237,9 @@ export function createFixtureClient({
     const changed = segmentStarts.map(start => segmentAt(transcriptId, start))
     const speakerId = resolveTarget(target)
     const from = new Set(changed.map(effectiveSpeaker))
-    // The backend keeps one speaker per segment: read back, a correction is in
-    // speaker_resolved and speaker_final stays null.
+    // The backend keeps one speaker per segment: a correction is in speaker_resolved.
     for (const segment of changed) {
       segment.speaker_resolved = speakerId
-      segment.speaker_final = null
       segment.unassigned = false
     }
     const left = new Set(transcript(transcriptId).segments.map(effectiveSpeaker))
@@ -300,7 +298,7 @@ export function createFixtureClient({
     if (!item) throw new ApiError(404, 'Transcript not found')
     return item.speakers.map((speakerId, i) => ({
       start: i * 6, end: i * 6 + 5, text: `Something said in "${item.title}".`,
-      speaker_raw: `SPEAKER_0${i}`, speaker_resolved: speakerId, speaker_final: null, unassigned: false,
+      speaker_raw: `SPEAKER_0${i}`, speaker_resolved: speakerId, unassigned: false,
     }))
   }
   const hasAudio = (id: number) => !noAudio && !GONE_AUDIO_IDS.includes(id)
@@ -335,7 +333,6 @@ export function createFixtureClient({
       for (const s of t.segments) {
         if (effectiveSpeaker(s) !== speakerId) continue
         s.speaker_resolved = null
-        s.speaker_final = null
         s.unassigned = true
         segments++
         touched.add(t.id)
@@ -369,8 +366,7 @@ export function createFixtureClient({
     for (const t of data.details) {
       for (const s of t.segments) {
         if (effectiveSpeaker(s) !== speakerId) continue
-        if (s.speaker_final) s.speaker_final = intoId
-        else s.speaker_resolved = intoId
+        s.speaker_resolved = intoId
         segments++
         touched.add(t.id)
       }

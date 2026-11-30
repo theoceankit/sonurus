@@ -1520,17 +1520,6 @@
             "title": "End",
             "type": "number"
           },
-          "speaker_final": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Speaker Final"
-          },
           "speaker_raw": {
             "title": "Speaker Raw",
             "type": "string"
@@ -1566,7 +1555,6 @@
           "text",
           "speaker_raw",
           "speaker_resolved",
-          "speaker_final",
           "unassigned"
         ],
         "title": "SegmentResponse",

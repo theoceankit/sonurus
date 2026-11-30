@@ -438,16 +438,15 @@ Full transcript with segments.
       "start": 0.0, "end": 4.2, "text": "Good morning everyone.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": "385dbc1d-ec85-4486-9b91-f80b7dfdf1ca",
-      "speaker_final": null,
       "unassigned": false
     }
   ]
 }
 ```
 
-`speaker_resolved` and `speaker_final` are always UUID4 strings (a diarization speaker with too little speech for a voice profile still gets its own UUID). Display names are resolved separately via `GET /speakers`.
+`speaker_resolved` is the segment's speaker, matched or corrected by the user, always a UUID4 string (a diarization speaker with too little speech for a voice profile still gets its own UUID). Display names are resolved separately via `GET /speakers`.
 
-`unassigned: true` marks a segment whose speaker was deleted (`DELETE /speakers/{id}`): both speaker fields are `null` and its effective speaker is the pseudo-id `UNASSIGNED`, not `speaker_raw`. Assigning a speaker to it (single or bulk) clears the flag.
+`unassigned: true` marks a segment whose speaker was deleted (`DELETE /speakers/{id}`): `speaker_resolved` is `null` and its effective speaker is the pseudo-id `UNASSIGNED`, not `speaker_raw`. Assigning a speaker to it (single or bulk) clears the flag.
 
 ### `GET /transcripts/{id}/audio`
 

@@ -61,7 +61,7 @@ class TranscriptStorageService:
                 [
                     (
                         db_id,
-                        None if seg.unassigned else (seg.speaker_final or seg.speaker_resolved),
+                        None if seg.unassigned else seg.speaker_resolved,
                         seg.start, seg.end, seg.text, seg.speaker_raw,
                         serialize_embedding(seg.embedding),
                         int(seg.unassigned),

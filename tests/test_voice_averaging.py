@@ -65,7 +65,7 @@ def _services(tmp_path):
 
 def _seg(start, end, spk, emb):
     seg = Segment(start, end, "words", "SPEAKER_00", speaker_resolved=spk, embedding=emb)
-    seg.speaker_final = spk
+    seg.speaker_resolved = spk
     return seg
 
 

@@ -132,7 +132,7 @@ Reading a query, screens show an error only when there is no data: a refresh tha
 
 `setConnected(false)` on a fixture client loses the connection to the backend, and `setConnected(true)` brings it back.
 
-The fixtures have the shape of the API and mirror how it reads back: a corrected speaker is in `speaker_resolved` with `speaker_final` null, and an unassigned segment has neither. What the design shows and the API does not have, such as pinned recordings, folders, chapters or a speaker's handle, is not in them. The exception is candidates, which already have the up to three per speaker with percentages the review card shows.
+The fixtures have the shape of the API and mirror how it reads back: a corrected speaker is in `speaker_resolved`, and an unassigned segment has none. What the design shows and the API does not have, such as pinned recordings, folders, chapters or a speaker's handle, is not in them. The exception is candidates, which already have the up to three per speaker with percentages the review card shows.
 
 Design review and Interview: onboarding feedback are not opened yet, as is the recording `transcribing` adds; the others are.
 
