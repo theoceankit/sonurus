@@ -7,7 +7,7 @@ sidebar_position: 1
 FastAPI server (`app/api/main.py`) — start with:
 
 ```bash
-.venv/bin/uvicorn app.api.main:app --port 8000
+.venv/bin/uvicorn app.api.main:app --port 8000 --timeout-graceful-shutdown 5
 ```
 
 > **Note:** do not add `--reload`. watchfiles detects `.py` files inside `.models/` (e.g. `eval.py` from downloaded models) and restarts the server mid-download, killing active transcription or download jobs.

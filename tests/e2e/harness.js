@@ -18,6 +18,7 @@ const http = require('http')
 const os   = require('os')
 const path = require('path')
 const { _electron: electron } = require('playwright')
+const { uvicornArgs } = require('../../electron/backend-process')
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const BACKEND = 'http://127.0.0.1:8000'
@@ -80,7 +81,8 @@ function startBackend(dataDir) {
   const log = fs.openSync(path.join(dataDir, 'backend.log'), 'a')
   const env = { ...process.env, SONORUS_DATA_DIR: dataDir, PYTHONPATH: ROOT }
   delete env.SONORUS_DEV_UI_ORIGIN
-  return spawn(PYTHON, ['-m', 'uvicorn', 'app.api.main:app', '--host', '127.0.0.1', '--port', '8000'], {
+  // The arguments the app starts its backend with.
+  return spawn(PYTHON, uvicornArgs(), {
     cwd: ROOT, env, stdio: ['ignore', log, log],
   })
 }

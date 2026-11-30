@@ -126,7 +126,7 @@ To run the backend alone (API work), start it as below. It reads no `.env`: mode
 HuggingFace token in the request, and the UI sends the one from Settings → API Keys.
 
 ```bash
-.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 ```
 
 It keeps its data in `$SONORUS_DATA_DIR`, or the current directory if that is unset.

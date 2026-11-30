@@ -44,7 +44,7 @@ npm --prefix ui run storybook               # http://localhost:6006, telemetry o
 npm run gen:api
 
 # Backend alone. Data dir = $SONORUS_DATA_DIR or the current directory. Never add --reload.
-.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 
 # Docs site: texts in docs/, Docusaurus in website/ (served at site root: docs/intro.md → /intro)
 cd website && npm ci && npx docusaurus start   # dev server on :3000
@@ -85,7 +85,7 @@ isolated backend and profile — never against real user data. `tests/e2e/harnes
 
 ```bash
 PYTHONPATH=. SONORUS_DATA_DIR=<tmp> .venv/bin/python tests/e2e/seed.py   # or a seed of your own
-SONORUS_DATA_DIR=<tmp> .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+SONORUS_DATA_DIR=<tmp> .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 npx electron . --user-data-dir=<tmp>
 ```
 
