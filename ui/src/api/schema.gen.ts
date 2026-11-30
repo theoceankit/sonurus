@@ -1794,8 +1794,6 @@ export interface components {
          * @description GET /models: a Whisper or diarization model of the catalog.
          */
         TranscriptionModelInfo: {
-            /** Acc */
-            acc: string;
             /** Id */
             id: string;
             /** Installed */
@@ -1807,8 +1805,6 @@ export interface components {
             kind: "diarization" | "whisper";
             /** Name */
             name: string;
-            /** Recommended */
-            recommended: boolean;
             /** Size */
             size: string;
             /** Speed */
