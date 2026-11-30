@@ -80,11 +80,11 @@ def test_list_models_rows_keep_their_exact_keys(client):
     assert rows["no"]["size"] == "~3.9 GB"
     assert rows["tiny"] == {
         "id": "tiny", "installed": False, "name": "Whisper Tiny", "size": "39 MB",
-        "speed": "~10× realtime", "acc": "Low", "recommended": False, "kind": "whisper",
+        "speed": "~10× realtime", "kind": "whisper",
     }
     assert rows["diarize"] == {
         "id": "diarize", "installed": False, "name": "Pyannote Community 1", "size": "34 MB",
-        "speed": "—", "acc": "Speaker separation", "recommended": False, "kind": "diarization",
+        "speed": "—", "kind": "diarization",
     }
 
 

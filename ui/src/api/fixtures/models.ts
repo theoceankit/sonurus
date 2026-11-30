@@ -12,12 +12,12 @@ const ALIGNMENT_SIZES: Record<string, string> = {
 type Row = Omit<components['schemas']['TranscriptionModelInfo'], 'installed'> | Omit<components['schemas']['AlignmentModelInfo'], 'installed'>
 
 const CATALOG: readonly Row[] = [
-  { id: 'tiny', kind: 'whisper', name: 'Whisper Tiny', size: '39 MB', speed: '~10× realtime', acc: 'Low', recommended: false },
-  { id: 'base', kind: 'whisper', name: 'Whisper Base', size: '74 MB', speed: '~7× realtime', acc: 'Fair', recommended: false },
-  { id: 'small', kind: 'whisper', name: 'Whisper Small', size: '244 MB', speed: '~4× realtime', acc: 'Good', recommended: false },
-  { id: 'medium', kind: 'whisper', name: 'Whisper Medium', size: '769 MB', speed: '~2× realtime', acc: 'Very good', recommended: false },
-  { id: 'large-v3', kind: 'whisper', name: 'Whisper Large v3', size: '1.55 GB', speed: '~1× realtime', acc: 'Best', recommended: true },
-  { id: 'diarize', kind: 'diarization', name: 'Pyannote Community 1', size: '34 MB', speed: '', acc: 'Speaker separation', recommended: false },
+  { id: 'tiny', kind: 'whisper', name: 'Whisper Tiny', size: '39 MB', speed: '~10× realtime' },
+  { id: 'base', kind: 'whisper', name: 'Whisper Base', size: '74 MB', speed: '~7× realtime' },
+  { id: 'small', kind: 'whisper', name: 'Whisper Small', size: '244 MB', speed: '~4× realtime' },
+  { id: 'medium', kind: 'whisper', name: 'Whisper Medium', size: '769 MB', speed: '~2× realtime' },
+  { id: 'large-v3', kind: 'whisper', name: 'Whisper Large v3', size: '1.55 GB', speed: '~1× realtime' },
+  { id: 'diarize', kind: 'diarization', name: 'Pyannote Community 1', size: '34 MB', speed: '' },
   ...ALIGNMENT_MODELS.map(({ id }) => ({ id, kind: 'alignment' as const, size: ALIGNMENT_SIZES[id] ?? '~1.3 GB' })),
 ]
 

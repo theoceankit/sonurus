@@ -14,11 +14,11 @@ from app.logger import get_logger
 log = get_logger("ModelService")
 
 WHISPER_CATALOG = {
-    "tiny":     {"hf_repo": "Systran/faster-whisper-tiny",     "size_bytes": 41_000_000,    "name": "Whisper Tiny",     "size": "39 MB",   "speed": "~10× realtime", "acc": "Low",               "recommended": False, "kind": "whisper"},
-    "base":     {"hf_repo": "Systran/faster-whisper-base",     "size_bytes": 78_000_000,    "name": "Whisper Base",     "size": "74 MB",   "speed": "~7× realtime",  "acc": "Fair",              "recommended": False, "kind": "whisper"},
-    "small":    {"hf_repo": "Systran/faster-whisper-small",    "size_bytes": 256_000_000,   "name": "Whisper Small",    "size": "244 MB",  "speed": "~4× realtime",  "acc": "Good",              "recommended": False, "kind": "whisper"},
-    "medium":   {"hf_repo": "Systran/faster-whisper-medium",   "size_bytes": 807_000_000,   "name": "Whisper Medium",   "size": "769 MB",  "speed": "~2× realtime",  "acc": "Very good",         "recommended": False, "kind": "whisper"},
-    "large-v3": {"hf_repo": "Systran/faster-whisper-large-v3", "size_bytes": 1_630_000_000, "name": "Whisper Large v3", "size": "1.55 GB", "speed": "~1× realtime",  "acc": "Best",              "recommended": True,  "kind": "whisper"},
+    "tiny":     {"hf_repo": "Systran/faster-whisper-tiny",     "size_bytes": 41_000_000,    "name": "Whisper Tiny",     "size": "39 MB",   "speed": "~10× realtime", "kind": "whisper"},
+    "base":     {"hf_repo": "Systran/faster-whisper-base",     "size_bytes": 78_000_000,    "name": "Whisper Base",     "size": "74 MB",   "speed": "~7× realtime",  "kind": "whisper"},
+    "small":    {"hf_repo": "Systran/faster-whisper-small",    "size_bytes": 256_000_000,   "name": "Whisper Small",    "size": "244 MB",  "speed": "~4× realtime",  "kind": "whisper"},
+    "medium":   {"hf_repo": "Systran/faster-whisper-medium",   "size_bytes": 807_000_000,   "name": "Whisper Medium",   "size": "769 MB",  "speed": "~2× realtime",  "kind": "whisper"},
+    "large-v3": {"hf_repo": "Systran/faster-whisper-large-v3", "size_bytes": 1_630_000_000, "name": "Whisper Large v3", "size": "1.55 GB", "speed": "~1× realtime",  "kind": "whisper"},
 }
 
 # whisperx uses pyannote/speaker-diarization-community-1 by default (single repo
@@ -32,7 +32,7 @@ DIARIZATION_CATALOG = {
             "pyannote/speaker-diarization-community-1",
         ],
         "size_bytes": 33_700_000,
-        "name": "Pyannote Community 1", "size": "34 MB", "speed": "—", "acc": "Speaker separation", "recommended": False, "kind": "diarization",
+        "name": "Pyannote Community 1", "size": "34 MB", "speed": "—", "kind": "diarization",
     },
 }
 
@@ -390,15 +390,13 @@ class ModelService:
             result.append({
                 "id": mid, "installed": self.is_installed(mid),
                 "name": entry["name"], "size": entry["size"],
-                "speed": entry["speed"], "acc": entry["acc"],
-                "recommended": entry["recommended"], "kind": entry["kind"],
+                "speed": entry["speed"], "kind": entry["kind"],
             })
         for mid, entry in DIARIZATION_CATALOG.items():
             result.append({
                 "id": mid, "installed": self.is_installed(mid),
                 "name": entry["name"], "size": entry["size"],
-                "speed": entry["speed"], "acc": entry["acc"],
-                "recommended": entry["recommended"], "kind": entry["kind"],
+                "speed": entry["speed"], "kind": entry["kind"],
             })
         for mid, entry in ALIGNMENT_CATALOG.items():
             result.append({

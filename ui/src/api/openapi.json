@@ -2198,10 +2198,6 @@
       "TranscriptionModelInfo": {
         "description": "GET /models: a Whisper or diarization model of the catalog.",
         "properties": {
-          "acc": {
-            "title": "Acc",
-            "type": "string"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2222,10 +2218,6 @@
             "title": "Name",
             "type": "string"
           },
-          "recommended": {
-            "title": "Recommended",
-            "type": "boolean"
-          },
           "size": {
             "title": "Size",
             "type": "string"
@@ -2241,8 +2233,6 @@
           "name",
           "size",
           "speed",
-          "acc",
-          "recommended",
           "kind"
         ],
         "title": "TranscriptionModelInfo",

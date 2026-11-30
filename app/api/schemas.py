@@ -454,8 +454,6 @@ class TranscriptionModelInfo(BaseModel):
     name: str
     size: str
     speed: str
-    acc: str
-    recommended: bool
     kind: Literal["whisper", "diarization"]
 
 
