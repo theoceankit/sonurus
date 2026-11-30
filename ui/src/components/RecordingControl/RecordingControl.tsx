@@ -18,7 +18,7 @@ export type RecordingSourceState = {
   devices: readonly DeviceOption[]
   // Its current level in dBFS while on.
   level?: number | null
-  // Turning on or off, or changing device: the backend has not answered yet.
+  // Turning on or off, or changing device: shown already, the backend not there yet.
   pending?: boolean
   // Why it cannot record on this computer at all.
   unavailable?: string
@@ -58,7 +58,7 @@ export function RecordingSource({ kind, source, frozen, onToggle, onDeviceChange
   const name = NAMES[kind]
   const { on, unavailable, pending } = source
   const active = on && !unavailable
-  const blocked = frozen || !!unavailable || !!pending
+  const blocked = frozen || !!unavailable
   const hint = unavailable ?? (active ? `Mute ${name}` : `Unmute ${name}`)
   const value = source.device ?? source.devices[0]?.value ?? ''
   const canChoose = !blocked && source.devices.length > 0

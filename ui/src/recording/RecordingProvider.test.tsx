@@ -103,7 +103,7 @@ async function live(client = createFixtureClient()) {
   return client
 }
 
-test('the sources show from the snapshot, and muting one waits for the backend then shows it off', async () => {
+test('muting a source shows at once, pending until the backend has it', async () => {
   const client = createFixtureClient()
   let answer!: () => void
   const held = new Promise<void>(resolve => { answer = resolve })
@@ -112,8 +112,31 @@ test('the sources show from the snapshot, and muting one waits for the backend t
   await live(client)
   expect(control.sources.mic).toMatchObject({ on: true, pending: false })
   act(() => control.setSource('mic', { on: false }))
-  expect(control.sources.mic.pending).toBe(true)
+  expect(control.sources.mic).toMatchObject({ on: false, pending: true })
   await act(async () => answer())
+  await waitFor(() => expect(control.sources.mic).toMatchObject({ on: false, pending: false }))
+  expect((await client.getQueue()).recording?.mic.on).toBe(false)
+})
+
+test('clicks while the backend is busy are kept, sent in order, and the last one wins', async () => {
+  const client = createFixtureClient()
+  const releases: (() => void)[] = []
+  const sent: unknown[] = []
+  const setRecordingSource = client.setRecordingSource
+  client.setRecordingSource = async (kind, change) => {
+    sent.push(change)
+    await new Promise<void>(resolve => releases.push(resolve))
+    return setRecordingSource(kind, change)
+  }
+  await live(client)
+  act(() => control.setSource('mic', { on: false }))
+  act(() => control.setSource('mic', { on: true }))
+  act(() => control.setSource('mic', { on: false }))
+  expect(control.sources.mic.on).toBe(false)
+  expect(sent).toEqual([{ on: false }])
+  await act(async () => releases[0]())
+  await waitFor(() => expect(sent).toEqual([{ on: false }, { on: false }]))
+  await act(async () => releases[1]())
   await waitFor(() => expect(control.sources.mic).toMatchObject({ on: false, pending: false }))
   expect((await client.getQueue()).recording?.mic.on).toBe(false)
 })

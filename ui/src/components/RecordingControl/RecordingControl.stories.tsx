@@ -30,7 +30,7 @@ export const Matrix: Story = {
         row('Microphone muted', { mic: { ...MIC, on: false } }),
         row('Both muted', { mic: { ...MIC, on: false }, system: { ...SYSTEM, on: false } }),
         row('Silence', { mic: { ...MIC, level: null }, system: { ...SYSTEM, level: null } }),
-        row('Turning on', { system: { ...SYSTEM, on: false, pending: true } }),
+        row('Turning on', { system: { ...SYSTEM, on: true, pending: true, level: null } }),
         row('No system audio', { system: { ...SYSTEM, on: false, devices: [], unavailable: 'No system audio can be recorded on this computer' } }),
         row('Starting', { phase: 'starting', elapsed: '0:00' }),
         row('Stopping', { phase: 'stopping' }),
@@ -43,7 +43,8 @@ export const BothOn: Story = {}
 export const MicrophoneMuted: Story = { args: { mic: { ...MIC, on: false } } }
 // Recorded with the microphone only: system audio waits, off, to be turned on.
 export const SystemAudioNotRecorded: Story = { args: { system: { ...SYSTEM, on: false } } }
-export const TurningOn: Story = { args: { system: { ...SYSTEM, on: false, pending: true } } }
+// Shown on at once; its sound comes once the backend has started the capture.
+export const TurningOn: Story = { args: { system: { ...SYSTEM, on: true, pending: true, level: null } } }
 export const NoSystemAudio: Story = {
   args: { system: { ...SYSTEM, on: false, devices: [], unavailable: 'No system audio can be recorded on this computer' } },
 }

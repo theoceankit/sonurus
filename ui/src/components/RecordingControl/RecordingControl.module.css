@@ -20,6 +20,7 @@
   height: var(--size-control-sm);
   border-radius: var(--radius-full);
   color: var(--color-text-secondary);
+  transition: background-color var(--duration-base) var(--ease-standard), color var(--duration-base) var(--ease-standard);
 }
 
 .toggle {
@@ -100,10 +101,6 @@
   cursor: progress;
 }
 
-.pending > * {
-  opacity: var(--opacity-disabled);
-}
-
 .frozen {
   opacity: var(--opacity-disabled);
 }
@@ -150,6 +147,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .source,
   .bars,
   .chevron {
     transition: none;

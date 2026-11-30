@@ -45,7 +45,7 @@ test('Stop stops at once', async () => {
   expect(onStop).toHaveBeenCalledOnce()
 })
 
-test('a source waiting for the backend or not on this computer does nothing', async () => {
+test('a source waiting for the backend still takes clicks; one not on this computer does nothing', async () => {
   const { onToggle } = setup({
     mic: { ...MIC, pending: true },
     system: { ...SYSTEM, devices: [], unavailable: 'No system audio can be recorded on this computer' },
@@ -54,7 +54,7 @@ test('a source waiting for the backend or not on this computer does nothing', as
   expect(mic.getAttribute('aria-busy')).toBe('true')
   await userEvent.click(mic)
   await userEvent.click(screen.getByRole('button', { name: 'No system audio can be recorded on this computer' }))
-  expect(onToggle).not.toHaveBeenCalled()
+  expect(onToggle.mock.calls).toEqual([['mic']])
   expect(screen.queryByRole('button', { name: 'Change system audio' })).toBeNull()
 })
 

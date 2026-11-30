@@ -36,8 +36,9 @@ export function RecordingPlayground({ micMode, systemMode, delay }: { micMode: F
 
   // The backend takes a moment to start or stop a capture.
   const change = (kind: RecordingSourceKind, next: Partial<RecordingSourceState>) => {
-    setSources(s => ({ ...s, [kind]: { ...s[kind], pending: true } }))
-    setTimeout(() => setSources(s => ({ ...s, [kind]: { ...s[kind], ...next, pending: false } })), delay)
+    // As the app: the change shows at once, the backend catches up.
+    setSources(s => ({ ...s, [kind]: { ...s[kind], ...next, pending: true } }))
+    setTimeout(() => setSources(s => ({ ...s, [kind]: { ...s[kind], pending: false } })), delay)
   }
   const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   return (
