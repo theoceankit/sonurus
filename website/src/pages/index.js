@@ -75,12 +75,12 @@ const DOC_CARDS = [
   {
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" /><path d="M12 8v4l3 3" />
+        <path d="M12 2 2 7l10 5 10-5-10-5z" /><path d="m2 17 10 5 10-5" /><path d="m2 12 10 5 10-5" />
       </svg>
     ),
-    title: 'Product Vision',
-    desc: 'The target feature set of the product as a whole.',
-    to: '/roadmap/vision',
+    title: 'Architecture',
+    desc: 'The stack, the processes and the path of a recording through the pipeline.',
+    to: '/system/architecture',
   },
   {
     icon: (
@@ -334,8 +334,7 @@ export default function Home() {
             <span className={styles.eyebrow}>Documentation</span>
             <h2 className={styles.hSec}>Everything you need to build with Sonorus</h2>
             <p className={styles.subSec}>
-              Architecture deep-dives, API reference, invariants, and the product vision —
-              all in one place.
+              Architecture, API reference, invariants and known issues, all in one place.
             </p>
           </div>
           <div className={styles.bento}>
