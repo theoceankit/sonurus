@@ -1,5 +1,6 @@
 """A stand-in for AudioCaptureService in recording tests: tracks capture jobs
 without processes or ffmpeg. No app imports."""
+from types import SimpleNamespace
 
 
 class FakeCapture:
@@ -15,11 +16,18 @@ class FakeCapture:
         # Kinds whose track holds zeros only where that may be a refused permission.
         self.only_zeros: set[str] = set()
         self.clock = 1000.0
+        # Segments of tracks muted, switched or turned off mid-recording.
+        self.ended: list[dict] = []
+        # What each finish_recording() was given: (live jobs by kind, ended segments).
+        self.finished: list[tuple[dict, list]] = []
+        self.sources_available = True
+        self._started = 0
 
     def start_capture(self, source_id=None, kind="system"):
         if kind in self.fail_start:
             raise self.fail_start[kind]
-        job_id = f"{kind}-{len(self.jobs) + 1}"
+        self._started += 1
+        job_id = f"{kind}-{self._started}"
         self.clock += 0.1
         self.jobs[job_id] = {"kind": kind, "source": source_id, "alive": True, "started_at": self.clock}
         return job_id
@@ -45,20 +53,37 @@ class FakeCapture:
             if job["kind"] == kind:
                 job["alive"] = False
 
-    def stop_recording(self, system_job=None, mic_job=None):
-        self.stopped.append((system_job, mic_job))
-        for job_id in (system_job, mic_job):
+    def end_segment(self, job_id):
+        """Stop one capture and keep what it wrote, as a segment of its track."""
+        job = self.jobs.pop(job_id)
+        self.clock += 1.0
+        segment = SimpleNamespace(kind=job["kind"], job=job_id, source=job["source"],
+                                  started_at=job["started_at"], ended_at=self.clock)
+        self.ended.append(segment)
+        return segment
+
+    def finish_recording(self, live, ended):
+        self.finished.append((dict(live), list(ended)))
+        self.stopped.append((live.get("system"), live.get("mic")))
+        for job_id in live.values():
             self.jobs.pop(job_id, None)
         if self.fail_stop:
             raise self.fail_stop
         self.tmp.mkdir(parents=True, exist_ok=True)
-        path = self.tmp / f"sonorus-rec-{system_job or mic_job}.wav"
+        name = live.get("system") or live.get("mic") or ended[0].job
+        path = self.tmp / f"sonorus-rec-{name}.wav"
         path.write_bytes(b"RIFF")
         return str(path)
+
+    def segment_only_silence(self, segment):
+        return segment.kind == "system" and "system" in self.only_zeros
 
     def discard(self, job_id):
         self.discarded.append(job_id)
         self.jobs.pop(job_id, None)
+
+    def discard_segment(self, segment):
+        self.discarded.append(segment.job)
 
     def discard_all(self):
         for job_id in list(self.jobs):
@@ -71,4 +96,6 @@ class FakeCapture:
         return [{"id": "alsa_input.maono", "label": "Maono"}]
 
     def get_sources(self):
+        if not self.sources_available:
+            return []
         return [{"id": "@DEFAULT_MONITOR@", "label": "System audio (default)"}]

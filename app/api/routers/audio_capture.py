@@ -1,6 +1,8 @@
 """Live recording: the audio sources it can take, and the recording itself,
 which the backend runs from start to the queue (LiveRecordingService). Its
 state is in the queue snapshot, GET /queue and WS /ws/queue."""
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -8,7 +10,9 @@ from app.api.dependencies import get_audio_capture_service, get_live_recording_s
 from app.api.required_models import job_language, require_models
 from app.api.schemas import LiveRecording, MicWatchResponse
 from app.config import WHISPER_MODEL
-from app.services.live_recording_service import NotRecording, RecordingBusy, RecordingRequest
+from app.services.live_recording_service import (
+    UNCHANGED, NotRecording, RecordingBusy, RecordingRequest, SourceUnavailable,
+)
 
 router = APIRouter()
 
@@ -40,6 +44,14 @@ class RecordingStartRequest(BaseModel):
     whisper_model: str | None = None
     language: str | None = None
     diarize: bool = True
+
+
+class SourceChange(BaseModel):
+    """PATCH /audio/recording/sources/{kind}. on: unmute (true) or mute
+    (false); device: another device, null for the default. A field not sent
+    stays as it is."""
+    on: bool | None = None
+    device: str | None = None
 
 
 @router.get("/audio/capture/sources", response_model=AudioSourcesResponse)
@@ -87,3 +99,22 @@ def stop_recording(recording=Depends(get_live_recording_service)):
         return recording.stop()
     except NotRecording:
         raise HTTPException(status_code=409, detail="No recording is in progress")
+
+
+@router.patch("/audio/recording/sources/{kind}", response_model=LiveRecording,
+              responses={400: {"description": "The source could not start; detail says why. "
+                                              "It is off and the recording goes on"},
+                         409: {"description": "No recording is live"}})
+def change_recording_source(kind: Literal["mic", "system"], body: SourceChange,
+                            recording=Depends(get_live_recording_service)):
+    """Mute, unmute or switch the device of a source while recording. Muting
+    stops its capture: nothing of it is recorded until it is on again."""
+    device = body.device if "device" in body.model_fields_set else UNCHANGED
+    try:
+        return recording.set_source(kind, on=body.on, device=device)
+    except NotRecording:
+        raise HTTPException(status_code=409, detail="No recording is in progress")
+    except SourceUnavailable as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

@@ -149,3 +149,32 @@ def test_a_track_that_cannot_be_read_is_not_called_silent(tmp_path):
 def test_a_header_with_no_samples_heard_nothing(tmp_path):
     from app.services.track_silence import only_zeros
     assert only_zeros(str(_track(tmp_path, "sys.wav")))
+
+
+def test_a_track_muted_or_switched_mid_way_keeps_when_sound_was_last_heard(tmp_path):
+    mic, system = _track(tmp_path, "mic.wav"), _track(tmp_path, "sys.wav")
+    clock = Clock()
+    watch = SilenceWatch([str(mic), str(system)], after=300, clock=clock)
+    _append(mic, _int16(100, -30))
+    clock.now = 100.0
+    assert not watch.check()
+    # The microphone is muted: only system audio is watched, and the sound at 100 s still counts.
+    watch.set_paths([str(system)])
+    _append(system, _int16(299, -70))
+    clock.now = 399.0
+    assert not watch.check()
+    # Another microphone: its file is read from its start, the system track goes on from where it was.
+    other = _track(tmp_path, "mic2.wav")
+    watch.set_paths([str(system), str(other)])
+    _append(other, _int16(1, -70))
+    clock.now = 400.0
+    assert watch.check()
+
+
+def test_with_every_source_muted_nothing_is_heard(tmp_path):
+    clock = Clock()
+    watch = SilenceWatch([], after=300, clock=clock)
+    clock.now = 299.0
+    assert not watch.check()
+    clock.now = 300.0
+    assert watch.check()

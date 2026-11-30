@@ -56,6 +56,18 @@ _LIMITER = "alimiter=limit=0.95:level=disabled"
 
 
 @dataclass
+class TrackSegment:
+    """What one capture of a track recorded: its file and when it ran (Unix
+    time, the clock every track of a recording is timed on). A source muted,
+    switched to another device or turned on mid-recording leaves its track in
+    several segments."""
+    kind: str
+    path: str
+    started_at: float
+    ended_at: float
+
+
+@dataclass
 class _CaptureJob:
     process: subprocess.Popen
     output_path: str
@@ -80,6 +92,10 @@ class _CaptureJob:
 # moving into recordings/) is shared by AudioCaptureService.
 
 NO_MIC_AUDIO = "No audio was captured from the microphone."
+NOTHING_RECORDED = "Nothing was recorded: every source was muted."
+# A track whose captures ran this long all told and wrote nothing is broken,
+# not muted at once.
+_MIN_TRACK_SEC = 1.0
 
 class _MacCapture:
     """A Core Audio tap (system audio) and AVCaptureSession (the microphone,
@@ -571,6 +587,51 @@ class AudioCaptureService:
         for job_id in ids:
             self.discard(job_id)
 
+    def end_segment(self, job_id: str) -> TrackSegment:
+        """Stop one capture and keep what it wrote, as a segment of its track
+        (a source muted or switched mid-recording). The file stays until
+        finish_recording() or discard_segment()."""
+        with self._lock:
+            job = self._jobs.pop(job_id, None)
+        if job is None:
+            raise ValueError("Job not found")
+        ended_at = time.time()
+        _request_stop(job)
+        self._wait_exit(job, logging.getLogger(__name__))
+        return TrackSegment(kind=job.kind, path=job.output_path, started_at=job.started_at, ended_at=ended_at)
+
+    def segment_only_silence(self, segment: TrackSegment) -> bool:
+        """only_silence() of a segment that has ended."""
+        if not getattr(self._driver(), "zeros_may_be_refusal", False):
+            return False
+        return segment.kind == "system" and only_zeros(segment.path)
+
+    def discard_segment(self, segment: TrackSegment) -> None:
+        Path(segment.path).unlink(missing_ok=True)
+
+    def finish_recording(self, live: dict[str, str], ended: list[TrackSegment],
+                         end: float | None = None) -> str:
+        """Stop the captures still running (kind → job id) and leave one file
+        in recordings/ made of them and of the segments ended before.
+
+        Without ended segments this is stop_recording(). Otherwise every track
+        is built from its segments over the whole recording, from its first
+        capture to `end` (now: when Stop was pressed), with silence where its
+        source was muted or off, then levelled and mixed as stop_recording() does.
+        """
+        if not ended:
+            return self.stop_recording(system_job=live.get("system"), mic_job=live.get("mic"))
+        end = time.time() if end is None else end
+        segments = list(ended)
+        try:
+            for kind in ("mic", "system"):
+                if kind in live:
+                    segments.append(self.end_segment(live[kind]))
+            return self._build_recording(segments, end)
+        finally:
+            for segment in segments:
+                Path(segment.path).unlink(missing_ok=True)
+
     def stop_recording(self, system_job: str | None = None, mic_job: str | None = None) -> str:
         """Stop the tracks of one recording and leave one file in recordings/.
 
@@ -640,6 +701,55 @@ class AudioCaptureService:
             Path(job.output_path).unlink(missing_ok=True)
 
     # ── Internals ───────────────────────────────────────────────────────────
+
+    def _build_recording(self, segments: list[TrackSegment], end: float) -> str:
+        """Each track from its segments, then one levelled file in recordings/."""
+        start = min(s.started_at for s in segments)
+        length = max(end - start, 0.0)
+        heard = [s for s in segments if _has_samples(s.path)]
+        messages = {"mic": NO_MIC_AUDIO, "system": self._driver().no_audio_message}
+        for kind, message in messages.items():
+            ran = sum(s.ended_at - s.started_at for s in segments if s.kind == kind)
+            if ran >= _MIN_TRACK_SEC and not any(s.kind == kind for s in heard):
+                raise RuntimeError(message)
+        if not heard:
+            raise RuntimeError(NOTHING_RECORDED)
+        tmp = Path(tempfile.gettempdir())
+        name = uuid.uuid4()
+        tracks = {}
+        try:
+            for kind in ("system", "mic"):
+                parts = [s for s in heard if s.kind == kind]
+                if parts:
+                    tracks[kind] = str(tmp / f"sonorus-{kind}-track-{name}.wav")
+                    self._assemble(parts, start, length, kind, tracks[kind])
+            self._recordings_dir.mkdir(parents=True, exist_ok=True)
+            final = str(self._recordings_dir / f"sonorus-rec-{name}.wav")
+            if len(tracks) == 2:
+                self._merge(tracks["system"], tracks["mic"], final)
+            else:
+                self._level(next(iter(tracks.values())), final)
+            return final
+        finally:
+            for path in tracks.values():
+                Path(path).unlink(missing_ok=True)
+
+    def _assemble(self, parts: list[TrackSegment], start: float, length: float, kind: str, out: str) -> None:
+        """One track over the whole recording: every segment at its own time,
+        silence around them. Segments of different devices may differ in rate
+        and channels; the track is 48 kHz, mono for the microphone."""
+        layout = "mono" if kind == "mic" else "stereo"
+        inputs, chains = [], []
+        for i, part in enumerate(parts):
+            inputs += ["-i", part.path]
+            chains.append(f"[{i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts={layout}"
+                          f"{_shift(part.started_at - start)}[p{i}]")
+        # Segments do not overlap: summing them only lays them one after another.
+        joined = "".join(f"[p{i}]" for i in range(len(parts)))
+        mix = f"{joined}amix=inputs={len(parts)}:duration=longest:normalize=0," if len(parts) > 1 else joined
+        graph = ";".join(chains) + f";{mix}apad=whole_dur={length:.3f},atrim=end={length:.3f}[out]"
+        self._run_ffmpeg([*inputs, "-filter_complex", graph, "-map", "[out]",
+                          "-ar", "48000", "-c:a", "pcm_s16le", out])
 
     def _build_command(self, source_id: str | None, output_path: str, kind: str = "system") -> list[str]:
         return self._driver().command(source_id, output_path, kind)
@@ -752,6 +862,14 @@ class AudioCaptureService:
             )
             self._run_ffmpeg(["-i", system_path, "-i", mic_path,
                               "-filter_complex", plain, merged])
+
+
+def _has_samples(path: str) -> bool:
+    """Whether a capture wrote anything past a WAV header."""
+    try:
+        return Path(path).stat().st_size > 44
+    except OSError:
+        return False
 
 
 def _mic_delay(capture_started_at: float, mic_started_at: float | None) -> float:

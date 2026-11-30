@@ -10,7 +10,7 @@ import { DEFAULT_INSTALLED } from './models'
 import { ALIGNMENT_MODELS } from '../../transcribe/languages'
 
 const START = { mic: true, mic_device: null, system: true, system_source: null, title: 'Recording', whisper_model: 'large-v3', language: null }
-const LIVE = { phase: 'live' as const, title: 'Standup', started_at: 1763170000, sources: ['mic' as const] }
+const LIVE = { phase: 'live' as const, title: 'Standup', started_at: 1763170000, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } }
 
 const { anna, lena, mark, oliver, sofia, unknown1 } = SPEAKER_IDS
 const talkTime = (segments: Segment[], id: string) =>
@@ -737,7 +737,7 @@ describe('live recording', () => {
   test('a recording is live in the snapshot, pauses a running queue and is queued when it stops', async () => {
     const client = createFixtureClient()
     const live = await client.startRecording({ ...START, title: 'Standup' })
-    expect(live).toMatchObject({ phase: 'live', title: 'Standup', sources: ['mic', 'system'] })
+    expect(live).toMatchObject({ phase: 'live', title: 'Standup', mic: { on: true }, system: { on: true } })
     await expect(client.getQueue()).resolves.toMatchObject({ recording: live, paused: true, paused_by_recording: true })
     await expect(client.startRecording(START)).rejects.toMatchObject({ status: 409 })
     await expect(client.stopRecording()).resolves.toMatchObject({ phase: 'stopping' })

@@ -10,7 +10,7 @@ import pytest
 
 from app.services.job_store import JobStore
 from app.services.live_recording_service import (
-    LiveRecordingService, NotRecording, RecordingBusy, RecordingRequest,
+    LiveRecordingService, NotRecording, RecordingBusy, RecordingRequest, SourceUnavailable,
 )
 from app.services.transcription_queue import TranscriptionQueue
 from capture_fakes import FakeCapture
@@ -71,7 +71,8 @@ def test_start_captures_the_chosen_sources_and_is_live_in_the_queue_snapshot(
     snapshot = queue.snapshot()
     assert snapshot["recording"] == state
     assert snapshot["recording"]["title"] == "Standup"
-    assert sorted(snapshot["recording"]["sources"]) == sorted(kinds)
+    assert snapshot["recording"]["mic"] == {"on": mic, "device": "alsa_input.x", "available": True}
+    assert snapshot["recording"]["system"] == {"on": system, "device": "x.monitor", "available": True}
     assert service.is_recording()
 
 
@@ -407,3 +408,199 @@ def test_a_recording_without_diarization_is_queued_without_it(service, queue):
     _wait_idle(service)
     [job] = queue.snapshot()["jobs"]
     assert job["diarize"] is False
+
+
+# ── Sources muted, turned on and switched mid-recording ──────────────────────
+#
+# Muting stops the capture of a source: what it recorded so far is kept as a
+# segment of its track, and nothing more is captured until it is on again.
+# Turning it on starts a new capture; a new device ends one segment and starts
+# the next. When the recording stops, the tracks are built from their segments.
+
+def _kinds(capture):
+    return sorted(j["kind"] for j in capture.jobs.values())
+
+
+def test_muting_a_source_ends_its_capture_and_keeps_what_it_recorded(service, capture, queue):
+    service.start(_request())
+    mic_job = next(j for j, v in capture.jobs.items() if v["kind"] == "mic")
+    state = service.set_source("mic", on=False)
+    assert state["mic"]["on"] is False
+    assert _kinds(capture) == ["system"]
+    assert [s.job for s in capture.ended] == [mic_job]
+    assert mic_job not in capture.discarded
+    assert queue.snapshot()["recording"]["mic"]["on"] is False
+
+
+def test_unmuting_starts_the_same_device_again(service, capture):
+    service.start(_request(mic_device="alsa_input.maono"))
+    service.set_source("mic", on=False)
+    state = service.set_source("mic", on=True)
+    assert state["mic"] == {"on": True, "device": "alsa_input.maono", "available": True}
+    [mic] = [v for v in capture.jobs.values() if v["kind"] == "mic"]
+    assert mic["source"] == "alsa_input.maono"
+
+
+def test_a_source_not_recorded_from_the_start_can_be_turned_on(service, capture):
+    service.start(_request(system=False, system_source="x.monitor"))
+    assert _kinds(capture) == ["mic"]
+    state = service.set_source("system", on=True)
+    assert state["system"]["on"] is True
+    assert _kinds(capture) == ["mic", "system"]
+    assert next(v for v in capture.jobs.values() if v["kind"] == "system")["source"] == "x.monitor"
+
+
+def test_a_new_device_ends_one_segment_and_starts_the_next(service, capture):
+    service.start(_request(mic_device=None))
+    old = next(j for j, v in capture.jobs.items() if v["kind"] == "mic")
+    state = service.set_source("mic", device="alsa_input.maono")
+    assert state["mic"] == {"on": True, "device": "alsa_input.maono", "available": True}
+    assert [s.job for s in capture.ended] == [old]
+    [mic] = [v for v in capture.jobs.values() if v["kind"] == "mic"]
+    assert mic["source"] == "alsa_input.maono"
+
+
+def test_a_new_device_for_a_muted_source_is_only_remembered(service, capture):
+    service.start(_request())
+    service.set_source("mic", on=False)
+    state = service.set_source("mic", device="alsa_input.maono")
+    assert state["mic"] == {"on": False, "device": "alsa_input.maono", "available": True}
+    assert _kinds(capture) == ["system"]
+    service.set_source("mic", on=True)
+    assert next(v for v in capture.jobs.values() if v["kind"] == "mic")["source"] == "alsa_input.maono"
+
+
+def test_the_default_device_is_null(service, capture):
+    service.start(_request(mic_device="alsa_input.maono"))
+    state = service.set_source("mic", device=None)
+    assert state["mic"]["device"] is None
+    assert next(v for v in capture.jobs.values() if v["kind"] == "mic")["source"] is None
+
+
+def test_both_sources_may_be_muted_and_the_recording_goes_on(service, capture, queue):
+    service.start(_request())
+    service.set_source("mic", on=False)
+    service.set_source("system", on=False)
+    assert capture.jobs == {}
+    assert service.state()["phase"] == "live"
+    time.sleep(0.05)
+    assert "recording_source_lost" not in _types(queue)
+
+
+def test_a_source_that_cannot_start_again_stays_off_and_the_recording_goes_on(service, capture, queue):
+    service.start(_request())
+    service.set_source("mic", on=False)
+    capture.fail_start["mic"] = RuntimeError("The selected microphone is not available: x.")
+    with pytest.raises(RuntimeError, match="not available"):
+        service.set_source("mic", on=True)
+    state = service.state()
+    assert (state["phase"], state["mic"]["on"]) == ("live", False)
+    assert queue.snapshot()["recording"]["mic"]["on"] is False
+
+
+def test_a_device_that_cannot_start_leaves_the_source_off_with_that_device(service, capture):
+    service.start(_request())
+    capture.fail_start["mic"] = RuntimeError("busy")
+    with pytest.raises(RuntimeError):
+        service.set_source("mic", device="alsa_input.maono")
+    assert service.state()["mic"] == {"on": False, "device": "alsa_input.maono", "available": True}
+    assert _kinds(capture) == ["system"]
+
+
+def test_muting_is_not_a_lost_source(service, capture, queue):
+    service.start(_request())
+    service.set_source("mic", on=False)
+    service.set_source("mic", device="alsa_input.maono")
+    time.sleep(0.1)
+    assert service.state()["phase"] == "live"
+    assert "recording_source_lost" not in _types(queue)
+
+
+def test_a_source_turned_on_later_is_watched_for_loss(service, capture, queue):
+    service.start(_request(system=False))
+    service.set_source("system", on=True)
+    capture.lose("system")
+    _wait_idle(service)
+    [event] = [e for e in queue.events if e["type"] == "recording_source_lost"]
+    assert event["source"] == "system"
+
+
+def test_stop_builds_the_recording_from_every_segment(service, capture, queue):
+    service.start(_request())
+    service.set_source("mic", on=False)
+    service.set_source("mic", on=True)
+    live = {v["kind"]: j for j, v in capture.jobs.items()}
+    service.stop()
+    _wait_idle(service)
+    [(given_live, given_ended)] = capture.finished
+    assert given_live == live
+    assert [s.kind for s in given_ended] == ["mic"]
+    assert len(queue.snapshot()["jobs"]) == 1
+
+
+def test_stop_with_every_source_muted_still_builds_from_the_segments(service, capture, queue):
+    service.start(_request())
+    service.set_source("mic", on=False)
+    service.set_source("system", on=False)
+    service.stop()
+    _wait_idle(service)
+    [(given_live, given_ended)] = capture.finished
+    assert given_live == {}
+    assert sorted(s.kind for s in given_ended) == ["mic", "system"]
+
+
+def test_sources_cannot_change_without_a_live_recording(service, capture):
+    with pytest.raises(NotRecording):
+        service.set_source("mic", on=False)
+    service.start(_request())
+    service.stop()
+    with pytest.raises(NotRecording):
+        service.set_source("mic", on=False)
+
+
+def test_system_audio_this_computer_cannot_record_is_unavailable(service, capture):
+    capture.sources_available = False
+    state = service.start(_request(system=False))
+    assert state["system"] == {"on": False, "device": None, "available": False}
+    with pytest.raises(SourceUnavailable):
+        service.set_source("system", on=True)
+    assert _kinds(capture) == ["mic"]
+
+
+def test_shutdown_lets_go_of_the_segments_too(service, capture):
+    service.start(_request())
+    service.set_source("mic", on=False)
+    [segment] = capture.ended
+    service.shutdown()
+    assert segment.job in capture.discarded
+    assert capture.jobs == {}
+
+
+def test_a_muted_system_track_of_zeros_is_still_told(service, capture, queue):
+    capture.only_zeros = {"system"}
+    service.start(_request())
+    service.set_source("system", on=False)
+    service.stop()
+    _wait_idle(service)
+    assert "recording_system_silent" in _types(queue)
+
+
+def test_silence_counts_muted_sources_as_quiet(capture, queue):
+    service = LiveRecordingService(capture, queue, poll_interval=0.01, silence_after=0.2, silence_check=0.01)
+    try:
+        service.start(_request())
+        service.set_source("mic", on=False)
+        service.set_source("system", on=False)
+        assert _wait_for(lambda: "call_ended" in _types(queue))
+    finally:
+        service.shutdown()
+
+
+def test_snapshots_with_changed_sources_match_the_models(service, capture, queue):
+    from app.api.schemas import QueueSnapshot
+    service.start(_request())
+    service.set_source("mic", on=False)
+    service.set_source("system", device="x.monitor")
+    for event in queue.events:
+        if event["type"] == "snapshot":
+            assert QueueSnapshot.model_validate(event).model_dump() == event

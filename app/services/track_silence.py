@@ -138,6 +138,15 @@ class SilenceWatch:
         self._clock = clock
         self._last_loud = clock()
 
+    def set_paths(self, paths: list[str]) -> None:
+        """The files being written now, as sources are muted, turned on or
+        switched; a file already watched keeps its place. No file at all is
+        silence. When something was last heard does not change."""
+        if [t.path for t in self._tracks] == list(paths):
+            return
+        kept = {t.path: t for t in self._tracks}
+        self._tracks = [kept.get(p) or _Track(p) for p in paths]
+
     def check(self) -> bool:
         """Reads what the tracks added; True once none was loud for `after` seconds."""
         now = self._clock()

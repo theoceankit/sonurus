@@ -7,19 +7,24 @@ closed and opened again while it runs.
 
     start   → the queue pauses (TranscriptionQueue.recording_started), each
               track starts; one that cannot start lets go of everything
-    live    → a watcher checks the capture processes; one that ended by
+    live    → a source may be muted, turned on or switched to another
+              device (set_source): its capture stops, keeping what it
+              recorded as a segment of its track, and a new one starts.
+              A watcher checks the capture processes; one that ended by
               itself lost its source: the recording stops as if by Stop.
               It also reads the tracks: when none was loud for
               silence_after seconds, a call_ended event (reason silence)
               says the call may have ended, once until a track is loud
               again; the recording goes on
     stop    → answers at once; on its own thread the tracks stop together and
-              become one file in recordings/, the file is queued with the
+              become one file in recordings/, each built from its segments, the file is queued with the
               title, model and language it was started with, and the queue
               is let go last (recording_stopped), so the recording goes to
               the end of the queue
 
-Phases in the snapshot: starting → live → stopping → none. A failure after
+Phases in the snapshot: starting → live → stopping → none. Each source in it
+(mic, system) says whether it records now, its device (null: the default) and
+whether this computer can record it at all. A failure after
 the start is a recording_failed event, a lost source a recording_source_lost
 event; a saved recording whose system track held zeros only where that may be
 a refused permission (macOS) a recording_system_silent event. They go out over
@@ -40,7 +45,17 @@ class RecordingBusy(Exception):
 
 
 class NotRecording(Exception):
-    """No live recording to stop."""
+    """No live recording to stop or change."""
+
+
+class SourceUnavailable(Exception):
+    """A source this computer cannot record."""
+
+
+NO_SYSTEM_AUDIO = "No system audio can be recorded on this computer."
+KINDS = ("mic", "system")
+# set_source(device=…) not given: the device stays as it is.
+UNCHANGED = object()
 
 
 @dataclass
@@ -70,10 +85,17 @@ class LiveRecordingService:
         self._silence_after = silence_after
         self._silence_check = silence_check
         self._lock = threading.Lock()
+        # Held by a change of a source and by the end of the recording, so the
+        # end takes the tracks as a change leaves them.
+        self._change = threading.Lock()
         self._state: dict | None = None
         self._request: RecordingRequest | None = None
-        # kind ("mic" / "system") → capture job id
+        # kind ("mic" / "system") → its capture running now
         self._jobs: dict[str, str] = {}
+        # What captures stopped mid-recording recorded, for the end.
+        self._ended: list = []
+        # Kinds whose capture is being stopped or started on purpose.
+        self._changing: set[str] = set()
         self._wake = threading.Event()
 
     def is_recording(self) -> bool:
@@ -90,16 +112,22 @@ class LiveRecordingService:
         """Start recording; returns the live state. Raises RecordingBusy,
         ValueError (no source) or RuntimeError (a track could not start, with
         a reason for the user)."""
-        sources = [kind for kind, on in (("mic", request.mic), ("system", request.system)) if on]
-        if not sources:
+        if not (request.mic or request.system):
             raise ValueError("Turn on the microphone or system audio to record.")
+        # System audio not asked for may still be turned on later, if there is any.
+        system_available = request.system or bool(self._capture.get_sources())
         with self._lock:
             if self._state is not None:
                 raise RecordingBusy()
-            self._state = {"phase": "starting", "title": request.title,
-                           "started_at": None, "sources": sources}
+            self._state = {
+                "phase": "starting", "title": request.title, "started_at": None,
+                "mic": {"on": request.mic, "device": request.mic_device, "available": True},
+                "system": {"on": request.system and system_available,
+                           "device": request.system_source if system_available else None,
+                           "available": system_available},
+            }
             self._request = request
-            self._jobs = {}
+            self._jobs, self._ended = {}, []
             starting = dict(self._state)
         self._queue.recording_started(starting)
         try:
@@ -120,8 +148,56 @@ class LiveRecordingService:
             jobs = dict(self._jobs)
         self._queue.recording_updated(live)
         self._wake.clear()
-        threading.Thread(target=self._watch, args=(jobs,), name="recording-watch", daemon=True).start()
+        threading.Thread(target=self._watch, name="recording-watch", daemon=True).start()
         return live
+
+    def set_source(self, kind: str, on: bool | None = None, device=UNCHANGED) -> dict:
+        """Mute or unmute a source of the live recording, or give it another
+        device (None: the default); returns the live state. Muting stops its
+        capture and keeps what it recorded; a new device ends one capture and
+        starts the next; a muted source only remembers the device.
+
+        Raises NotRecording, SourceUnavailable, or the start error of a capture
+        that could not start: then the source is off and the recording goes on."""
+        if kind not in KINDS:
+            raise ValueError(f"Unknown source: {kind}")
+        with self._change:
+            with self._lock:
+                if self._state is None or self._state["phase"] != "live":
+                    raise NotRecording()
+                source = dict(self._state[kind])
+                if on and not source["available"]:
+                    raise SourceUnavailable(NO_SYSTEM_AUDIO)
+                job = self._jobs.get(kind)
+                self._changing.add(kind)
+            new_device = source["device"] if device is UNCHANGED else device
+            want_on = source["on"] if on is None else on
+            error = None
+            try:
+                if job and (not want_on or new_device != source["device"]):
+                    segment = self._capture.end_segment(job)
+                    with self._lock:
+                        self._jobs.pop(kind, None)
+                        self._ended.append(segment)
+                    job = None
+                if want_on and job is None:
+                    try:
+                        started = self._capture.start_capture(new_device, kind=kind)
+                    except Exception as exc:
+                        log.warning(f"The {kind} capture could not start: {exc}")
+                        error, want_on = exc, False
+                    else:
+                        with self._lock:
+                            self._jobs[kind] = started
+            finally:
+                with self._lock:
+                    self._changing.discard(kind)
+                    self._state = {**self._state, kind: {**source, "on": want_on, "device": new_device}}
+                    state = dict(self._state)
+            self._queue.recording_updated(state)
+        if error is not None:
+            raise error
+        return state
 
     def stop(self) -> dict:
         """Stop the live recording; answers at once, the file is made and
@@ -136,10 +212,12 @@ class LiveRecordingService:
         """The backend goes down: the captures are let go, nothing is saved."""
         self._wake.set()
         with self._lock:
-            jobs = list(self._jobs.values())
-            self._state, self._request, self._jobs = None, None, {}
+            jobs, ended = list(self._jobs.values()), list(self._ended)
+            self._state, self._request, self._jobs, self._ended = None, None, {}, []
         for job_id in jobs:
             self._capture.discard(job_id)
+        for segment in ended:
+            self._capture.discard_segment(segment)
 
     # ── Internals ───────────────────────────────────────────────────────────
 
@@ -154,33 +232,50 @@ class LiveRecordingService:
         self._queue.recording_updated(stopping)
         return stopping
 
-    def _watch(self, jobs: dict[str, str]) -> None:
-        silence = SilenceWatch([self._capture.track_path(j) for j in jobs.values()], after=self._silence_after)
+    def _watch(self) -> None:
+        silence = SilenceWatch([], after=self._silence_after)
         told = False
         next_check = time.monotonic() + self._silence_check
         while not self._wake.wait(self._poll):
+            with self._lock:
+                jobs = {k: j for k, j in self._jobs.items() if k not in self._changing}
             lost = next((kind for kind, job_id in jobs.items() if not self._capture.alive(job_id)), None)
-            if lost is None:
-                if time.monotonic() >= next_check:
-                    next_check = time.monotonic() + self._silence_check
-                    silent = silence.check()
-                    if silent and not told:
-                        self._queue.notify({"type": "call_ended", "reason": "silence"})
-                    told = silent
-                continue
-            if self._begin_stop() is not None:
-                log.warning(f"The {lost} capture ended by itself; stopping the recording")
-                self._finish(lost=lost)
-            return
+            if lost is not None:
+                with self._lock:
+                    # A capture stopped on purpose meanwhile is not a lost source.
+                    gone = self._jobs.get(lost) == jobs[lost] and lost not in self._changing
+                if not gone:
+                    continue
+                if self._begin_stop() is not None:
+                    log.warning(f"The {lost} capture ended by itself; stopping the recording")
+                    self._finish(lost=lost)
+                return
+            if time.monotonic() >= next_check:
+                next_check = time.monotonic() + self._silence_check
+                silence.set_paths(self._track_paths(jobs))
+                silent = silence.check()
+                if silent and not told:
+                    self._queue.notify({"type": "call_ended", "reason": "silence"})
+                told = silent
+
+    def _track_paths(self, jobs: dict[str, str]) -> list[str]:
+        paths = []
+        for job_id in jobs.values():
+            try:
+                paths.append(self._capture.track_path(job_id))
+            except KeyError:
+                pass  # stopped since: muted
+        return paths
 
     def _finish(self, lost: str | None = None) -> None:
-        with self._lock:
-            request, jobs = self._request, dict(self._jobs)
+        # A change of a source under way ends first.
+        with self._change, self._lock:
+            request, jobs, ended = self._request, dict(self._jobs), list(self._ended)
         events = []
         try:
-            # Read before the stop, which removes the track.
-            silent = "system" in jobs and self._capture.only_silence(jobs["system"])
-            path = self._capture.stop_recording(system_job=jobs.get("system"), mic_job=jobs.get("mic"))
+            # Read before the stop, which removes the tracks.
+            silent = self._system_only_silence(jobs, ended)
+            path = self._capture.finish_recording(jobs, ended)
             self._queue.add(audio_path=path, title=request.title,
                             whisper_model=request.whisper_model, language=request.language,
                             diarize=request.diarize)
@@ -195,6 +290,13 @@ class LiveRecordingService:
             # Last: the recording is queued before the queue may run again.
             self._let_go(*events)
 
+    def _system_only_silence(self, jobs: dict[str, str], ended: list) -> bool:
+        """Whether system audio was recorded and held zeros only, all of it."""
+        checks = [self._capture.segment_only_silence(s) for s in ended if s.kind == "system"]
+        if "system" in jobs:
+            checks.append(self._capture.only_silence(jobs["system"]))
+        return bool(checks) and all(checks)
+
     def _let_go(self, *events: dict) -> None:
         """The queue is let go and the events go out with the closing snapshot
         before the recording is over: whoever waits for is_recording() to turn
@@ -204,4 +306,4 @@ class LiveRecordingService:
             self._queue.recording_stopped(*events)
         finally:
             with self._lock:
-                self._state, self._request, self._jobs = None, None, {}
+                self._state, self._request, self._jobs, self._ended = None, None, {}, []

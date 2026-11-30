@@ -381,7 +381,7 @@ describe('live recording', () => {
   })
 
   test('starts a recording with its sources and job settings, and stops it', async () => {
-    const live = { phase: 'live', title: 'Standup', started_at: 1763170000.25, sources: ['mic', 'system'] }
+    const live = { phase: 'live', title: 'Standup', started_at: 1763170000.25, mic: { on: true, device: null, available: true }, system: { on: true, device: null, available: true } }
     const { client, sent } = setup(() => json(live))
     const start = { mic: true, mic_device: null, system: true, system_source: 'bt.monitor', title: 'Standup', whisper_model: 'small', language: null }
     await expect(client.startRecording(start)).resolves.toEqual(live)

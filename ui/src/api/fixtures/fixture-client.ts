@@ -485,7 +485,9 @@ export function createFixtureClient({
       phase: 'live',
       title: request.title,
       started_at: Date.now() / 1000,
-      sources: [...(request.mic ? ['mic' as const] : []), ...(request.system ? ['system' as const] : [])],
+      mic: { on: request.mic, device: request.mic_device ?? null, available: true },
+      // As the backend: system audio not asked for can be turned on later only if there is any.
+      system: { on: request.system, device: request.system_source ?? null, available: request.system || captureSources.length > 0 },
     }
     recordingJob = { title: request.title, whisperModel, language, diarize: request.diarize ?? true }
     emit(queue.paused

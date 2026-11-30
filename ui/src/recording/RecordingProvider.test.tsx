@@ -43,7 +43,7 @@ test('starting, then recording with a time that counts from the start; stop queu
   expect(state()).toBe('starting Standup 0')
   await act(async () => started())
   await waitFor(() => expect(state()).toBe('live Standup 0'))
-  expect((await client.getQueue()).recording).toMatchObject({ phase: 'live', title: 'Standup', sources: ['mic', 'system'] })
+  expect((await client.getQueue()).recording).toMatchObject({ phase: 'live', title: 'Standup', mic: { on: true }, system: { on: true } })
   act(() => control.start(REQUEST))
   act(() => control.stop())
   expect(state()).toMatch(/^stopping Standup/)
