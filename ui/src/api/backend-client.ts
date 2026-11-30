@@ -3,9 +3,10 @@ import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } fr
 import { watchGpuDownload, type GpuRestartAnswer } from './gpu-events'
 import { watchModelDownload } from './model-download-events'
 import { connectAppEvents } from './app-events'
+import { connectEventSocket } from './event-socket'
 import { connectQueueEvents } from './queue-events'
 import type { paths } from './schema.gen'
-import type { RefusalCode, Speaker } from './types'
+import type { RecordingLevels, RefusalCode, Speaker } from './types'
 
 const API_BASE = 'http://localhost:8000'
 // Who the app's own note writes come from.
@@ -174,6 +175,12 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     getMicWatch: () => send(http.GET('/audio/mic-watch')),
     startRecording: body => send(http.POST('/audio/recording/start', { body: { ...body, diarize: body.diarize ?? true } })),
     stopRecording: () => send(http.POST('/audio/recording/stop')),
+    setRecordingSource: (kind, body) => send(http.PATCH('/audio/recording/sources/{kind}', { params: { path: { kind } }, body })),
+    subscribeRecordingLevels: listener => connectEventSocket<RecordingLevels & { type: string }>({
+      url: `${baseUrl.replace(/^http/, 'ws')}/ws/recording/levels`,
+      onEvent: ({ mic, system }) => listener({ mic, system }),
+      WebSocketImpl: options.WebSocketImpl,
+    }),
     subscribeQueueEvents: (listener, onConnection) => connectQueueEvents({
       url: `${baseUrl.replace(/^http/, 'ws')}/ws/queue`,
       onEvent: listener,

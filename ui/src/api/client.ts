@@ -1,5 +1,5 @@
 import type {
-  AudioSource, DataResetSummary, GpuStatus, HandleFormat, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem,
+  AudioSource, DataResetSummary, GpuStatus, HandleFormat, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem,
 } from './types'
 import type { GpuDownloadEvent, GpuRestartAnswer } from './gpu-events'
 import type { ModelDownloadEvent } from './model-download-events'
@@ -171,6 +171,12 @@ export interface ApiClient {
   // Answers at once, stopping; the recording is saved and queued after, and how it ended
   // comes with the queue's events. 409 without a live recording.
   stopRecording(): Promise<LiveRecording>
+  // Mutes, unmutes or switches the device of a source while recording; answers the
+  // live recording. Refused with a 400 and the reason when the source cannot start
+  // (it stays off and the recording goes on), with a 409 when nothing is live.
+  setRecordingSource(kind: RecordingSourceKind, change: RecordingSourceChange): Promise<LiveRecording>
+  // About ten times a second while a recording is live. Returns the unsubscribe.
+  subscribeRecordingLevels(listener: (levels: RecordingLevels) => void): () => void
   // The listener first gets the current snapshot. onConnection is told when the
   // connection is lost and when it is back. Returns the unsubscribe.
   subscribeQueueEvents(listener: (event: QueueUpdate) => void, onConnection?: (connected: boolean) => void): () => void

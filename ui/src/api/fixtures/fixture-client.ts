@@ -1,6 +1,6 @@
 import type { GpuDownloadEvent } from '../gpu-events'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
-import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates } from '../types'
+import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates } from '../types'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
 import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
@@ -531,6 +531,40 @@ export function createFixtureClient({
     return stopping
   }
 
+  // As the backend: a muted source stops its capture, a source on starts one, which
+  // the broken devices refuse; then it stays off and the recording goes on.
+  const setRecordingSource = (kind: RecordingSourceKind, change: RecordingSourceChange): LiveRecording => {
+    const live = queue.recording
+    if (live?.phase !== 'live') throw new ApiError(409, 'No recording is in progress')
+    const source = live[kind]
+    if (change.on && !source.available) throw new ApiError(400, 'No system audio can be recorded on this computer.')
+    const device = 'device' in change ? change.device ?? null : source.device
+    const on = change.on ?? source.on
+    const broken = (kind === 'mic' && device === BROKEN_MIC) || (kind === 'system' && device === BROKEN_SOURCE)
+    const restarts = on && (!source.on || device !== source.device)
+    const recording: LiveRecording = { ...live, [kind]: { ...source, device, on: on && !(restarts && broken) } }
+    emit({ ...queue, recording })
+    if (restarts && broken) throw new ApiError(400, kind === 'mic' ? BROKEN_MIC_ERROR : BROKEN_SOURCE_ERROR)
+    return recording
+  }
+
+  // Made-up levels ten times a second: speech in syllables on the microphone, steady
+  // sound on system audio, nothing from a source that is off.
+  const subscribeRecordingLevels = (listener: (levels: RecordingLevels) => void) => {
+    let tick = 0
+    const id = setInterval(() => {
+      const live = queue.recording
+      if (live?.phase !== 'live') return
+      tick += 1
+      const syllable = Math.sin((tick / 2.6) * Math.PI)
+      listener({
+        mic: live.mic.on ? (syllable > 0 && tick % 40 < 30 ? -32 + syllable * 22 : -55) : null,
+        system: live.system.on ? -22 + Math.sin(tick / 4) * 6 : null,
+      })
+    }, 100)
+    return () => clearInterval(id)
+  }
+
   const client: ApiClient = {
     now: () => new Date(FIXTURE_NOW),
     listTranscripts: () => answer(() => data.transcripts.map(t => ({ ...t, has_note: notes.has(t.id) }))),
@@ -821,6 +855,8 @@ export function createFixtureClient({
     getMicWatch: () => answer(() => ({ ...micWatch })),
     startRecording: request => answer(() => startRecording(request)),
     stopRecording: () => answer(() => stopRecording()),
+    setRecordingSource: (kind, change) => answer(() => setRecordingSource(kind, change)),
+    subscribeRecordingLevels,
     subscribeQueueEvents: (listener, onConnection) => {
       listeners.add(listener)
       if (onConnection) connectionListeners.add(onConnection)

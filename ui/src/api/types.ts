@@ -41,6 +41,15 @@ export type DataResetSummary = Schemas['DataResetResponse']
 export type AudioSource = Schemas['AudioSource']
 // The live recording in the queue snapshot; started_at is Unix time in seconds.
 export type LiveRecording = Schemas['LiveRecording']
+// A source of the live recording: on now or not, its device (null: the default), and
+// whether this computer can record it at all.
+export type RecordingSource = Schemas['RecordingSource']
+export type RecordingSourceKind = 'mic' | 'system'
+// Mute or unmute a source, or give it another device; a field left out stays.
+export type RecordingSourceChange = Schemas['SourceChange']
+// WS /ws/recording/levels: how loud each source is now, in dBFS; null for a source
+// that is off or wrote nothing since the last message.
+export type RecordingLevels = { mic: number | null; system: number | null }
 // What a recording takes and what it is queued with when it stops. A null device or
 // source is the default one.
 // diarize: on unless said, as in the backend.

@@ -25,7 +25,7 @@ import { useNewTranscription } from '../Home/useNewTranscription'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { QueueJobPanel } from '../Queue/QueueJobPanel'
 import { QueueSection } from '../Queue/QueueSection'
-import { LiveRecordingPill, LiveRecordingSection } from '../../recording/LiveRecording'
+import { LiveRecordingControl, LiveRecordingSection } from '../../recording/LiveRecording'
 import { SpeakersDialog } from '../Speakers/SpeakersDialog'
 import type { Playback } from '../../media/playback'
 import { DeleteRecordingDialog, type RecordingToDelete } from './DeleteRecordingDialog'
@@ -366,7 +366,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
         onNewTranscription={newTranscription.openRecording}
         onOpenSettings={() => settingsDialog.open()}
         onOpenSpeakers={() => setSpeakersOpen(true)}
-        status={!visible.sidebar && <LiveRecordingPill />}
+        status={<LiveRecordingControl />}
       />
       <div
         ref={panelsArea}
