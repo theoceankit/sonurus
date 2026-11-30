@@ -141,7 +141,6 @@ def get_transcript(
                 text=s.text,
                 speaker_raw=s.speaker_raw,
                 speaker_resolved=s.speaker_resolved,
-                speaker_final=s.speaker_final,
                 unassigned=s.unassigned,
             )
             for s in t.segments

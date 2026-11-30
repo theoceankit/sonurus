@@ -92,12 +92,6 @@ def test_build_status_is_draft():
     assert transcript.status == "draft"
 
 
-def test_build_speaker_final_starts_as_none():
-    result = make_result(seg(0.0, 1.0, "Hi", "SPEAKER_00"))
-    transcript = TranscriptBuilder.build(result, {}, "audio.wav")
-    assert transcript.segments[0].speaker_final is None
-
-
 def test_build_sets_speaker_raw():
     result = make_result(seg(0.0, 2.0, "Hi", "SPEAKER_00"))
     transcript = TranscriptBuilder.build(result, {}, "audio.wav")

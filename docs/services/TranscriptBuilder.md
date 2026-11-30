@@ -45,7 +45,6 @@ Segment(
     text=seg["text"].strip(),
     speaker_raw=seg.get("speaker", "UNKNOWN"),   # raw diarization ID
     speaker_resolved=<UUID>,                        # from speaker_map, or a new UUID
-    speaker_final=None,                             # set only by the user
     unassigned=<no diarization speaker>,            # True for UNKNOWN
 )
 ```

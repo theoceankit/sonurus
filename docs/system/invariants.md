@@ -42,25 +42,19 @@ Permitted exceptions that do not write embeddings:
 
 ---
 
-## I3 — `speaker_final` always takes priority
+## I3 — The user's correction always wins
 
 The effective speaker for any segment is always resolved as:
 
 ```
-unassigned ? UNASSIGNED : speaker_final ?? speaker_resolved ?? speaker_raw
+unassigned ? UNASSIGNED : speaker_resolved ?? speaker_raw
 ```
 
 `unassigned` (set when the segment's speaker is deleted) wins over every speaker field: such a segment has no speaker until the user assigns one, and it never falls back to the unstable `speaker_raw`. `UNASSIGNED` is a pseudo-id — never stored in `segments.speaker_id` and never a speaker in memory.
 
-No code may read `speaker_raw` or `speaker_resolved` as the effective speaker when `speaker_final` is set.
+A user's correction rewrites `segments.speaker_id`, which loads as `speaker_resolved`. No automatic step writes a segment's speaker after the job that made the transcript: matching runs once, before the save.
 
-**Why:** `speaker_final` is the explicit user decision. Ignoring it in favour of an automated result would silently undo user corrections.
-
-:::warning[Partial loss after save + load]
-`TranscriptStorageService` stores only the effective speaker in the `speaker_id` column at save time. On load, that value is restored into `speaker_resolved` — `speaker_final` is always `None` after loading from the database.
-
-The invariant rule itself is followed (the code always checks `speaker_final` first), but the distinction between "auto-matched" and "user-corrected" is permanently lost after a save/load cycle. See the **Collapsed** state in [State Machines — Segment: Speaker Identity](./state-machine.md#4-segment-speaker-identity).
-:::
+**Why:** The speaker the user chose is the explicit user decision. An automatic result written over it would silently undo user corrections.
 
 ---
 

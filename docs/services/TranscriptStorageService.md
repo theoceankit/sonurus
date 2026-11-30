@@ -65,7 +65,7 @@ CREATE TABLE notes (
 CREATE TABLE note_version_seq (last INTEGER NOT NULL)                   -- one row
 ```
 
-`speaker_id` — current effective speaker ID (`speaker_final or speaker_resolved`), always a UUID4 or `NULL`. Updated when segments get a speaker, via `set_segments_speaker()`.
+`speaker_id` — current effective speaker ID (`speaker_resolved`, which a correction replaces), always a UUID4 or `NULL`. Updated when segments get a speaker, via `set_segments_speaker()`.
 
 `speaker_raw` — original diarization ID (`SPEAKER_00` etc.), stored for auditing and never changed. It is never used as a speaker: `TranscriptBuilder` gives unmatched diarization speakers their own UUID (one per transcript and raw label).
 
@@ -118,7 +118,7 @@ db_id = TranscriptStorageService().save(transcript)
 
 **`speaker_id` logic per segment:**
 ```python
-seg.speaker_final or seg.speaker_resolved
+None if seg.unassigned else seg.speaker_resolved
 ```
 
 ---

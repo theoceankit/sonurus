@@ -67,10 +67,9 @@ class CommitService:
     def commit(self, transcript):
         """Recompute embeddings for all speakers in transcript from all DB segments."""
         speaker_ids = {
-            seg.speaker_final or seg.speaker_resolved
+            seg.speaker_resolved
             for seg in transcript.segments
-            if (seg.speaker_final or seg.speaker_resolved)
-            and not (seg.speaker_final or seg.speaker_resolved).startswith('SPEAKER_')
+            if seg.speaker_resolved and not seg.speaker_resolved.startswith('SPEAKER_')
         }
         updated = 0
         for spk_id in speaker_ids:

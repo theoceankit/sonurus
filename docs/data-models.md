@@ -44,7 +44,6 @@ class Segment:
     text: str
     speaker_raw: str
     speaker_resolved: Optional[str] = None
-    speaker_final: Optional[str] = None
     embedding: Any = field(default=None, compare=False, repr=False)
 ```
 
@@ -54,8 +53,7 @@ class Segment:
 | `end` | `float` | Segment end, seconds |
 | `text` | `str` | Segment text from Whisper: a sentence, or the part of a sentence one speaker said (see [TranscriptBuilder](services/TranscriptBuilder.md#splitting-at-a-speaker-change)) |
 | `speaker_raw` | `str` | Raw diarization ID (`SPEAKER_00`, …) |
-| `speaker_resolved` | `str \| None` | ID after matching against memory (UUID4) |
-| `speaker_final` | `str \| None` | ID after user correction |
+| `speaker_resolved` | `str \| None` | The speaker (UUID4): matched against memory, or the user's correction, which replaces it |
 | `embedding` | `np.ndarray \| None` | Per-segment speaker embedding (WeSpeaker ResNet34-LM, 256 values) |
 
 ### Transcript without diarization
@@ -64,13 +62,13 @@ class Segment:
 
 ### Speaker ID priority
 
-Three fields form a hierarchy — the first non-null value always wins:
+Unless the segment is unassigned, the first non-null value wins:
 
 ```
-speaker_final  →  speaker_resolved  →  speaker_raw
+speaker_resolved  →  speaker_raw
 ```
 
-This priority is applied everywhere: in `CommitService`, `TranscriptStorageService`, the Electron editor, and the controller.
+A user's correction is stored in place of the match, so it wins over automatic results. The rule is one function in the backend (`transcript_text.effective_speaker()`) and one in the UI (`effectiveSpeaker`).
 
 ### `embedding` field
 
@@ -147,14 +145,14 @@ Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`
 
 ```
 TranscriptBuilder.build()
-    → Transcript created, speaker_resolved populated, speaker_final = None
+    → Transcript created, speaker_resolved populated
 
 TranscriptBuilder.attach_embeddings()
     → segment.embedding populated where possible
 
 TranscriptStorageService.save()
     → writes the effective speaker to segments.speaker_id and the embeddings;
-      after a load it is speaker_resolved, speaker_final = None
+      after a load it is speaker_resolved
 
 CommitService.commit_recognized_speakers()
     → recomputes the profiles of the recognized speakers from the database

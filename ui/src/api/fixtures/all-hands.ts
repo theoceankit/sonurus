@@ -21,7 +21,6 @@ function allHandsSegments(): Segment[] {
         text: `A word from speaker ${i + 1} in round ${round + 1}.`,
         speaker_raw: `SPEAKER_${String(i).padStart(2, '0')}`,
         speaker_resolved: speaker,
-        speaker_final: null,
         unassigned: false,
       })
       start = end

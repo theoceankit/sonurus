@@ -3,15 +3,14 @@ import openapi from './openapi.json'
 import { effectiveSpeaker, TITLE_MAX_LENGTH, UNASSIGNED, type Segment } from './types'
 
 const segment = (changes: Partial<Segment>) => ({
-  start: 0, end: 1, text: '', speaker_raw: 'SPEAKER_00', speaker_resolved: null, speaker_final: null, unassigned: false, ...changes,
+  start: 0, end: 1, text: '', speaker_raw: 'SPEAKER_00', speaker_resolved: null, unassigned: false, ...changes,
 }) as Segment
 
 test('an unassigned segment wins over every speaker field', () => {
-  expect(effectiveSpeaker(segment({ unassigned: true, speaker_resolved: 'a', speaker_final: 'b' }))).toBe(UNASSIGNED)
+  expect(effectiveSpeaker(segment({ unassigned: true, speaker_resolved: 'a' }))).toBe(UNASSIGNED)
 })
 
-test('the correction, then the result, then the raw label', () => {
-  expect(effectiveSpeaker(segment({ speaker_resolved: 'a', speaker_final: 'b' }))).toBe('b')
+test('the speaker (a match or the user\'s correction), then the raw label', () => {
   expect(effectiveSpeaker(segment({ speaker_resolved: 'a' }))).toBe('a')
   expect(effectiveSpeaker(segment({}))).toBe('SPEAKER_00')
 })

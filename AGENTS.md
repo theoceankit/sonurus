@@ -134,8 +134,8 @@ Domain rules (details in `docs/system/invariants.md`):
 2. **Only `CommitService` writes speaker memory**, via `SpeakerMemoryService.update_embedding()`. No
    other code calls `memory_service.save()` or modifies `known_speakers`. Sole exception:
    `SpeakerMemoryService.clear()` in `POST /data/reset`, after all segments are deleted.
-3. **Effective speaker:** `UNASSIGNED` if `seg.unassigned`, else `speaker_final ?? speaker_resolved ??
-   speaker_raw`. `speaker_final` (the user's correction) always wins over automatic results.
+3. **Effective speaker:** `UNASSIGNED` if `seg.unassigned`, else `speaker_resolved ?? speaker_raw`. The user's
+   correction rewrites `segments.speaker_id` (read back as `speaker_resolved`) and always wins over automatic results.
 4. **Recompute embeddings from the DB, never increment.** Every `CommitService` method averages from
    `storage.get_embeddings_grouped_by_transcript(spk_id)` from scratch.
 5. **Speaker ids are UUID4, never display names.** Names live only in `speaker_names`; a speaker

@@ -1,7 +1,7 @@
 """Tests for CommitService — embedding recompute semantics and all public methods.
 
 Groups:
-  - commit(transcript)               — per-segment embedding, speaker_final priority,
+  - commit(transcript)               — per-segment embedding, the speaker of each segment,
                                        recompute-from-DB, idempotency
   - commit_speaker(speaker_id)       — single-speaker recompute by ID
   - commit_recognized_speakers(transcript) — updates speakers already in memory
@@ -38,7 +38,7 @@ def make_services(tmp_path):
 def make_segment(start, end, text, raw, speaker_id, emb):
     """Helper: create a segment whose effective speaker is speaker_id."""
     seg = Segment(start, end, text, raw, speaker_resolved=speaker_id, embedding=emb)
-    seg.speaker_final = speaker_id
+    seg.speaker_resolved = speaker_id
     return seg
 
 
@@ -86,8 +86,8 @@ def test_commit_saves_per_segment_embedding(tmp_path):
 
 
 def test_reassigned_segment_gets_its_own_embedding(tmp_path):
-    """A segment initially attributed to person_1 is reassigned to new_person via
-    speaker_final. new_person must receive only that segment's embedding."""
+    """A segment initially attributed to person_1 is reassigned to new_person by
+    the user. new_person must receive only that segment's embedding."""
     emb_person1_seg0 = np.array([1.0, 0.0, 0.0])
     emb_person1_seg1 = np.array([0.9, 0.1, 0.0])
     emb_other_person = np.array([0.0, 0.0, 1.0])
@@ -95,7 +95,7 @@ def test_reassigned_segment_gets_its_own_embedding(tmp_path):
     seg0 = Segment(0.0, 2.0, "Hi",    "SPEAKER_00", speaker_resolved="person_1", embedding=emb_person1_seg0)
     seg1 = Segment(2.0, 4.0, "Hello", "SPEAKER_00", speaker_resolved="person_1", embedding=emb_person1_seg1)
     seg2 = Segment(4.0, 6.0, "Bye",   "SPEAKER_00", speaker_resolved="person_1", embedding=emb_other_person)
-    seg2.speaker_final = "new_person"
+    seg2.speaker_resolved = "new_person"
 
     transcript = Transcript(segments=[seg0, seg1, seg2])
 

@@ -18,7 +18,7 @@ CASES = sorted(path.stem for path in FIXTURES.glob("*.json"))
 def _load(name):
     data = json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
     segments = [Segment(s["start"], s["end"], s["text"], s["speaker_raw"], speaker_resolved=s["speaker_resolved"],
-                        speaker_final=s["speaker_final"], unassigned=s["unassigned"]) for s in data["segments"]]
+                        unassigned=s["unassigned"]) for s in data["segments"]]
     speakers = [NoteSpeaker(id=s["id"], name=s["name"], handle=s["handle"]) for s in data["speakers"]]
     return data, segments, speakers
 

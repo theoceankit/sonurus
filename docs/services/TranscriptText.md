@@ -8,7 +8,7 @@ sidebar_position: 17
 
 | Python | UI | What it is |
 |---|---|---|
-| `effective_speaker(segment)` | `effectiveSpeaker` (`ui/src/api/types.ts`) | `UNASSIGNED` for an unassigned segment, else `speaker_final`, `speaker_resolved`, `speaker_raw` ([invariant 3](../system/invariants.md)) |
+| `effective_speaker(segment)` | `effectiveSpeaker` (`ui/src/api/types.ts`) | `UNASSIGNED` for an unassigned segment, else `speaker_resolved`, then `speaker_raw` ([invariant 3](../system/invariants.md)) |
 | `unknown_speaker_names(segments, named)` | `unknownSpeakerNames` (`ui/src/screens/Editor/transcript.ts`) | `{speaker id: "Unknown speaker N"}` for the speakers not in `named`, numbered in the order they first speak |
 | `build_turns(segments, speakers)` | `buildTurns` | Neighbouring segments of one speaker as a `Turn(speaker, start, segments)`; `TurnSpeaker(id, kind, name, handle)` is `named`, `unknown` (a speaker without a name, or not among `speakers`) or `unassigned` (`Unassigned`) |
 | `transcript_text(title, turns, diarized)` | `transcriptText` | The text of Copy transcript: the title, then each turn, apart by an empty line |

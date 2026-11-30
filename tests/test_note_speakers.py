@@ -9,15 +9,14 @@ from app.services.transcript_storage_service import TranscriptStorageService
 from app.services.transcript_text import effective_speaker, note_speakers, unknown_speaker_names
 
 
-def _seg(raw, resolved=None, final=None, unassigned=False, start=0.0):
-    return Segment(start, start + 1, "x", raw, speaker_resolved=resolved, speaker_final=final, unassigned=unassigned)
+def _seg(raw, resolved=None, unassigned=False, start=0.0):
+    return Segment(start, start + 1, "x", raw, speaker_resolved=resolved, unassigned=unassigned)
 
 
-def test_effective_speaker_is_the_users_choice_then_the_match_then_diarization():
+def test_effective_speaker_is_the_segments_speaker_then_diarization():
     assert effective_speaker(_seg("SPEAKER_00")) == "SPEAKER_00"
     assert effective_speaker(_seg("SPEAKER_00", resolved="a")) == "a"
-    assert effective_speaker(_seg("SPEAKER_00", resolved="a", final="b")) == "b"
-    assert effective_speaker(_seg("SPEAKER_00", final="b", unassigned=True)) == UNASSIGNED
+    assert effective_speaker(_seg("SPEAKER_00", resolved="a", unassigned=True)) == UNASSIGNED
 
 
 def test_unnamed_speakers_are_numbered_in_the_order_they_first_speak():

@@ -231,7 +231,7 @@ def test_an_undo_gives_no_speaker_to_a_transcript_without_speakers(api):
     r = client.post(f"/transcripts/{tid}/speaker-assignments/undo",
                     json={"speaker_id": speaker, "segment_starts": [0.0, 2.0]})
     assert r.status_code == 409 and r.json()["code"] == "transcript_not_diarized"
-    assert all(s.unassigned and s.speaker_final is None for s in storage.load(tid).segments)
+    assert all(s.unassigned and s.speaker_resolved is None for s in storage.load(tid).segments)
 
 
 def test_transcripts_from_before_the_choice_are_diarized(tmp_path):

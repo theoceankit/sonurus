@@ -12,7 +12,7 @@ const speaker = (id: string, name: string | null, photo_url: string | null = nul
 }) as Speaker
 const SPEAKERS = [speaker('anna', 'Anna', PHOTO), speaker('mark', 'Mark'), speaker('nameless', null)]
 const segment = (start: number, id: string) => ({
-  start, end: start + 1, text: '', speaker_raw: 'SPEAKER_00', speaker_resolved: id, speaker_final: null, unassigned: false,
+  start, end: start + 1, text: '', speaker_raw: 'SPEAKER_00', speaker_resolved: id, unassigned: false,
 }) as Segment
 const SEGMENTS = [segment(0, 'anna'), segment(1, 'mark'), segment(2, 'nameless')]
 

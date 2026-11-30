@@ -856,7 +856,8 @@ def test_delete_speaker_unassigns_segments(reset_env):
     assert _ALICE not in _speaker_rows(client)
     segs = client.get(f"/transcripts/{first}").json()["segments"]
     assert segs[0]["unassigned"] is True
-    assert segs[0]["speaker_resolved"] is None and segs[0]["speaker_final"] is None
+    assert segs[0]["speaker_resolved"] is None
+    assert "speaker_final" not in segs[0], "a correction is the segment's speaker, there is no separate field"
     assert segs[1]["unassigned"] is False
     assert _ALICE not in _fresh_memory().known_speakers
 

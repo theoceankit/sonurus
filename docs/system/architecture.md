@@ -58,7 +58,7 @@ POST /queue/jobs → copy imported audio → queue → child: transcribe → ext
 
 Every import and live recording becomes a job in the [transcription queue](../services/TranscriptionQueue.md): jobs are kept in the database and run one at a time in the background, and the queue can be paused, reordered and retried. Speakers are resolved once the child is done, against speaker memory as it is at that moment, so changes the user made while the job ran count.
 
-After that the user reviews the transcript in the editor. Every speaker correction is written to the segment in the database and replaces the automatic result ([invariant I3](invariants.md#i3--speaker_final-always-takes-priority)), and `CommitService` recomputes the profiles of the speakers it touches from the database ([invariant I4](invariants.md#i4--commitservice-recomputes-embeddings-from-all-db-segments)). It is the only code that writes speaker memory ([invariant I2](invariants.md#i2--only-commitservice-writes-speaker-embeddings)).
+After that the user reviews the transcript in the editor. Every speaker correction is written to the segment in the database and replaces the automatic result ([invariant I3](invariants.md#i3--the-users-correction-always-wins)), and `CommitService` recomputes the profiles of the speakers it touches from the database ([invariant I4](invariants.md#i4--commitservice-recomputes-embeddings-from-all-db-segments)). It is the only code that writes speaker memory ([invariant I2](invariants.md#i2--only-commitservice-writes-speaker-embeddings)).
 
 ---
 
