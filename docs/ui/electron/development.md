@@ -28,7 +28,7 @@ Tests do not cover layout, so a UI change is checked in the running app on a dat
 2. Start the backend on that directory and Electron with the same directory as its profile, so settings and data stay in one place. In development Electron reuses any development backend on port 8000 whatever its data dir, so it is the backend that decides which data the window shows.
 
 ```bash
-SONORUS_DATA_DIR=<dir> .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+SONORUS_DATA_DIR=<dir> .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 npm run dev:ui -- --user-data-dir=<dir>     # hot reload; or: npm start -- --user-data-dir=<dir>
 ```
 

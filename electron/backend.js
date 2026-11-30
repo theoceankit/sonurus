@@ -7,6 +7,7 @@ const { gpuBackendEnv, gpuSupported, markPackError, prepareGpuStart, runProbe } 
 const { reuseDecision, servesDataDir } = require('./backend-identity')
 const { databaseRefusal } = require('./database-refusal')
 const { backendOutput, log } = require('./log')
+const { QUIT_KILL_AFTER_MS, stopChild, uvicornArgs } = require('./backend-process')
 
 let proc = null
 
@@ -148,6 +149,9 @@ async function startBackend() {
     PYTHONUNBUFFERED: '1',
     VERBOSE: 'false',
     SONORUS_VERSION: app.getVersion(),
+    // The backend ends itself when its stdin, a pipe this process holds and never
+    // writes to, reaches EOF: the app is gone, even after a crash (app/lifeline.py).
+    SONORUS_LIFELINE: 'stdin',
   }
   // The backend's log lines reach sonorus.log through its stderr (spawnBackend):
   // the main process is the log's only writer (electron/log.js).
@@ -199,11 +203,7 @@ async function startBackend() {
 }
 
 async function spawnBackend(env) {
-  const child = spawn(
-    getPythonExe(),
-    ['-m', 'uvicorn', 'app.api.main:app', '--host', '127.0.0.1', '--port', '8000'],
-    { cwd: getWorkDir(), env, stdio: ['ignore', 'pipe', 'pipe'] }
-  )
+  const child = spawn(getPythonExe(), uvicornArgs(), { cwd: getWorkDir(), env, stdio: ['pipe', 'pipe', 'pipe'] })
   proc = child
 
   // stderr carries the backend's log, tracebacks and the pipeline's output: to the
@@ -222,8 +222,12 @@ async function spawnBackend(env) {
   stderr.text = null
 }
 
-function stopBackend() {
-  if (proc) { proc.kill(); proc = null }
+// On quit: stop the backend this app started and wait until it has ended. A
+// backend that was reused, not started here (e.g. a development backend), stays.
+async function stopBackend() {
+  const child = proc
+  proc = null
+  await stopChild(child, { killAfterMs: QUIT_KILL_AFTER_MS })
 }
 
 // Stop our backend and wait until it is gone and port 8000 is free. Ours is
@@ -232,11 +236,7 @@ function stopBackend() {
 async function stopBackendAndWait(timeoutMs = 15000) {
   const child = proc
   if (child && child.exitCode === null && child.signalCode === null) {
-    const exited = new Promise(resolve => child.once('exit', resolve))
-    child.kill()
-    const killer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
-    await exited
-    clearTimeout(killer)
+    await stopChild(child, { killAfterMs: timeoutMs })
   } else {
     const health = await checkHealth()
     const { dataDir, platform } = identity()

@@ -52,7 +52,7 @@ backend alone, for API work (model downloads take the HuggingFace token in the r
 one from Settings → API Keys):
 
 ```bash
-.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 ```
 
 It keeps its data in `$SONORUS_DATA_DIR`, or the current directory if that is unset. Use a temporary

@@ -32,7 +32,7 @@ How Sonorus is put together: the parts it is built from, the processes that run,
 | Backend | The API, the transcription queue and every write to the data directory, live recordings included |
 | Pipeline child process | One per transcription job: loads the models and computes; stopped at once when the queue pauses ([Pipeline Process](../services/PipelineProcess.md)) |
 
-`npm start` and the packaged app start the backend themselves. In development it can also run alone: `.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000` (never with `--reload`).
+`npm start` and the packaged app start the backend themselves. In development it can also run alone: `.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5` (never with `--reload`).
 
 ---
 

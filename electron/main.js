@@ -535,9 +535,19 @@ app.on('before-quit', event => {
   event.preventDefault()
   void requestQuit()
 })
-app.on('will-quit', () => {
+// The window is gone by now; the app stays until its backend has ended (SIGKILL after
+// 10 s), so no backend outlives it. The second pass finds it stopped and quits. It
+// starts on a later turn: a quit asked for while will-quit is still being handled
+// (no backend of ours to wait for) is ignored, and the app would never end.
+let backendStopped = false
+app.on('will-quit', event => {
   backendEvents?.close()
+  if (backendStopped) return
+  event.preventDefault()
+  backendStopped = true
   stopBackend()
+    .catch(err => log(`[backend] stop on quit failed: ${err.message}`))
+    .finally(() => setImmediate(() => app.quit()))
 })
 // Closing the window does not quit by itself: its close handler decides.
 app.on('window-all-closed', () => {})
