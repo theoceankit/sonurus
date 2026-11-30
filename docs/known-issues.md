@@ -8,6 +8,18 @@ All open issues in one place.
 
 ---
 
+### Recordings in a language without an alignment model are not transcribed
+
+**Severity:** the recording stays in the queue as failed; nothing is lost.
+
+**Symptom:** a job fails a few seconds after it starts with `Language "xx" has no alignment model and cannot be transcribed`. The queue shows `No alignment model for "<language>"`.
+
+**Cause:** Whisper recognizes about 100 languages, but word timings and speakers need an alignment model, and the catalog has one for 41 of them. Without word timings a transcript would be split only at Whisper's chunks of up to 30 s, each with a single speaker, so such a language is refused. Most often the language was detected wrongly: Russian speech is sometimes detected as Bulgarian, Belarusian, Macedonian or Serbian.
+
+**Workaround:** if the detection was wrong, open the job's Transcription settings, choose the recording's language and retry. A recording really in a language outside the catalog cannot be transcribed.
+
+---
+
 ### Old WhisperX alignment models left on disk
 
 **Severity:** disk space only.

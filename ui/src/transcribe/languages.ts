@@ -73,6 +73,18 @@ export const ALIGNMENT_MODELS: readonly AlignmentModel[] = [
   { id: 'sv', name: 'Swedish', nativeName: 'Svenska' },
 ]
 
+const ENGLISH_NAMES = new Intl.DisplayNames(['en'], { type: 'language' })
+
+// The English name of any language Whisper may detect, also one without an alignment
+// model, or its code when it has no name.
+export function spokenLanguageName(code: string): string {
+  try {
+    return ENGLISH_NAMES.of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
 export function alignmentModel(language: string): AlignmentModel {
   return ALIGNMENT_MODELS.find(model => model.id === language) ?? { id: language, name: language, nativeName: '' }
 }

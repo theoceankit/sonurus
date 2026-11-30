@@ -27,6 +27,14 @@ export const ModelMissing: Story = {
     error: 'Alignment model for language "pt" is not installed. Download it in Settings.',
   },
 }
+export const LanguageNotSupported: Story = {
+  args: {
+    title: 'Planning call',
+    status: 'failed',
+    statusText: 'No alignment model for "Bulgarian"',
+    error: 'Language "bg" has no alignment model and cannot be transcribed. If it was detected wrongly, choose the recording\'s language in Transcription settings.',
+  },
+}
 export const LogOpen: Story = { args: { ...Failed.args, initialLogOpen: true } }
 export const LongLogOpen: Story = { args: { ...Failed.args, initialLogOpen: true, error: Array.from({ length: 60 }, (_, i) => `line ${i + 1}: ${ERROR.split('\n')[1]}`).join('\n') } }
 export const Retrying: Story = { args: { ...Failed.args, retrying: true } }

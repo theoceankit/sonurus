@@ -62,9 +62,13 @@ const AGENT_WRITER: NoteWriter = { kind: 'mcp', name: 'Claude Code' }
 // What the backend answers for a job when no models are downloaded.
 export const NO_MODELS = 'Diarization model is not installed. Download it in Settings.'
 
-// The backend's 400 for a job whose models are not all downloaded, in its order.
+// The backend's 400 for a job whose models are not all downloaded, in its order: first a
+// language no alignment model exists for.
 function missingModelError(models: readonly ModelInfo[], whisperModel: string | null, language: string | null, diarize = true): ApiError | null {
   const installed = (id: string) => models.some(model => model.id === id && model.installed)
+  if (language !== null && !models.some(model => model.kind === 'alignment' && model.id === language)) {
+    return new ApiError(400, `Language "${language}" has no alignment model and cannot be transcribed. If it was detected wrongly, choose the recording's language in Transcription settings.`, 'language_not_supported')
+  }
   if (whisperModel !== null && !installed(whisperModel)) {
     return new ApiError(400, `Whisper model "${whisperModel}" is not installed. Download it in Settings.`)
   }
