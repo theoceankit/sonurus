@@ -35,7 +35,7 @@ import time
 from dataclasses import dataclass
 
 from app.logger import get_logger
-from app.services.track_silence import SilenceWatch
+from app.services.track_silence import LevelMeter, SilenceWatch
 
 log = get_logger("LiveRecording")
 
@@ -96,6 +96,8 @@ class LiveRecordingService:
         self._ended: list = []
         # Kinds whose capture is being stopped or started on purpose.
         self._changing: set[str] = set()
+        # Level of each capture now, by its file.
+        self._meters: dict[str, LevelMeter] = {}
         self._wake = threading.Event()
 
     def is_recording(self) -> bool:
@@ -207,6 +209,27 @@ class LiveRecordingService:
             raise NotRecording()
         threading.Thread(target=self._finish, name="recording-stop", daemon=True).start()
         return stopping
+
+    def levels(self) -> dict | None:
+        """How loud each source is now, in dBFS: None for a source that is off
+        or wrote nothing since the last look. None without a live recording."""
+        with self._lock:
+            if self._state is None or self._state["phase"] != "live":
+                self._meters = {}
+                return None
+            jobs = {k: j for k, j in self._jobs.items() if k not in self._changing}
+        levels = {}
+        for kind in KINDS:
+            try:
+                path = self._capture.track_path(jobs[kind]) if kind in jobs else None
+            except KeyError:
+                path = None  # stopped since: muted
+            if path is None:
+                levels[kind] = None
+                continue
+            meter = self._meters.get(path) or self._meters.setdefault(path, LevelMeter(path))
+            levels[kind] = meter.level()
+        return levels
 
     def shutdown(self) -> None:
         """The backend goes down: the captures are let go, nothing is saved."""

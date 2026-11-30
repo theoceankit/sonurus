@@ -5,6 +5,7 @@ temporary database, with its worker not running.
 """
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -604,3 +605,30 @@ def test_snapshots_with_changed_sources_match_the_models(service, capture, queue
     for event in queue.events:
         if event["type"] == "snapshot":
             assert QueueSnapshot.model_validate(event).model_dump() == event
+
+
+# ── Levels of the sources ────────────────────────────────────────────────────
+
+def _tone_wav(path, level_db, seconds=0.2):
+    import struct
+    import numpy as np
+    rate = 48000
+    fmt = struct.pack("<HHIIHH", 1, 1, rate, rate * 2, 2, 16)
+    n = int(seconds * rate)
+    tone = (32767 * 10 ** (level_db / 20) * np.sin(2 * np.pi * 440 * np.arange(n) / rate)).astype("<i2")
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(b"RIFF" + struct.pack("<I", 0) + b"WAVE" + b"fmt " + struct.pack("<I", 16) + fmt
+                + b"data" + struct.pack("<I", 0) + tone.tobytes())
+
+
+def test_levels_of_the_sources_recording_now(service, capture):
+    assert service.levels() is None
+    service.start(_request())
+    jobs = {v["kind"]: j for j, v in capture.jobs.items()}
+    _tone_wav(capture.track_path(jobs["mic"]), -20)
+    levels = service.levels()
+    assert levels["mic"] == pytest.approx(-20, abs=0.5)
+    assert levels["system"] is None  # nothing written yet
+    service.set_source("mic", on=False)
+    assert service.levels()["mic"] is None

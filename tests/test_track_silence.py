@@ -3,8 +3,9 @@ a while, read from the WAV files the capture processes are still writing."""
 import struct
 
 import numpy as np
+import pytest
 
-from app.services.track_silence import SilenceWatch
+from app.services.track_silence import LevelMeter, SilenceWatch
 
 
 def _header(channels=1, rate=48000, bits=16, fmt=1):
@@ -178,3 +179,51 @@ def test_with_every_source_muted_nothing_is_heard(tmp_path):
     assert not watch.check()
     clock.now = 300.0
     assert watch.check()
+
+
+# ── How loud a track is now (LevelMeter) ─────────────────────────────────────
+#
+# The recording control shows each source's sound about ten times a second:
+# the peak of what its track gained since the last look, in dBFS.
+
+def test_the_level_is_the_peak_of_what_was_added_since_the_last_look(tmp_path):
+    mic = _track(tmp_path, "mic.wav")
+    meter = LevelMeter(str(mic))
+    _append(mic, _int16(0.1, -20))
+    assert meter.level() == pytest.approx(-17, abs=0.5)  # a sine peaks 3 dB over its RMS
+    _append(mic, _int16(0.1, -40))
+    assert meter.level() == pytest.approx(-37, abs=0.5)
+
+
+def test_nothing_added_or_no_header_yet_is_no_level(tmp_path):
+    empty = tmp_path / "none.wav"
+    empty.write_bytes(b"")
+    assert LevelMeter(str(empty)).level() is None
+    mic = _track(tmp_path, "mic.wav")
+    meter = LevelMeter(str(mic))
+    assert meter.level() is None
+    _append(mic, _int16(0.1, -20))
+    meter.level()
+    assert meter.level() is None
+
+
+def test_digital_silence_is_the_floor_not_minus_infinity(tmp_path):
+    mic = _track(tmp_path, "mic.wav")
+    _append(mic, bytes(9600))
+    assert LevelMeter(str(mic)).level() == -120.0
+
+
+def test_a_long_gap_reads_only_the_newest_moment(tmp_path):
+    mic = _track(tmp_path, "mic.wav")
+    meter = LevelMeter(str(mic))
+    _append(mic, _int16(5, -10) + _int16(0.2, -50))
+    assert meter.level() == pytest.approx(-47, abs=0.5)
+
+
+def test_float_and_stereo_tracks_are_measured_too(tmp_path):
+    system = _track(tmp_path, "sys.wav", fmt=3, bits=32)
+    _append(system, _float32(0.1, -12))
+    assert LevelMeter(str(system)).level() == pytest.approx(-9, abs=0.5)
+    stereo = _track(tmp_path, "st.wav", channels=2)
+    _append(stereo, _int16(0.1, -20, channels=2))
+    assert LevelMeter(str(stereo)).level() == pytest.approx(-17, abs=0.5)

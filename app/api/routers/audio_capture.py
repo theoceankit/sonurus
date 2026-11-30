@@ -1,9 +1,10 @@
 """Live recording: the audio sources it can take, and the recording itself,
 which the backend runs from start to the queue (LiveRecordingService). Its
 state is in the queue snapshot, GET /queue and WS /ws/queue."""
+import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_audio_capture_service, get_live_recording_service, get_mic_activity_service
@@ -118,3 +119,32 @@ def change_recording_source(kind: Literal["mic", "system"], body: SourceChange,
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+# How often the levels of the sources go out, and the heartbeat without a recording.
+LEVELS_INTERVAL = 0.1
+_HEARTBEAT_INTERVAL = 10
+
+
+@router.websocket("/ws/recording/levels")
+async def ws_recording_levels(websocket: WebSocket, recording=Depends(get_live_recording_service)):
+    """While a recording is live, about ten times a second how loud each source
+    is: {"type": "levels", "mic": dB | null, "system": dB | null}. Measured only
+    while someone listens; heartbeats without a recording keep it open. Apart
+    from WS /ws/queue, which the Electron main process listens to as well."""
+    await websocket.accept()
+    quiet = 0.0
+    try:
+        while True:
+            levels = await asyncio.to_thread(recording.levels)
+            if levels is not None:
+                quiet = 0.0
+                await websocket.send_json({"type": "levels", **levels})
+            else:
+                quiet += LEVELS_INTERVAL
+                if quiet >= _HEARTBEAT_INTERVAL:
+                    quiet = 0.0
+                    await websocket.send_json({"type": "heartbeat"})
+            await asyncio.sleep(LEVELS_INTERVAL)
+    except (WebSocketDisconnect, RuntimeError):
+        pass

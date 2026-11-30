@@ -271,6 +271,19 @@ def test_unavailable_system_audio_cannot_be_turned_on(recording):
     assert r.json()["detail"] == "No system audio can be recorded on this computer."
 
 
+def test_levels_come_over_their_websocket_while_recording(recording):
+    tc, queue, capture, service = recording
+    tc.post("/audio/recording/start", json=_START)
+    mic = next(j for j, v in capture.jobs.items() if v["kind"] == "mic")
+    from test_live_recording import _tone_wav
+    _tone_wav(capture.track_path(mic), -20, seconds=5)
+    with tc.websocket_connect("/ws/recording/levels") as ws:
+        message = ws.receive_json()
+    assert message["type"] == "levels"
+    assert message["mic"] == pytest.approx(-20, abs=0.5)
+    assert message["system"] is None
+
+
 def test_the_microphones_and_system_sources_are_listed(recording):
     tc, *_ = recording
     from app.api.dependencies import get_audio_capture_service

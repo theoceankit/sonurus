@@ -1,4 +1,5 @@
-"""Whether every track of a live recording has been quiet for a while.
+"""Whether every track of a live recording has been quiet for a while, and how
+loud each one is now.
 
 The capture processes write WAV files while the recording runs; each check
 reads what was added to them since the last one. A track is loud when a
@@ -110,6 +111,50 @@ class _Track:
         windows = samples[:count * window].reshape(count, window)
         rms = np.sqrt(np.mean(windows ** 2, axis=1))
         return bool(np.any(rms > threshold))
+
+
+# The level of digital silence: a number, so it can go out as JSON.
+LEVEL_FLOOR_DB = -120.0
+# How much of the newest sound a level is taken from.
+LEVEL_WINDOW_SEC = 0.1
+
+
+class LevelMeter:
+    """How loud a track being written is now: the peak, in dBFS, of what it
+    gained since the last look, of no more than its newest LEVEL_WINDOW_SEC.
+    None when nothing was added (or no header yet)."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self._format: _Format | None = None
+        self._seen = 0
+
+    def level(self) -> float | None:
+        if self._format is None:
+            self._format = _read_format(self.path)
+            if self._format is None:
+                return None
+            self._seen = self._format.data_start
+        fmt = self._format
+        try:
+            with open(self.path, "rb") as f:
+                end = f.seek(0, 2)
+                new = (end - self._seen) // fmt.frame * fmt.frame
+                if new <= 0:
+                    return None
+                window = max(1, int(LEVEL_WINDOW_SEC * fmt.rate)) * fmt.frame
+                take = min(new, window)
+                f.seek(self._seen + new - take)
+                data = f.read(take)
+        except OSError:
+            return None
+        self._seen += new
+        samples = np.frombuffer(data[:len(data) // fmt.frame * fmt.frame],
+                                dtype="<i2" if fmt.dtype == "int16" else "<f4").astype(np.float64)
+        if fmt.dtype == "int16":
+            samples /= 32768.0
+        peak = float(np.max(np.abs(samples))) if len(samples) else 0.0
+        return max(20 * np.log10(peak), LEVEL_FLOOR_DB) if peak > 0 else LEVEL_FLOOR_DB
 
 
 def only_zeros(path: str, chunk: int = 1 << 20) -> bool:
