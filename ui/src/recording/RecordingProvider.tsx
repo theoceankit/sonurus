@@ -2,8 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApi } from '../api/ApiProvider'
 import { queryKeys, useQueue } from '../api/queries'
-import type { LiveRecording, QueueSnapshot } from '../api/types'
+import type { LiveRecording, QueueSnapshot, RecordingSource, RecordingSourceChange, RecordingSourceKind } from '../api/types'
 import { toast } from '../components/Toast/toast-store'
+import { settingsStore } from '../platform/settings'
 import { captureStartError } from './sources'
 
 // The backend records: the microphone and system audio, one process per track, and
@@ -37,15 +38,27 @@ export type RecordingState = {
   startedAt: number | null
 }
 
+// A source of the recording as the window shows it: a change shows at once, and is
+// pending while the backend has not caught up with it.
+export type RecordingSourceView = RecordingSource & { pending: boolean }
+export type RecordingSources = Record<RecordingSourceKind, RecordingSourceView>
+
 type RecordingControl = RecordingState & {
+  sources: RecordingSources
   start: (request: RecordingRequest) => void
   stop: () => void
+  // Mute, unmute or switch a source while live; a refusal is a toast and the source
+  // stays as the backend says.
+  setSource: (kind: RecordingSourceKind, change: RecordingSourceChange) => void
 }
 
 const IDLE: RecordingState = { phase: 'idle', title: '', startedAt: null }
+const OFF: RecordingSourceView = { on: false, device: null, available: true, pending: false }
+const NO_SOURCES: RecordingSources = { mic: OFF, system: OFF }
+const NAMES: Record<RecordingSourceKind, string> = { mic: 'microphone', system: 'system audio' }
 
 // Without a provider (a screen alone in a story or a test) nothing records.
-const RecordingContext = createContext<RecordingControl>({ ...IDLE, start: () => {}, stop: () => {} })
+const RecordingContext = createContext<RecordingControl>({ ...IDLE, sources: NO_SOURCES, start: () => {}, stop: () => {}, setSource: () => {} })
 
 export const useRecording = () => useContext(RecordingContext)
 
@@ -75,6 +88,11 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
   // Until the backend answers: the start asked for, or a Stop pressed.
   const [starting, setStarting] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
+  // What the user asked of each source and the backend has not answered yet, shown over
+  // the snapshot at once: starting a capture takes the backend up to half a second.
+  const [wanted, setWanted] = useState<Partial<Record<RecordingSourceKind, RecordingSourceChange>>>({})
+  const wantedRef = useRef(wanted)
+  const sending = useRef<Set<RecordingSourceKind>>(new Set())
 
   const state: RecordingState = live
     ? { ...stateOf(live), ...(stopping && live.phase === 'live' ? { phase: 'stopping' } : {}) }
@@ -129,7 +147,72 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
     })
   }, [api, show])
 
-  const control = useMemo(() => ({ ...state, start, stop }), [state.phase, state.title, state.startedAt, start, stop])
+  const want = useCallback((next: Partial<Record<RecordingSourceKind, RecordingSourceChange>>) => {
+    wantedRef.current = next
+    setWanted(next)
+  }, [])
+
+  // One request per source at a time; clicks meanwhile only change what is wanted, and
+  // what is wanted when an answer comes is sent next, so no click is lost or reordered.
+  const send = useCallback((kind: RecordingSourceKind) => {
+    const change = wantedRef.current[kind]
+    if (!change) {
+      sending.current.delete(kind)
+      return
+    }
+    sending.current.add(kind)
+    api.setRecordingSource(kind, change).then(
+      recording => {
+        show(recording)
+        const now = wantedRef.current[kind]
+        if (now === change) {
+          const { [kind]: _done, ...rest } = wantedRef.current
+          want(rest)
+          sending.current.delete(kind)
+        } else {
+          send(kind)
+        }
+      },
+      err => {
+        const { [kind]: _failed, ...rest } = wantedRef.current
+        want(rest)
+        sending.current.delete(kind)
+        // The snapshot the backend sent says how the source was left.
+        void queries.invalidateQueries({ queryKey: queryKeys.queue })
+        const what = change.on ? 'turn on' : 'device' in change ? 'switch' : 'change'
+        toast({ message: `Could not ${what} the ${NAMES[kind]}: ${message(err)}`, type: 'error' })
+      },
+    )
+  }, [api, show, queries, want])
+
+  const setSource = useCallback((kind: RecordingSourceKind, change: RecordingSourceChange) => {
+    if (phase.current !== 'live') return
+    // The device chosen is the one to record with next time too, as in New recording.
+    if ('device' in change) {
+      void settingsStore().patch(kind === 'mic' ? { recordingMicDevice: change.device ?? null } : { recordingSystemDevice: change.device ?? null })
+    }
+    want({ ...wantedRef.current, [kind]: { ...wantedRef.current[kind], ...change } })
+    if (!sending.current.has(kind)) send(kind)
+  }, [send, want])
+
+  const mic = live?.mic
+  const system = live?.system
+  const sources = useMemo<RecordingSources>(() => {
+    const view = (source: RecordingSource | undefined, change: RecordingSourceChange | undefined): RecordingSourceView => {
+      if (!source) return OFF
+      if (!change) return { ...source, pending: false }
+      return {
+        ...source,
+        on: change.on ?? source.on,
+        device: 'device' in change ? change.device ?? null : source.device,
+        pending: true,
+      }
+    }
+    return { mic: view(mic, wanted.mic), system: view(system, wanted.system) }
+  }, [mic, system, wanted])
+
+  const control = useMemo(() => ({ ...state, sources, start, stop, setSource }),
+    [state.phase, state.title, state.startedAt, sources, start, stop, setSource])
   return <RecordingContext.Provider value={control}>{children}</RecordingContext.Provider>
 }
 

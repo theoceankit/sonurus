@@ -84,7 +84,18 @@ stop_recording(system_job, mic_job)   either or both
   → a microphone alone is levelled there like a system-only track (sonorus-rec-<mic job_id>.wav)
   → temp files are removed whatever happens; a failure discards the other track
 
+end_segment(job_id) → TrackSegment     a source muted or switched mid-recording
+  → the same stop as below, but the file is kept: { kind, path, started_at, ended_at }
+    (ended_at: when the stop was asked); it waits for finish_recording() or discard_segment()
+
+finish_recording(live, ended)          the end of a recording: live = kind → job still running
+  → without ended segments: stop_recording() below, exactly as before
+  → else every live capture becomes a segment too, and every track is built from its segments
+    (see Tracks made of segments), then levelled and mixed as below; the segment files are
+    removed whatever happens
+
 discard(job_id) / discard_all()       kill the process, remove its files, keep nothing
+discard_segment(segment)               remove the file of an ended segment
 ```
 
 `has_active_jobs()` reports whether any capture is still running. The routes that must not race with a recording (`POST /data/reset`, deleting a speaker, a GPU restart) ask `LiveRecordingService.is_recording()`, which also covers the mix after the tracks stopped.
@@ -256,6 +267,22 @@ pactl older than 16 falls back to the text list (`Monitor of Sink: n/a` marks an
 
 `--latency-msec=100` keeps `parec`'s buffer small: with its default (about 2 s) the tail of the recording is still buffered when SIGINT arrives and is lost. On SIGINT `parec` closes the file and writes the final WAV header.
 
+### Tracks made of segments
+
+A source muted, switched to another device or turned on mid-recording does not keep one capture for the whole recording: its capture stops (`end_segment`), keeping what it wrote, and a new one starts when it is on again. Muting stops the capture rather than blanking the audio afterwards, so nothing of a muted source is written anywhere.
+
+When the recording stops, `finish_recording` builds each track over the whole recording, from the earliest start of any segment to the moment Stop was pressed:
+
+```bash
+ffmpeg -y -i <segment 1> -i <segment 2> … \
+  -filter_complex "[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=<mono|stereo>,adelay=delays=<ms>:all=1[p0];…;[p0][p1]…amix=inputs=<n>:duration=longest:normalize=0,apad=whole_dur=<length>,atrim=end=<length>[out]" \
+  -map "[out]" -ar 48000 -c:a pcm_s16le <track.wav>
+```
+
+Each segment is put at its own time (`adelay` by its start after the recording's), silence fills the stretches where the source was muted or off, and the track runs to the end. Segments of different devices may differ in rate and channels; the microphone track is mono, system audio stereo. Segments do not overlap, so `amix` only lays them one after another. The tracks then start together and end together, and go to the levelling and mix below with no shift. The silence of a muted stretch takes no part in a track's gain: `ebur128` gates it out.
+
+A segment that wrote nothing past its header (a source muted at once) is left out. A track whose captures ran a second or more all told and wrote nothing fails the stop with the message of the empty track below; no segment with audio at all fails with "Nothing was recorded: every source was muted." `segment_only_silence(segment)` is `only_silence()` of an ended system segment.
+
 ---
 
 ## Loudness levelling and mic merge
@@ -316,7 +343,7 @@ Imported files are not levelled. The microphone is recorded as the device gives 
 | `scripts/build-capture-win.js` | Builds `sonorus-capture.exe` (MSVC or mingw-w64) |
 | `electron/backend.js` | Sets `SONORUS_CAPTURE_BIN` env var so the server finds the helper (macOS, Windows) |
 | `build/entitlements.mac.plist` | `com.apple.security.device.audio-input` entitlement for signed builds |
-| `app/services/track_silence.py` | `only_zeros()`: whether a track holds zeros only |
+| `app/services/track_silence.py` | `only_zeros()`: whether a track holds zeros only; `LevelMeter`: how loud a track is now |
 
 :::note[Why stderr is not a pipe]
 The capture process runs for the whole recording. An unread `stderr=PIPE` fills its 64 KB buffer once the process writes enough diagnostics; the process then blocks on `write()`, stops capturing, and never exits on SIGINT — the stop would hang forever. stderr is therefore redirected to a log file.

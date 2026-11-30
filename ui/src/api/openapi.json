@@ -552,6 +552,9 @@
       "LiveRecording": {
         "description": "The live recording in the queue snapshot. started_at: when its first\ntrack started, Unix time in seconds (null while starting).",
         "properties": {
+          "mic": {
+            "$ref": "#/components/schemas/RecordingSource"
+          },
           "phase": {
             "enum": [
               "starting",
@@ -560,17 +563,6 @@
             ],
             "title": "Phase",
             "type": "string"
-          },
-          "sources": {
-            "items": {
-              "enum": [
-                "mic",
-                "system"
-              ],
-              "type": "string"
-            },
-            "title": "Sources",
-            "type": "array"
           },
           "started_at": {
             "anyOf": [
@@ -583,6 +575,9 @@
             ],
             "title": "Started At"
           },
+          "system": {
+            "$ref": "#/components/schemas/RecordingSource"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -592,7 +587,8 @@
           "phase",
           "title",
           "started_at",
-          "sources"
+          "mic",
+          "system"
         ],
         "title": "LiveRecording",
         "type": "object"
@@ -1150,6 +1146,37 @@
         "title": "RecordingFailedEvent",
         "type": "object"
       },
+      "RecordingSource": {
+        "description": "A source of the live recording. on: recording now (off: muted, or not\nturned on yet); device: what it records, or will when on (null: the\ndefault); available: false when this computer cannot record it at all.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on",
+          "device",
+          "available"
+        ],
+        "title": "RecordingSource",
+        "type": "object"
+      },
       "RecordingSourceLostEvent": {
         "description": "A track ended by itself (a device unplugged): the recording was\nstopped, saved and queued.",
         "properties": {
@@ -1571,6 +1598,35 @@
           "text"
         ],
         "title": "SegmentTextRequest",
+        "type": "object"
+      },
+      "SourceChange": {
+        "description": "PATCH /audio/recording/sources/{kind}. on: unmute (true) or mute\n(false); device: another device, null for the default. A field not sent\nstays as it is.",
+        "properties": {
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On"
+          }
+        },
+        "title": "SourceChange",
         "type": "object"
       },
       "SpeakerAssignmentRequest": {
@@ -2400,6 +2456,66 @@
           }
         },
         "summary": "Get Mic Watch"
+      }
+    },
+    "/audio/recording/sources/{kind}": {
+      "patch": {
+        "description": "Mute, unmute or switch the device of a source while recording. Muting\nstops its capture: nothing of it is recorded until it is on again.",
+        "operationId": "change_recording_source_audio_recording_sources__kind__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "mic",
+                "system"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveRecording"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "The source could not start; detail says why. It is off and the recording goes on"
+          },
+          "409": {
+            "description": "No recording is live"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Recording Source"
       }
     },
     "/audio/recording/start": {

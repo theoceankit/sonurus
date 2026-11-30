@@ -1,0 +1,23 @@
+/* Three bars on one centre line; each grows up and down from it by --level (0…1).
+   At rest a bar is a dot as wide as it is. */
+.levelBars {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-half);
+  height: 12px;
+}
+
+.bar {
+  width: 2px;
+  height: calc(2px + 10px * var(--level, 0));
+  border-radius: var(--radius-full);
+  background: currentColor;
+  transition: height var(--duration-fast) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+}

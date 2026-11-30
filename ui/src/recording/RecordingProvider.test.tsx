@@ -1,10 +1,11 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../api/ApiProvider'
-import { BROKEN_SOURCE, BROKEN_SOURCE_ERROR, createFixtureClient } from '../api/fixtures/fixture-client'
+import { BROKEN_MIC, BROKEN_MIC_ERROR, BROKEN_SOURCE, BROKEN_SOURCE_ERROR, createFixtureClient } from '../api/fixtures/fixture-client'
 import { useQueueEventsSync } from '../api/queries'
 import { dismissAllToasts } from '../components/Toast/toast-store'
 import { OverlayProvider } from '../OverlayProvider'
+import { resetMemorySettings, settingsStore } from '../platform/settings'
 import { RecordingProvider, useElapsedSeconds, useRecording, type RecordingRequest } from './RecordingProvider'
 
 afterEach(() => {
@@ -43,7 +44,7 @@ test('starting, then recording with a time that counts from the start; stop queu
   expect(state()).toBe('starting Standup 0')
   await act(async () => started())
   await waitFor(() => expect(state()).toBe('live Standup 0'))
-  expect((await client.getQueue()).recording).toMatchObject({ phase: 'live', title: 'Standup', sources: ['mic', 'system'] })
+  expect((await client.getQueue()).recording).toMatchObject({ phase: 'live', title: 'Standup', mic: { on: true }, system: { on: true } })
   act(() => control.start(REQUEST))
   act(() => control.stop())
   expect(state()).toMatch(/^stopping Standup/)
@@ -89,4 +90,85 @@ test('a Stop the backend refuses says why and the recording goes on', async () =
   act(() => control.stop())
   expect(await screen.findByText('Recording error: No recording is in progress')).toBeTruthy()
   expect(state()).toBe('live Standup 0')
+})
+
+
+// ── Sources while recording ──────────────────────────────────────────────────
+
+async function live(client = createFixtureClient()) {
+  resetMemorySettings()
+  setup(client)
+  act(() => control.start(REQUEST))
+  await waitFor(() => expect(state()).toBe('live Standup 0'))
+  return client
+}
+
+test('muting a source shows at once, pending until the backend has it', async () => {
+  const client = createFixtureClient()
+  let answer!: () => void
+  const held = new Promise<void>(resolve => { answer = resolve })
+  const setRecordingSource = client.setRecordingSource
+  client.setRecordingSource = async (kind, change) => { await held; return setRecordingSource(kind, change) }
+  await live(client)
+  expect(control.sources.mic).toMatchObject({ on: true, pending: false })
+  act(() => control.setSource('mic', { on: false }))
+  expect(control.sources.mic).toMatchObject({ on: false, pending: true })
+  await act(async () => answer())
+  await waitFor(() => expect(control.sources.mic).toMatchObject({ on: false, pending: false }))
+  expect((await client.getQueue()).recording?.mic.on).toBe(false)
+})
+
+test('clicks while the backend is busy are kept, sent in order, and the last one wins', async () => {
+  const client = createFixtureClient()
+  const releases: (() => void)[] = []
+  const sent: unknown[] = []
+  const setRecordingSource = client.setRecordingSource
+  client.setRecordingSource = async (kind, change) => {
+    sent.push(change)
+    await new Promise<void>(resolve => releases.push(resolve))
+    return setRecordingSource(kind, change)
+  }
+  await live(client)
+  act(() => control.setSource('mic', { on: false }))
+  act(() => control.setSource('mic', { on: true }))
+  act(() => control.setSource('mic', { on: false }))
+  expect(control.sources.mic.on).toBe(false)
+  expect(sent).toEqual([{ on: false }])
+  await act(async () => releases[0]())
+  await waitFor(() => expect(sent).toEqual([{ on: false }, { on: false }]))
+  await act(async () => releases[1]())
+  await waitFor(() => expect(control.sources.mic).toMatchObject({ on: false, pending: false }))
+  expect((await client.getQueue()).recording?.mic.on).toBe(false)
+})
+
+test('a source that cannot start says why and stays off while the recording goes on', async () => {
+  await live()
+  act(() => control.setSource('mic', { on: false }))
+  await waitFor(() => expect(control.sources.mic.on).toBe(false))
+  act(() => control.setSource('mic', { device: BROKEN_MIC }))
+  await waitFor(() => expect(control.sources.mic.device).toBe(BROKEN_MIC))
+  act(() => control.setSource('mic', { on: true }))
+  expect(await screen.findByText(`Could not turn on the microphone: ${BROKEN_MIC_ERROR}`)).toBeTruthy()
+  expect(control.sources.mic).toMatchObject({ on: false, pending: false })
+  expect(state()).toBe('live Standup 0')
+})
+
+test('a device chosen while recording is saved as the one to record with next time', async () => {
+  await live()
+  act(() => control.setSource('mic', { device: 'alsa_input.maono' }))
+  await waitFor(() => expect(control.sources.mic.device).toBe('alsa_input.maono'))
+  expect(settingsStore().current()?.recordingMicDevice).toBe('alsa_input.maono')
+  act(() => control.setSource('system', { device: 'alsa_output.headphones.monitor' }))
+  await waitFor(() => expect(settingsStore().current()?.recordingSystemDevice).toBe('alsa_output.headphones.monitor'))
+  act(() => control.setSource('mic', { device: null }))
+  await waitFor(() => expect(settingsStore().current()?.recordingMicDevice).toBeNull())
+})
+
+test('without a recording the sources are off and nothing is asked', async () => {
+  const client = createFixtureClient()
+  const spy = vi.spyOn(client, 'setRecordingSource')
+  setup(client)
+  expect(control.sources.mic).toEqual({ on: false, device: null, available: true, pending: false })
+  act(() => control.setSource('mic', { on: false }))
+  expect(spy).not.toHaveBeenCalled()
 })

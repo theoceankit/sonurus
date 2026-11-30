@@ -190,7 +190,7 @@ def test_a_recording_runs_from_start_to_the_queue(recording, api):
     assert r.json()["phase"] == "live" and r.json()["title"] == "Standup"
     s = tc.get("/queue").json()
     assert s["recording"]["phase"] == "live"
-    assert sorted(s["recording"]["sources"]) == ["mic", "system"]
+    assert (s["recording"]["mic"]["on"], s["recording"]["system"]["on"]) == (True, True)
     assert (s["paused"], s["paused_by_recording"]) == (True, True)
     assert tc.post("/audio/recording/start", json=_START).status_code == 409
     r = tc.post("/audio/recording/stop")
@@ -224,6 +224,64 @@ def test_a_recording_with_a_missing_model_is_refused_before_it_starts(recording)
     assert r.status_code == 400
     assert r.json()["code"] == "whisper_model_missing"
     assert capture.jobs == {}
+
+
+def test_a_source_is_muted_unmuted_and_switched_through_its_route(recording):
+    tc, queue, capture, service = recording
+    tc.post("/audio/recording/start", json=_START)
+    r = tc.patch("/audio/recording/sources/mic", json={"on": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["mic"] == {"on": False, "device": None, "available": True}
+    assert tc.get("/queue").json()["recording"]["mic"]["on"] is False
+    r = tc.patch("/audio/recording/sources/mic", json={"device": "alsa_input.maono"})
+    assert r.json()["mic"] == {"on": False, "device": "alsa_input.maono", "available": True}
+    r = tc.patch("/audio/recording/sources/mic", json={"on": True})
+    assert r.json()["mic"]["on"] is True
+    # A device sent as null is the default; one not sent stays as it is.
+    r = tc.patch("/audio/recording/sources/mic", json={"device": None})
+    assert r.json()["mic"]["device"] is None
+    r = tc.patch("/audio/recording/sources/mic", json={})
+    assert r.json()["mic"] == {"on": True, "device": None, "available": True}
+
+
+def test_a_source_that_cannot_start_is_a_400_and_the_recording_goes_on(recording):
+    tc, queue, capture, service = recording
+    tc.post("/audio/recording/start", json=_START)
+    tc.patch("/audio/recording/sources/mic", json={"on": False})
+    capture.fail_start["mic"] = RuntimeError("The selected microphone is not available: x.")
+    r = tc.patch("/audio/recording/sources/mic", json={"on": True})
+    assert r.status_code == 400
+    assert r.json()["detail"] == "The selected microphone is not available: x."
+    recording_state = tc.get("/queue").json()["recording"]
+    assert (recording_state["phase"], recording_state["mic"]["on"]) == ("live", False)
+
+
+def test_sources_change_only_while_live(recording):
+    tc, *_ = recording
+    assert tc.patch("/audio/recording/sources/mic", json={"on": False}).status_code == 409
+    assert tc.patch("/audio/recording/sources/camera", json={"on": False}).status_code == 422
+
+
+def test_unavailable_system_audio_cannot_be_turned_on(recording):
+    tc, queue, capture, service = recording
+    capture.sources_available = False
+    tc.post("/audio/recording/start", json={**_START, "system": False})
+    r = tc.patch("/audio/recording/sources/system", json={"on": True})
+    assert r.status_code == 400
+    assert r.json()["detail"] == "No system audio can be recorded on this computer."
+
+
+def test_levels_come_over_their_websocket_while_recording(recording):
+    tc, queue, capture, service = recording
+    tc.post("/audio/recording/start", json=_START)
+    mic = next(j for j, v in capture.jobs.items() if v["kind"] == "mic")
+    from test_live_recording import _tone_wav
+    _tone_wav(capture.track_path(mic), -20, seconds=5)
+    with tc.websocket_connect("/ws/recording/levels") as ws:
+        message = ws.receive_json()
+    assert message["type"] == "levels"
+    assert message["mic"] == pytest.approx(-20, abs=0.5)
+    assert message["system"] is None
 
 
 def test_the_microphones_and_system_sources_are_listed(recording):

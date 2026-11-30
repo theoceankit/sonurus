@@ -59,6 +59,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audio/recording/sources/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Recording Source
+         * @description Mute, unmute or switch the device of a source while recording. Muting
+         *     stops its capture: nothing of it is recorded until it is on again.
+         */
+        patch: operations["change_recording_source_audio_recording_sources__kind__patch"];
+        trace?: never;
+    };
     "/audio/recording/start": {
         parameters: {
             query?: never;
@@ -1158,15 +1179,15 @@ export interface components {
          *     track started, Unix time in seconds (null while starting).
          */
         LiveRecording: {
+            mic: components["schemas"]["RecordingSource"];
             /**
              * Phase
              * @enum {string}
              */
             phase: "starting" | "live" | "stopping";
-            /** Sources */
-            sources: ("mic" | "system")[];
             /** Started At */
             started_at: number | null;
+            system: components["schemas"]["RecordingSource"];
             /** Title */
             title: string;
         };
@@ -1382,6 +1403,20 @@ export interface components {
             type: "recording_failed";
         };
         /**
+         * RecordingSource
+         * @description A source of the live recording. on: recording now (off: muted, or not
+         *     turned on yet); device: what it records, or will when on (null: the
+         *     default); available: false when this computer cannot record it at all.
+         */
+        RecordingSource: {
+            /** Available */
+            available: boolean;
+            /** Device */
+            device: string | null;
+            /** On */
+            on: boolean;
+        };
+        /**
          * RecordingSourceLostEvent
          * @description A track ended by itself (a device unplugged): the recording was
          *     stopped, saved and queued.
@@ -1545,6 +1580,18 @@ export interface components {
         SegmentTextRequest: {
             /** Text */
             text: string;
+        };
+        /**
+         * SourceChange
+         * @description PATCH /audio/recording/sources/{kind}. on: unmute (true) or mute
+         *     (false); device: another device, null for the default. A field not sent
+         *     stays as it is.
+         */
+        SourceChange: {
+            /** Device */
+            device?: string | null;
+            /** On */
+            on?: boolean | null;
         };
         /**
          * SpeakerAssignmentRequest
@@ -1922,6 +1969,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MicWatchResponse"];
+                };
+            };
+        };
+    };
+    change_recording_source_audio_recording_sources__kind__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "mic" | "system";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveRecording"];
+                };
+            };
+            /** @description The source could not start; detail says why. It is off and the recording goes on */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No recording is live */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

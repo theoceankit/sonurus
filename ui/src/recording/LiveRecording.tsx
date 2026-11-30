@@ -1,9 +1,14 @@
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { LiveRecordingRow } from '../components/LiveRecordingRow/LiveRecordingRow'
-import { RecordingPill } from '../components/RecordingPill/RecordingPill'
+import { useCaptureSources, useMicInputs } from '../api/queries'
+import type { RecordingSourceKind } from '../api/types'
+import { RecordingControl, type RecordingSourceState } from '../components/RecordingControl/RecordingControl'
 import { SectionHeader } from '../components/SectionHeader/SectionHeader'
 import { Stack } from '../components/Stack/Stack'
+import { useRecordingLevels } from './levels'
 import { useElapsedSeconds, useRecording } from './RecordingProvider'
-import { formatElapsed } from './sources'
+import { cx } from '../styles/cx'
+import { DEFAULT_MIC, formatElapsed, micOptions, NO_SYSTEM_AUDIO, systemOptions } from './sources'
 import styles from './LiveRecording.module.css'
 
 // The recording in progress above the queue in the sidebar; nothing without one.
@@ -19,10 +24,63 @@ export function LiveRecordingSection() {
   )
 }
 
-// The same recording in the title bar, for when the sidebar is hidden.
-export function LiveRecordingPill() {
-  const { phase, startedAt, stop } = useRecording()
+// The same recording in the title bar, with its sources: each mutes and unmutes with a
+// click, shows its sound, and its arrow switches its device without stopping.
+export function LiveRecordingControl() {
+  const { phase, startedAt, stop, sources, setSource } = useRecording()
   const elapsed = formatElapsed(useElapsedSeconds(startedAt))
-  if (phase === 'idle') return null
-  return <RecordingPill phase={phase} elapsed={elapsed} onStop={stop} />
+  const active = phase !== 'idle'
+  // Listed again for each recording: a device may have come or gone.
+  const inputs = useMicInputs(active)
+  const outputs = useCaptureSources(active)
+  const levels = useRecordingLevels(phase === 'live')
+  // When the recording has been queued the control goes away as it came, still showing
+  // how it was last; it stays until its animations have finished.
+  const last = useRef<ComponentProps<typeof RecordingControl> | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const [wasActive, setWasActive] = useState(active)
+  if (active !== wasActive) {
+    setWasActive(active)
+    setLeaving(!active && last.current !== null)
+  }
+  const room = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!leaving) return
+    let gone = false
+    const animations = room.current?.getAnimations?.() ?? []
+    // A cancelled animation, as when a new recording starts at once, also ends it.
+    Promise.allSettled(animations.map(a => a.finished)).then(() => { if (!gone) setLeaving(false) })
+    return () => { gone = true }
+  }, [leaving])
+
+  if (active) {
+    const devices = { mic: micOptions(inputs.data ?? []), system: systemOptions(outputs.data ?? []) }
+    const state = (kind: RecordingSourceKind): RecordingSourceState => {
+      const source = sources[kind]
+      return {
+        on: source.on,
+        // The default microphone has a row of its own in the menu.
+        device: kind === 'mic' ? source.device ?? DEFAULT_MIC : source.device,
+        devices: devices[kind],
+        level: levels[kind],
+        pending: source.pending,
+        unavailable: source.available ? undefined : NO_SYSTEM_AUDIO,
+      }
+    }
+    last.current = {
+      phase: phase === 'starting' || phase === 'stopping' ? phase : 'live',
+      elapsed,
+      mic: state('mic'),
+      system: state('system'),
+      onToggle: kind => setSource(kind, { on: !sources[kind].on }),
+      onDeviceChange: (kind, device) => setSource(kind, { device: kind === 'mic' && device === DEFAULT_MIC ? null : device }),
+      onStop: stop,
+    }
+  }
+  if (!active && !leaving) return null
+  return (
+    <span ref={room} className={cx(styles.controlRoom, leaving ? styles.disappear : styles.appear)} inert={leaving || undefined}>
+      <RecordingControl {...last.current!} />
+    </span>
+  )
 }

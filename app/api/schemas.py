@@ -282,13 +282,23 @@ class QueueJob(BaseModel):
     created_at: str
 
 
+class RecordingSource(BaseModel):
+    """A source of the live recording. on: recording now (off: muted, or not
+    turned on yet); device: what it records, or will when on (null: the
+    default); available: false when this computer cannot record it at all."""
+    on: bool
+    device: str | None
+    available: bool
+
+
 class LiveRecording(BaseModel):
     """The live recording in the queue snapshot. started_at: when its first
     track started, Unix time in seconds (null while starting)."""
     phase: Literal["starting", "live", "stopping"]
     title: str
     started_at: float | None
-    sources: list[Literal["mic", "system"]]
+    mic: RecordingSource
+    system: RecordingSource
 
 
 class QueueSnapshot(ResponseModel):
