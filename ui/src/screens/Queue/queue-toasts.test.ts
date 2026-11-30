@@ -18,6 +18,7 @@ test('a failed job is an error, unless the Alignment model dialog takes it', () 
   expect(failed(null)).toEqual({ message: 'Transcription failed: "Weekly sync"', type: 'error' })
   expect(failed('diarization_model_missing')?.type).toBe('error')
   expect(failed('alignment_model_missing')).toBeNull()
+  expect(failed('language_not_supported')?.type).toBe('error')
 })
 
 test('snapshots say nothing', () => {

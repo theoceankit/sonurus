@@ -521,6 +521,12 @@ describe('models', () => {
     await expect(add({ installedModels: [...DEFAULT_INSTALLED, 'ru'] }, 'small', 'ru')).resolves.toMatchObject({ language: 'ru' })
     await expect(add({}, 'small', 'en')).resolves.toMatchObject({ whisper_model: 'small' })
   })
+
+  test('a job in a language without an alignment model is refused before its models', async () => {
+    const add = (language: string) => createFixtureClient({}).addQueueJob({ audioPath: '/in/a.mp3', whisperModel: 'tiny', language })
+    await expect(add('bg')).rejects.toMatchObject({ status: 400, code: 'language_not_supported' })
+    await expect(add('xx')).rejects.toMatchObject({ status: 400, code: 'language_not_supported' })
+  })
 })
 
 describe('model downloads', () => {

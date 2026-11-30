@@ -226,6 +226,14 @@ def test_a_recording_with_a_missing_model_is_refused_before_it_starts(recording)
     assert capture.jobs == {}
 
 
+def test_a_recording_in_a_language_without_an_alignment_model_is_refused_before_it_starts(recording):
+    tc, _, capture, _ = recording
+    r = tc.post("/audio/recording/start", json={**_START, "language": "bg"})
+    assert r.status_code == 400
+    assert r.json()["code"] == "language_not_supported"
+    assert capture.jobs == {}
+
+
 def test_a_source_is_muted_unmuted_and_switched_through_its_route(recording):
     tc, queue, capture, service = recording
     tc.post("/audio/recording/start", json=_START)
@@ -551,6 +559,47 @@ def test_a_missing_alignment_model_is_refused_with_its_code(api):
     r = tc.post("/queue/jobs", json={"audio_path": _file(tmp_path), "whisper_model": "small", "language": "ru"})
     assert r.status_code == 400
     assert r.json()["code"] == "alignment_model_missing"
+
+
+# A language with no alignment model (Bulgarian) or no language at all ("xx")
+# could only fail after transcribing the whole file: refused up front.
+@pytest.mark.parametrize("language", ["bg", "xx"])
+def test_a_language_without_an_alignment_model_is_refused_with_its_code(api, language):
+    tc, queue, _, tmp_path = api
+    r = tc.post("/queue/jobs", json={"audio_path": _file(tmp_path), "whisper_model": "small", "language": language})
+    assert r.status_code == 400
+    assert r.json()["code"] == "language_not_supported"
+    assert f'"{language}"' in r.json()["detail"]
+    assert queue.snapshot()["jobs"] == []
+    assert _imports(tmp_path) == []
+
+
+@pytest.mark.parametrize("language", [None, "", "auto"])
+def test_auto_detect_is_not_refused_for_its_language(api, language):
+    tc, _, _, tmp_path = api
+    assert _post(tc, tmp_path, language=language)["language"] is None
+
+
+def test_an_edit_to_a_language_without_an_alignment_model_is_refused(api):
+    tc, queue, _, tmp_path = api
+    job = _post(tc, tmp_path)
+    r = tc.patch(f"/queue/jobs/{job['id']}", json={"language": "bg"})
+    assert r.status_code == 400 and r.json()["code"] == "language_not_supported"
+    assert queue.snapshot()["jobs"][0]["language"] is None
+
+
+def test_retry_refuses_a_job_whose_language_has_no_alignment_model(api):
+    tc, queue, runner, tmp_path = api
+    runner.outcomes["Team Meeting"] = RuntimeError("boom")
+    job = _post(tc, tmp_path)
+    tc.post("/queue/start")
+    wait_for(lambda: queue.snapshot()["jobs"][0]["status"] == "failed")
+    tc.post("/queue/pause")
+    queue._store.update(job["id"], language="bg")  # stored before the check existed
+
+    r = tc.post(f"/queue/jobs/{job['id']}/retry")
+    assert r.status_code == 400 and r.json()["code"] == "language_not_supported"
+    assert queue.snapshot()["jobs"][0]["status"] == "failed"
 
 
 def test_an_edit_to_a_missing_model_is_refused_with_its_code(api):

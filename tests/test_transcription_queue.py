@@ -302,6 +302,19 @@ def test_missing_alignment_model_is_a_structured_failure(env):
     assert (job["error_code"], job["error_language"]) == ("alignment_model_missing", "de")
 
 
+def test_a_language_without_an_alignment_model_is_a_structured_failure(env):
+    from app.services.model_service import LanguageNotSupportedError
+    make, events, runner, recordings = env
+    q = make()
+    runner.outcomes["a"] = LanguageNotSupportedError("bg")
+    _add(q, recordings, "a")
+    q.start()
+    wait_for(lambda: titles(q, "failed") == ["a"])
+    job = q.snapshot()["jobs"][0]
+    assert (job["error_code"], job["error_language"]) == ("language_not_supported", "bg")
+    assert '"bg"' in job["error"]
+
+
 def test_retry_puts_a_failed_job_back_at_the_end(env):
     make, _, runner, recordings = env
     q = make()

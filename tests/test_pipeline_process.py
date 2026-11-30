@@ -99,6 +99,13 @@ def test_missing_alignment_model_is_raised_with_its_language():
     assert exc.value.language == "de"
 
 
+def test_a_language_without_an_alignment_model_is_raised_with_its_language():
+    from app.services.model_service import LanguageNotSupportedError
+    with pytest.raises(LanguageNotSupportedError) as exc:
+        _run(pipeline_workers.language_not_supported_worker)
+    assert exc.value.language == "bg"
+
+
 @pytest.mark.skipif(os.name != "posix", reason="signals are POSIX")
 def test_child_terminated_from_outside_is_an_interruption_not_an_error():
     """SIGTERM/SIGINT/SIGHUP (logout, shutdown, a task manager) stop the job;
@@ -154,6 +161,16 @@ def test_worker_reports_a_missing_alignment_model():
     with patch("app.services.service_factory.create_controller", return_value=(controller, MagicMock())):
         _pipeline_worker(ARGS, conn)
     assert conn.sent == [("alignment_missing", "ja")]
+
+
+def test_worker_reports_a_language_without_an_alignment_model():
+    from app.services.model_service import LanguageNotSupportedError
+    controller = MagicMock()
+    controller.analyse.side_effect = LanguageNotSupportedError("bg")
+    conn = _Conn()
+    with patch("app.services.service_factory.create_controller", return_value=(controller, MagicMock())):
+        _pipeline_worker(ARGS, conn)
+    assert conn.sent == [("language_not_supported", "bg")]
 
 
 def test_worker_reports_any_other_error():
