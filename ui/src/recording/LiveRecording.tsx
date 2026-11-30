@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { LiveRecordingRow } from '../components/LiveRecordingRow/LiveRecordingRow'
 import { useCaptureSources, useMicInputs } from '../api/queries'
 import type { RecordingSourceKind } from '../api/types'
@@ -6,6 +7,7 @@ import { SectionHeader } from '../components/SectionHeader/SectionHeader'
 import { Stack } from '../components/Stack/Stack'
 import { useRecordingLevels } from './levels'
 import { useElapsedSeconds, useRecording } from './RecordingProvider'
+import { cx } from '../styles/cx'
 import { DEFAULT_MIC, formatElapsed, micOptions, NO_SYSTEM_AUDIO, systemOptions } from './sources'
 import styles from './LiveRecording.module.css'
 
@@ -32,29 +34,53 @@ export function LiveRecordingControl() {
   const inputs = useMicInputs(active)
   const outputs = useCaptureSources(active)
   const levels = useRecordingLevels(phase === 'live')
-  if (!active) return null
-  const devices = { mic: micOptions(inputs.data ?? []), system: systemOptions(outputs.data ?? []) }
-  const state = (kind: RecordingSourceKind): RecordingSourceState => {
-    const source = sources[kind]
-    return {
-      on: source.on,
-      // The default microphone has a row of its own in the menu.
-      device: kind === 'mic' ? source.device ?? DEFAULT_MIC : source.device,
-      devices: devices[kind],
-      level: levels[kind],
-      pending: source.pending,
-      unavailable: source.available ? undefined : NO_SYSTEM_AUDIO,
+  // When the recording has been queued the control goes away as it came, still showing
+  // how it was last; it stays until its animations have finished.
+  const last = useRef<ComponentProps<typeof RecordingControl> | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const [wasActive, setWasActive] = useState(active)
+  if (active !== wasActive) {
+    setWasActive(active)
+    setLeaving(!active && last.current !== null)
+  }
+  const room = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!leaving) return
+    let gone = false
+    const animations = room.current?.getAnimations?.() ?? []
+    // A cancelled animation, as when a new recording starts at once, also ends it.
+    Promise.allSettled(animations.map(a => a.finished)).then(() => { if (!gone) setLeaving(false) })
+    return () => { gone = true }
+  }, [leaving])
+
+  if (active) {
+    const devices = { mic: micOptions(inputs.data ?? []), system: systemOptions(outputs.data ?? []) }
+    const state = (kind: RecordingSourceKind): RecordingSourceState => {
+      const source = sources[kind]
+      return {
+        on: source.on,
+        // The default microphone has a row of its own in the menu.
+        device: kind === 'mic' ? source.device ?? DEFAULT_MIC : source.device,
+        devices: devices[kind],
+        level: levels[kind],
+        pending: source.pending,
+        unavailable: source.available ? undefined : NO_SYSTEM_AUDIO,
+      }
+    }
+    last.current = {
+      phase: phase === 'starting' || phase === 'stopping' ? phase : 'live',
+      elapsed,
+      mic: state('mic'),
+      system: state('system'),
+      onToggle: kind => setSource(kind, { on: !sources[kind].on }),
+      onDeviceChange: (kind, device) => setSource(kind, { device: kind === 'mic' && device === DEFAULT_MIC ? null : device }),
+      onStop: stop,
     }
   }
+  if (!active && !leaving) return null
   return (
-    <RecordingControl
-      phase={phase}
-      elapsed={elapsed}
-      mic={state('mic')}
-      system={state('system')}
-      onToggle={kind => setSource(kind, { on: !sources[kind].on })}
-      onDeviceChange={(kind, device) => setSource(kind, { device: kind === 'mic' && device === DEFAULT_MIC ? null : device })}
-      onStop={stop}
-    />
+    <span ref={room} className={cx(styles.controlRoom, leaving ? styles.disappear : styles.appear)} inert={leaving || undefined}>
+      <RecordingControl {...last.current!} />
+    </span>
   )
 }

@@ -2,3 +2,20 @@
 .section {
   flex: none;
 }
+
+/* The control in the title bar comes in when a recording starts and goes when it has
+   been queued, growing from and shrinking to where it stands. */
+.controlRoom {
+  display: inline-flex;
+}
+
+.appear {
+  composes: appear from '../styles/motion.module.css';
+  --motion-in: var(--duration-slow);
+  transform-origin: right center;
+}
+
+.disappear {
+  composes: disappear from '../styles/motion.module.css';
+  transform-origin: right center;
+}

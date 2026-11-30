@@ -97,10 +97,6 @@
   opacity: var(--opacity-disabled);
 }
 
-.pending .toggle {
-  cursor: progress;
-}
-
 .frozen {
   opacity: var(--opacity-disabled);
 }
