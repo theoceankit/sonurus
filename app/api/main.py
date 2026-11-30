@@ -19,6 +19,7 @@ from app.api.dependencies import (
     get_transcription_queue,
 )
 from app.db.migrations import SchemaRefused, ensure_schema
+from app.lifeline import watch_lifeline
 from app.mcp.server import McpEndpoint, build_server
 from app.services.app_settings import MCP_ENABLED
 from app.services.audio_store import remove_orphan_imports, remove_orphan_levels
@@ -71,6 +72,8 @@ async def lifespan(app: FastAPI):
     mic_activity = get_mic_activity_service()
     if config.MIC_WATCH:
         mic_activity.start()
+    if config.LIFELINE == "stdin":
+        watch_lifeline(sys.stdin.buffer)
     async with mcp_endpoint.running():
         yield
     mic_activity.stop()

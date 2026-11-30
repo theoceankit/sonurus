@@ -92,7 +92,7 @@ A right click on a row, or the Menu key or Shift+F10 on a focused one, opens its
 1. `checkHealth()` — polls `GET /health`. If already responding, skips spawn (`electron/backend-identity.js` decides whether that backend may be reused: see [Configuration](../../environment/configuration.md#sonorus_data_dir)).
 2. Spawns `uvicorn` with the arguments in `electron/backend-args.json` (`electron/backend-process.js`; the Python tests start a real backend with the same ones) and the bundled interpreter (packaged: `resources/backend/python-dist`, which
    already contains every library — see [Packaging](../../distribution/packaging.md); dev: `.venv`) and env
-   `SONORUS_DATA_DIR`, `SONORUS_VERSION`, and without `LOG_FILE`, even one inherited from the
+   `SONORUS_DATA_DIR`, `SONORUS_VERSION`, `SONORUS_LIFELINE=stdin` (see [How the backend ends](#how-the-backend-ends)), and without `LOG_FILE`, even one inherited from the
    environment: its log reaches `sonorus.log` through its stderr (see [The app log](#the-app-log)); packaged
    builds also put the bundled `ffmpeg` first on `PATH`.
 3. `waitForReady()` — polls `/health` up to 60s, logs `[backend] ready in N ms`, then `main.js` opens the window.
@@ -100,10 +100,11 @@ A right click on a row, or the Menu key or Shift+F10 on a focused one, opens its
 
 ### How the backend ends
 
-A backend that outlived its app would keep port 8000, its memory and, in an AppImage, the image's mount. Two things keep that from happening:
+A backend that outlived its app would keep port 8000, its memory and, in an AppImage, the image's mount. Three things keep that from happening:
 
 - **A bounded graceful shutdown.** On SIGTERM uvicorn first waits for open connections, and only then runs the app's shutdown (queue, live recording, models, the MCP endpoint). An MCP client may hold a stream open for as long as it runs (`subscriptions/listen`), and only the app's shutdown would close it. `--timeout-graceful-shutdown 5` ends the wait after 5 s: uvicorn drops what is still open and shuts the app down as usual. Start a backend by hand with the same flag.
 - **Quitting waits.** `will-quit` is held (`event.preventDefault()`) while `stopBackend()` sends SIGTERM and waits for the process to exit; after 10 s (`QUIT_KILL_AFTER_MS`) it sends SIGKILL. The window is already gone, so the wait is not seen. Then `app.quit()` runs again and the app ends. A backend the app reused instead of starting (a development backend, see step 1) is left running.
+- **A lifeline.** The backend's stdin is a pipe the main process holds and never writes to. With `SONORUS_LIFELINE=stdin`, `app/lifeline.py` reads it in a daemon thread; EOF means the app's process is gone, however it ended (a crash, SIGKILL), and the backend shuts down as on SIGTERM, exiting hard if that takes over 10 s. A backend started by hand does not read its stdin. The pipeline's child process has the same kind of lifeline to the backend ([PipelineProcess](../../services/PipelineProcess.md)).
 
 Closing the window to the tray stops nothing: the backend runs on with the app.
 

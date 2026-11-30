@@ -1,8 +1,8 @@
 'use strict'
 
 // How the app starts and stops its backend process (electron/backend-process.js):
-// uvicorn with a bounded graceful shutdown, and on quit a wait for the process
-// with SIGKILL when it does not end in time.
+// uvicorn with a bounded graceful shutdown, a stdin pipe as the lifeline, and on
+// quit a wait for the process with SIGKILL when it does not end in time.
 
 const test   = require('node:test')
 const assert = require('node:assert/strict')
@@ -57,6 +57,13 @@ test('stopChild of a process that already ended resolves at once', async t => {
   await new Promise(resolve => proc.once('exit', resolve))
   await stopChild(proc, { killAfterMs: 5000 })
   await stopChild(null, { killAfterMs: 5000 })
+})
+
+test('the backend is started with its lifeline on stdin', () => {
+  const backend = source('backend.js')
+  assert.match(backend, /uvicornArgs\(\)/)
+  assert.match(backend, /stdio: \['pipe', 'pipe', 'pipe'\]/)
+  assert.match(backend, /SONORUS_LIFELINE: 'stdin'/)
 })
 
 test('quitting waits for the backend to end', () => {

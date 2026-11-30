@@ -149,6 +149,9 @@ async function startBackend() {
     PYTHONUNBUFFERED: '1',
     VERBOSE: 'false',
     SONORUS_VERSION: app.getVersion(),
+    // The backend ends itself when its stdin, a pipe this process holds and never
+    // writes to, reaches EOF: the app is gone, even after a crash (app/lifeline.py).
+    SONORUS_LIFELINE: 'stdin',
   }
   // The backend's log lines reach sonorus.log through its stderr (spawnBackend):
   // the main process is the log's only writer (electron/log.js).
@@ -200,7 +203,7 @@ async function startBackend() {
 }
 
 async function spawnBackend(env) {
-  const child = spawn(getPythonExe(), uvicornArgs(), { cwd: getWorkDir(), env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(getPythonExe(), uvicornArgs(), { cwd: getWorkDir(), env, stdio: ['pipe', 'pipe', 'pipe'] })
   proc = child
 
   // stderr carries the backend's log, tracebacks and the pipeline's output: to the

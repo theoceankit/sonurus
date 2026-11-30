@@ -157,3 +157,21 @@ def test_sigterm_ends_the_backend_while_an_mcp_stream_is_open(backend):
     assert b.exited_within(10), f"backend still running 10 s after SIGTERM:\n{b.output()}"
     # The app's own shutdown ran too (queue, live recording, models).
     assert "Application shutdown complete" in b.output()
+
+
+def test_a_backend_started_by_the_app_ends_when_the_app_is_gone(backend):
+    b = backend(SONORUS_LIFELINE="stdin")
+    open_listen_stream(b.base)
+
+    b.proc.stdin.close()  # what happens to the pipe when the app crashes or is killed
+
+    assert b.exited_within(10), f"backend still running 10 s after its app was gone:\n{b.output()}"
+    assert "Application shutdown complete" in b.output()
+
+
+def test_a_backend_started_by_hand_does_not_watch_its_stdin(backend):
+    b = backend()
+
+    b.proc.stdin.close()
+
+    assert not b.exited_within(1.5)

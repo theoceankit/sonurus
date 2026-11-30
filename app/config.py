@@ -28,6 +28,9 @@ GPU_MANIFEST = Path(os.environ["SONORUS_GPU_MANIFEST"]) if os.getenv("SONORUS_GP
 # Watching which other apps hold a microphone (MicActivityService); "0" turns it
 # off, as the tests do.
 MIC_WATCH = os.environ.get("SONORUS_MIC_WATCH", "1") != "0"
+# "stdin": the backend was started by the app and ends when its stdin reaches
+# EOF, i.e. when the app is gone (app/lifeline.py). Unset when started by hand.
+LIFELINE = os.environ.get("SONORUS_LIFELINE")
 
 # Device
 DEVICE: str = "cuda" if torch.cuda.is_available() else "cpu"
