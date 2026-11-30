@@ -1,0 +1,157 @@
+/* One raised plate for the whole recording: the sources, the time and Stop.
+   Inside it every control is flat and shows only its state. */
+.recordingControl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--size-control-lg);
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-raised);
+  box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-strong);
+  white-space: nowrap;
+}
+
+/* A source: the icon that mutes it and the slot of its sound, which turns into the
+   arrow of its devices. Muted it is red, as in a call app. */
+.source {
+  display: inline-flex;
+  align-items: center;
+  height: var(--size-control-sm);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+}
+
+.toggle {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-sm);
+  height: 100%;
+  border-radius: var(--radius-full);
+  color: inherit;
+}
+
+/* The sound and the arrow share one place, so the arrow coming in moves nothing. */
+.slot {
+  display: inline-grid;
+  place-items: center;
+  width: var(--size-control-sm);
+  height: 100%;
+  border-radius: var(--radius-full);
+  color: inherit;
+}
+
+.slot > * {
+  grid-area: 1 / 1;
+}
+
+.arrow {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+}
+
+.inert {
+  cursor: default;
+}
+
+.bars {
+  color: var(--color-accent-fg);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.chevron {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.source:hover .bars,
+.source:focus-within .bars,
+.arrow[data-state='open'] .bars {
+  opacity: 0;
+}
+
+.source:hover .chevron,
+.source:focus-within .chevron,
+.arrow[data-state='open'] .chevron,
+.muted .chevron {
+  opacity: 1;
+}
+
+.muted {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+}
+
+.muted .toggle,
+.muted .arrow {
+  --state-hover: var(--color-danger-bg);
+  --state-pressed: var(--color-danger-border);
+}
+
+/* A source this computer cannot record: off, dim, and not red, since nothing is muted. */
+.unavailable {
+  background: transparent;
+  color: var(--color-text-secondary);
+  opacity: var(--opacity-disabled);
+}
+
+.pending .toggle {
+  cursor: progress;
+}
+
+.pending > * {
+  opacity: var(--opacity-disabled);
+}
+
+.frozen {
+  opacity: var(--opacity-disabled);
+}
+
+.unavailable .toggle,
+.frozen .toggle {
+  cursor: default;
+}
+
+/* The time and Stop, in the colour of a recording. */
+.timer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--size-control-sm);
+  padding-inline: var(--space-1) var(--space-2);
+  font: var(--font-caption-strong);
+  color: var(--color-danger-fg);
+}
+
+.timer:has(.stop) {
+  padding-inline-end: 0;
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting {
+  cursor: default;
+}
+
+.stop {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  --state-hover: var(--color-danger-bg);
+  --state-pressed: var(--color-danger-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+  border-radius: var(--radius-full);
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bars,
+  .chevron {
+    transition: none;
+  }
+}

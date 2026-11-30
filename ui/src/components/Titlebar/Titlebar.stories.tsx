@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { RecordingPill } from '../RecordingPill/RecordingPill'
+import { RecordingControl } from '../RecordingControl/RecordingControl'
+import { RecordingPlayground } from '../RecordingControl/recording-playground'
 import { Titlebar } from './Titlebar'
 import styles from './Titlebar.stories.module.css'
 
@@ -26,8 +27,27 @@ export const WindowButtonsRight: Story = { decorators: frame(styles.buttonsRight
 export const Narrow: Story = { decorators: frame(styles.narrow) }
 export const NarrowWindowButtonsRight: Story = { decorators: frame(styles.narrow, styles.buttonsRight) }
 
-// A recording in progress while the sidebar is hidden: its pill before the tools.
-export const WithRecording: Story = {
-  args: { sidebarOpen: false, status: <RecordingPill phase="live" elapsed="12:34" onStop={() => {}} /> },
+const MICS = [{ value: 'default-microphone', label: 'Default microphone' }]
+const OUTPUTS = [{ value: 'default', label: 'System audio (default)' }]
+const noop = () => {}
+const recording = (
+  <RecordingControl
+    phase="live"
+    elapsed="12:34"
+    mic={{ on: true, device: 'default-microphone', devices: MICS, level: -18 }}
+    system={{ on: false, device: 'default', devices: OUTPUTS }}
+    onToggle={noop}
+    onDeviceChange={noop}
+    onStop={noop}
+  />
+)
+
+// A recording in progress: its control before the tools, with the sidebar open or not.
+export const WithRecording: Story = { args: { status: recording }, decorators: frame() }
+export const WithRecordingSidebarClosed: Story = { args: { sidebarOpen: false, status: recording }, decorators: frame() }
+export const WithRecordingNarrow: Story = { args: { status: recording }, decorators: frame(styles.narrow, styles.buttonsRight) }
+// The control working, with made-up levels.
+export const WithRecordingInteractive: Story = {
+  args: { status: <RecordingPlayground micMode="speech" systemMode="music" delay={300} /> },
   decorators: frame(),
 }
