@@ -120,6 +120,43 @@ def test_multiple_saves_are_independent(tmp_path):
     assert seg_count == 4
 
 
+def _add_job(tmp_path, title="Weekly sync"):
+    from app.services.job_store import JobStore
+    store = JobStore(db_path=str(tmp_path / "test.db"))
+    return store, store.add(audio_path="files/meeting.wav", title=title, whisper_model="small", language="en")
+
+
+def test_save_with_a_job_removes_that_job_in_the_same_transaction(tmp_path):
+    """A saved transcript and its queued job never exist together: a backend
+    that dies right after saving does not run the job again."""
+    store, job = _add_job(tmp_path)
+    _, other = _add_job(tmp_path, title="Other")
+    svc = make_service(tmp_path)
+
+    db_id = svc.save(make_transcript(), job_id=job["id"])
+
+    assert svc.exists(db_id)
+    assert [j["id"] for j in store.list()] == [other["id"]]
+
+
+def test_a_failed_save_keeps_the_job(tmp_path):
+    store, job = _add_job(tmp_path)
+    svc = make_service(tmp_path)
+    broken = make_transcript(segments=[Segment(0.0, 1.0, object(), "SPEAKER_00")])
+
+    with pytest.raises(Exception):
+        svc.save(broken, job_id=job["id"])
+
+    assert [j["id"] for j in store.list()] == [job["id"]]
+    assert svc.list_all() == []
+
+
+def test_save_without_a_job_leaves_the_queue_alone(tmp_path):
+    store, job = _add_job(tmp_path)
+    make_service(tmp_path).save(make_transcript())
+    assert [j["id"] for j in store.list()] == [job["id"]]
+
+
 def test_init_db_is_idempotent(tmp_path):
     db_path = str(tmp_path / "test.db")
     TranscriptStorageService(db_path=db_path)

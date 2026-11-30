@@ -41,7 +41,7 @@ def test_runs_the_pipeline_saves_with_the_job_title_and_commits(tmp_path):
     controller = MagicMock()
     controller.analyse.return_value = _analysis()
     job_storage = MagicMock()
-    job_storage.save.side_effect = lambda t: setattr(t, "db_id", 42)
+    job_storage.save.side_effect = lambda t, job_id=None: setattr(t, "db_id", 42)
     run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"),
                           on_saved=lambda: saved.append(True))
 
@@ -124,7 +124,7 @@ def test_a_failed_commit_still_returns_the_saved_transcript(tmp_path):
     controller = MagicMock()
     controller.analyse.return_value = _analysis()
     job_storage = MagicMock()
-    job_storage.save.side_effect = lambda t: setattr(t, "db_id", 5)
+    job_storage.save.side_effect = lambda t, job_id=None: setattr(t, "db_id", 5)
     run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
     with patch("app.services.transcription_job.create_controller", return_value=(controller, job_storage)), \
          patch("app.services.transcription_job.CommitService") as commit:
@@ -182,7 +182,7 @@ def _run_in_process(tmp_path, ensure_levels):
     controller = MagicMock()
     controller.analyse.return_value = _analysis()
     job_storage = MagicMock()
-    job_storage.save.side_effect = lambda t: setattr(t, "db_id", 42)
+    job_storage.save.side_effect = lambda t, job_id=None: setattr(t, "db_id", 42)
     run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
     with patch("app.services.transcription_job.create_controller", return_value=(controller, job_storage)), \
          patch("app.services.transcription_job.CommitService"), \
@@ -202,3 +202,109 @@ def test_works_out_the_waveform_levels_of_the_saved_recording(tmp_path, monkeypa
 
 def test_failed_waveform_levels_do_not_fail_the_job(tmp_path):
     assert _run_in_process(tmp_path, MagicMock(side_effect=RuntimeError("ffmpeg died"))) == 42
+
+
+def test_works_out_the_waveform_levels_before_saving(tmp_path):
+    """The waveform takes seconds on a long recording; once the transcript is
+    saved only quick steps are left."""
+    order = []
+    controller = MagicMock()
+    controller.analyse.return_value = _analysis()
+    job_storage = MagicMock()
+    job_storage.save.side_effect = lambda t, job_id=None: (order.append("save"), setattr(t, "db_id", 42))
+    run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
+    with patch("app.services.transcription_job.create_controller", return_value=(controller, job_storage)), \
+         patch("app.services.transcription_job.CommitService"), \
+         patch("app.services.transcription_job.ensure_levels", side_effect=lambda *a: order.append("levels")):
+        run(JOB, lambda step: None, threading.Event())
+    assert order == ["levels", "save"]
+
+
+# ── Saved once: the job leaves the queue with the save ────────────────────────
+
+class _BackendDied(BaseException):
+    """Stands for the backend process ending (quit, kill, crash) mid-job."""
+
+
+@pytest.fixture
+def same_db(tmp_path):
+    """Jobs and transcripts in one database file, as in the app."""
+    from app.services.job_store import JobStore
+    db = str(tmp_path / "db.sqlite")
+    recordings = tmp_path / "recordings"
+    recordings.mkdir()
+    audio = recordings / "sonorus-import-1.wav"
+    audio.write_bytes(b"x")
+    store = JobStore(db_path=db)
+    job = store.add(audio_path=str(audio), title="Weekly sync", whisper_model="small", language="en")
+    return store, TranscriptStorageService(db_path=db), job, db, recordings
+
+
+def _subprocess_mode():
+    from contextlib import ExitStack
+    stack = ExitStack()
+    stack.enter_context(patch.object(pipeline_process, "RUN_PIPELINE_IN_SUBPROCESS", True))
+    stack.enter_context(patch("app.services.transcription_job.run_pipeline_process",
+                              side_effect=lambda args, on_progress, cancel_event: _analysis()))
+    stack.enter_context(patch("app.services.transcription_job.ensure_levels"))
+    return stack
+
+
+def test_the_job_is_gone_once_the_transcript_is_saved(same_db):
+    store, storage, job, db, _ = same_db
+    seen = []
+
+    def commit(self, transcript):
+        seen.append(store.get(job["id"]))
+
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=lambda: None)
+    with _subprocess_mode(), \
+         patch("app.services.transcription_job.CommitService.commit_recognized_speakers", commit):
+        run(job, lambda step: None, threading.Event())
+
+    assert seen == [None]
+
+
+def test_a_backend_that_dies_after_saving_does_not_run_the_job_again(same_db):
+    from app.services.transcription_queue import TranscriptionQueue
+    store, storage, job, db, recordings = same_db
+    store.update(job["id"], status="running")  # as the queue's worker marks it
+
+    def die(self, transcript):
+        raise _BackendDied()
+
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=lambda: None)
+    with _subprocess_mode(), \
+         patch("app.services.transcription_job.CommitService.commit_recognized_speakers", die):
+        with pytest.raises(_BackendDied):
+            run(job, lambda step: None, threading.Event())
+
+    # The next backend's queue: nothing left to run, the recording saved once.
+    TranscriptionQueue(store, MagicMock(), recordings_dir=recordings)
+    assert store.list() == []
+    assert len(storage.list_all()) == 1
+
+
+def test_a_failing_memory_reload_does_not_fail_the_saved_job(same_db):
+    from app.services.transcription_queue import TranscriptionQueue
+    from queue_helpers import wait_for
+    store, storage, job, db, recordings = same_db
+
+    def on_saved():
+        raise RuntimeError("database is locked")
+
+    events = []
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=on_saved)
+    with _subprocess_mode():
+        queue = TranscriptionQueue(store, run, recordings_dir=recordings)
+        queue.subscribe(events.append)
+        queue.start()
+        queue.start_worker()
+        try:
+            wait_for(lambda: any(e["type"] in ("job_done", "job_failed") for e in events))
+        finally:
+            queue.stop_worker()
+
+    assert [e["type"] for e in events if e["type"] in ("job_done", "job_failed")] == ["job_done"]
+    assert store.list() == []
+    assert len(storage.list_all()) == 1
