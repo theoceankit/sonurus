@@ -33,7 +33,7 @@ stateDiagram-v2
 
 ## 2. ML Pipeline
 
-Jobs from `POST /queue/jobs` are persisted and run one at a time by the queue's worker thread ([Transcription Queue](../services/TranscriptionQueue.md)), which runs the pipeline in a child process ([Pipeline Process](../services/PipelineProcess.md)) and saves the result itself. An exception at any step fails the job: it moves to the end of the queue with its error and a `job_failed` event goes out over `WS /ws/queue`. Pausing the queue stops the child at once, on any step; the job then waits and later runs again from the start.
+Jobs from `POST /queue/jobs` are persisted and run one at a time by the queue's worker thread ([Transcription Queue](../services/TranscriptionQueue.md)), which runs the pipeline in a child process ([Pipeline Process](../services/PipelineProcess.md)) and saves the result itself. An exception at any step up to the save fails the job: it moves to the end of the queue with its error and a `job_failed` event goes out over `WS /ws/queue`. Pausing the queue stops the child at once, on any step; the job then waits and later runs again from the start. Saving the transcript deletes the job from the queue in the same transaction; what follows (the speaker commit, the API's memory reload) cannot fail it, and a backend that stops after the save does not run it again — a recording is saved once.
 
 ```mermaid
 stateDiagram-v2
@@ -43,13 +43,13 @@ stateDiagram-v2
     Transcribing --> IdentifyingSpeakers : ASR + alignment done
     IdentifyingSpeakers --> BuildingTranscript : embeddings extracted
     BuildingTranscript --> Saving : transcript built
-    Saving --> [*] : finished
+    Saving --> [*] : saved, job deleted → done event
 
     LoadingModels --> [*] : exception → error event
     Transcribing --> [*] : exception → error event
     IdentifyingSpeakers --> [*] : exception → error event
     BuildingTranscript --> [*] : exception → error event
-    Saving --> [*] : exception → error event
+    Saving --> [*] : save failed → error event
 ```
 
 Each step sends a progress message over WebSocket, displayed in the sidebar job card.

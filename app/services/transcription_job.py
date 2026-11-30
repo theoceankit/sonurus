@@ -38,10 +38,12 @@ def _release_models(controller) -> None:
 
 def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_saved, device=None):
     """Return run_job(job, on_progress, cancel_event) -> transcript id for
-    TranscriptionQueue. on_saved() runs after a transcript is saved (the API
-    reloads its cached speaker memory). device() is asked when each job
-    starts ("cuda" or "cpu"; the user may change it between jobs, never
-    for a running one); without it, the device PyTorch found."""
+    TranscriptionQueue. Saving the transcript removes the job from the queue
+    in the same transaction. on_saved() runs after a transcript is saved (the
+    API reloads its cached speaker memory); a failure there is only logged.
+    device() is asked when each job starts ("cuda" or "cpu"; the user may
+    change it between jobs, never for a running one); without it, the device
+    PyTorch found."""
     if device is None:
         device = lambda: config.DEVICE
 
@@ -85,20 +87,27 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
         memory = SpeakerMemoryService(db_path=memory_db_path)
         transcript = build_transcript(analysis, memory, job["audio_path"])
         transcript.title = job["title"]
+        # The player's waveform is ready when the recording is first opened.
+        # Worked out before saving: it takes seconds on a long recording, and
+        # only quick steps should follow the save.
+        try:
+            ensure_levels(job["audio_path"], config.RECORDINGS_DIR)
+        except Exception as exc:
+            log.warning(f"Waveform failed for job {job['id']}: {exc}")
         on_progress("Saving to database…")
-        job_storage.save(transcript)
-        # The transcript exists from here on: a failed speaker commit must
-        # not fail the job, or a retry would save it twice.
+        # The job leaves the queue in the same transaction: a backend that
+        # stops from here on does not run it again.
+        job_storage.save(transcript, job_id=job["id"])
+        # The transcript exists from here on: nothing after the save may fail
+        # the job, or a retry would save it twice.
         try:
             CommitService(memory, job_storage).commit_recognized_speakers(transcript)
         except Exception as exc:
             log.error(f"Speaker commit failed for transcript {transcript.db_id}: {exc}")
-        # The player's waveform is ready when the recording is first opened.
         try:
-            ensure_levels(job["audio_path"], config.RECORDINGS_DIR)
+            on_saved()
         except Exception as exc:
-            log.warning(f"Waveform failed for transcript {transcript.db_id}: {exc}")
-        on_saved()
+            log.error(f"Reloading speaker memory failed after transcript {transcript.db_id}: {exc}")
         return transcript.db_id
 
     return run_job

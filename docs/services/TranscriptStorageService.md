@@ -108,12 +108,14 @@ CREATE VIRTUAL TABLE search_notes    USING fts5(text, shown UNINDEXED,
 
 ## Methods
 
-### `save(transcript) → int`
+### `save(transcript, job_id=None) → int`
 
 Inserts a row into `transcriptions`, all segments into `segments` (an `unassigned` segment is stored with `speaker_id = NULL`), `transcript.match_scores` into `speaker_matches` and the title into the search index. Sets `transcript.db_id`. Returns the new `id`.
 
+With `job_id`, the queued job that made the transcript is deleted from `transcription_jobs` in the same transaction (jobs live in the same database file, [Transcription Queue](./TranscriptionQueue.md)). A transcript and its job never exist together: a backend that stops right after saving does not run the job again, and a save that fails keeps the job.
+
 ```python
-db_id = TranscriptStorageService().save(transcript)
+db_id = TranscriptStorageService().save(transcript, job_id=job["id"])
 ```
 
 **`speaker_id` logic per segment:**
@@ -325,7 +327,7 @@ Brings the database to the schema (`ensure_schema()`, [Database schema](../data-
 ```
 queue worker (transcription_job.run_job)
     ↓
-TranscriptStorageService.save(transcript)           ← write after pipeline
+TranscriptStorageService.save(transcript, job_id)   ← write after pipeline; the job leaves the queue
 
 GET /transcripts (router)
     ↓

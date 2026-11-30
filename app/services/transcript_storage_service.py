@@ -43,8 +43,12 @@ class TranscriptStorageService:
 
     # ── Write ─────────────────────────────────────────────────────────────────
 
-    def save(self, transcript: Transcript) -> int:
-        """Insert transcript + segments, set transcript.db_id. Returns new id."""
+    def save(self, transcript: Transcript, job_id: str | None = None) -> int:
+        """Insert transcript + segments, set transcript.db_id. Returns new id.
+
+        job_id: the queued job that made the transcript leaves the queue in
+        the same transaction (jobs live in this database file too), so a
+        backend that stops right after saving never runs the job again."""
         with self._connect() as conn:
             cursor = conn.execute(
                 "INSERT INTO transcriptions (audio_file, language, status, created_at, title, diarized) "
@@ -74,6 +78,8 @@ class TranscriptStorageService:
                 [(db_id, spk_id, float(score)) for spk_id, score in transcript.match_scores.items()],
             )
             search_index.index_title(conn, db_id, transcript.title, transcript.audio_path)
+            if job_id is not None:
+                conn.execute("DELETE FROM transcription_jobs WHERE id = ?", (job_id,))
 
         log.info(f"INSERT transcriptions id={db_id} audio={transcript.audio_path}")
         log.info(f"INSERT segments {len(transcript.segments)} rows for transcription {db_id}")
