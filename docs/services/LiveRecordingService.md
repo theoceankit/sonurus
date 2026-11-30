@@ -57,7 +57,9 @@ failure while stopping or queuing
 
 levels()                               how loud each source is now, for WS /ws/recording/levels
   → per capture running, a LevelMeter on its file: the peak (dBFS) of what it wrote since the
-    last look, of its newest 100 ms; None for a source that is off or wrote nothing; −120 for
+    last look, of its newest 100 ms; a look between two writes of a capture (parec writes about
+    every 100 ms) gives the last level again, twice at most; None for a source that is off or
+    wrote nothing; −120 for
     digital silence; None as a whole without a live recording. Read only while a window listens
 
 shutdown()                             the backend goes down (app lifespan)

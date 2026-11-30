@@ -117,17 +117,27 @@ class _Track:
 LEVEL_FLOOR_DB = -120.0
 # How much of the newest sound a level is taken from.
 LEVEL_WINDOW_SEC = 0.1
+# Looks in a row that may find nothing new and still give the last level: captures
+# write in bursts (parec about every 100 ms), so a look between two finds nothing.
+LEVEL_HOLD_LOOKS = 2
 
 
 class LevelMeter:
     """How loud a track being written is now: the peak, in dBFS, of what it
     gained since the last look, of no more than its newest LEVEL_WINDOW_SEC.
-    None when nothing was added (or no header yet)."""
+    A look that finds nothing new between two writes gives the last level again,
+    up to LEVEL_HOLD_LOOKS in a row; after that, or with no header yet, None."""
 
     def __init__(self, path: str):
         self.path = path
         self._format: _Format | None = None
         self._seen = 0
+        self._last: float | None = None
+        self._misses = 0
+
+    def _nothing_new(self) -> float | None:
+        self._misses += 1
+        return self._last if self._misses <= LEVEL_HOLD_LOOKS else None
 
     def level(self) -> float | None:
         if self._format is None:
@@ -141,20 +151,22 @@ class LevelMeter:
                 end = f.seek(0, 2)
                 new = (end - self._seen) // fmt.frame * fmt.frame
                 if new <= 0:
-                    return None
+                    return self._nothing_new()
                 window = max(1, int(LEVEL_WINDOW_SEC * fmt.rate)) * fmt.frame
                 take = min(new, window)
                 f.seek(self._seen + new - take)
                 data = f.read(take)
         except OSError:
-            return None
+            return self._nothing_new()
         self._seen += new
         samples = np.frombuffer(data[:len(data) // fmt.frame * fmt.frame],
                                 dtype="<i2" if fmt.dtype == "int16" else "<f4").astype(np.float64)
         if fmt.dtype == "int16":
             samples /= 32768.0
         peak = float(np.max(np.abs(samples))) if len(samples) else 0.0
-        return max(20 * np.log10(peak), LEVEL_FLOOR_DB) if peak > 0 else LEVEL_FLOOR_DB
+        self._last = max(20 * np.log10(peak), LEVEL_FLOOR_DB) if peak > 0 else LEVEL_FLOOR_DB
+        self._misses = 0
+        return self._last
 
 
 def only_zeros(path: str, chunk: int = 1 << 20) -> bool:

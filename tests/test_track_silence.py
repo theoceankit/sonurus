@@ -199,11 +199,18 @@ def test_nothing_added_or_no_header_yet_is_no_level(tmp_path):
     empty = tmp_path / "none.wav"
     empty.write_bytes(b"")
     assert LevelMeter(str(empty)).level() is None
+    assert LevelMeter(str(_track(tmp_path, "mic.wav"))).level() is None
+
+
+def test_a_capture_writing_in_bursts_keeps_its_level_between_them(tmp_path):
+    # parec writes every 100 ms or so: a look between two writes finds nothing new,
+    # and the bars must not drop to rest for it. A track that stopped growing goes quiet.
     mic = _track(tmp_path, "mic.wav")
     meter = LevelMeter(str(mic))
-    assert meter.level() is None
     _append(mic, _int16(0.1, -20))
-    meter.level()
+    first = meter.level()
+    assert meter.level() == first
+    assert meter.level() == first
     assert meter.level() is None
 
 
