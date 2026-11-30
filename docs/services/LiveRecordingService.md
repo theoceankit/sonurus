@@ -21,32 +21,50 @@ start(request)                         mic / mic_device, system / system_source,
   → phase live, started_at = the earliest track start (Unix time, s): queue.recording_updated(state)
   → a watcher thread checks every 0.5 s that each capture process still runs
 
+set_source(kind, on, device)           NotRecording unless live
+  → mute (on false): capture.end_segment(job) — the capture stops, its segment is kept
+  → unmute (on true): start_capture(device, kind) — a source not recorded from the start too
+  → another device (None: the default) while on: end_segment, then start_capture with it;
+    while muted it is only remembered
+  → a capture that cannot start: the source stays off, the recording goes on, the error raised
+  → SourceUnavailable: system audio turned on where this computer has none
+  → queue.recording_updated(state); changes of sources wait for each other and the end of
+    the recording waits for a change under way
+
 stop()                                 NotRecording unless live
   → phase stopping: queue.recording_updated(state); answers at once
-  → on its own thread: capture.stop_recording(system_job, mic_job) → one file in recordings/
-  → before it, capture.only_silence(system_job): a macOS system track of zeros only, which a
-    refused System Audio Recording permission gives too
+  → on its own thread: capture.finish_recording(live jobs, ended segments) → one file in
+    recordings/, each track built from its segments, silence where a source was off
+  → before it, only_silence of the system capture and of its ended segments: a macOS system
+    track of zeros only, which a refused System Audio Recording permission gives too
   → queue.add(file, title, model, language) — the recording joins the end of the queue;
     with that silent system track, a recording_system_silent event {title}: a hint, not an error
   → queue.recording_stopped(*events): the queue may run again only now; the events and the
     snapshot that ends the recording go out, and only then is the state cleared
 
 watcher: a capture process ended by itself (a microphone unplugged, a helper that failed)
-  → the same stop, and a recording_source_lost event {source: "mic" | "system", title}
+  → the same stop, and a recording_source_lost event {source: "mic" | "system", title};
+    a capture stopped by set_source is not lost
 
 watcher, every 2 s: what the tracks added since the last look (SilenceWatch)
-  → no track louder than −50 dBFS in any 100 ms for 5 minutes: a call_ended event
+  → no track louder than −50 dBFS in any 100 ms for 5 minutes (a muted source counts as
+    quiet; with every source muted nothing is heard): a call_ended event
     {reason: "silence"} — the call may have ended; the recording goes on
   → told once, again only after a track was loud and then quiet for 5 minutes more
 
 failure while stopping or queuing
   → a recording_failed event {title, error}; the temp files are gone, the queue is let go
 
+levels()                               how loud each source is now, for WS /ws/recording/levels
+  → per capture running, a LevelMeter on its file: the peak (dBFS) of what it wrote since the
+    last look, of its newest 100 ms; None for a source that is off or wrote nothing; −120 for
+    digital silence; None as a whole without a live recording. Read only while a window listens
+
 shutdown()                             the backend goes down (app lifespan)
-  → the captures are discarded; a recording still running is not saved
+  → the captures and the ended segments are discarded; a recording still running is not saved
 ```
 
-The phase, title, start time and sources are `recording` in the queue snapshot, and the events go out with the queue's over `WS /ws/queue`. The models a job needs are checked by the route before `start()`, so a recording that could not be queued does not start.
+The phase, title, start time and each source (`mic`, `system`: `on`, `device`, `available`) are `recording` in the queue snapshot, and the events go out with the queue's over `WS /ws/queue`. The models a job needs are checked by the route before `start()`, so a recording that could not be queued does not start.
 
 `SilenceWatch` (`app/services/track_silence.py`) reads the WAV files the capture processes are still writing (`AudioCaptureService.track_path()`): 16-bit and 32-bit float PCM, from the data chunk to the end of the file, as the header sizes are still 0. A check that fell behind reads only the last 30 s. What the main process does with the event: [Live Recording → Calls](../ui/electron/live-recording.md#calls-starting-and-ending).
 
@@ -59,8 +77,9 @@ The phase, title, start time and sources are `recording` in the queue snapshot, 
 | File | Description |
 |---|---|
 | `app/services/live_recording_service.py` | The service |
-| `app/api/routers/audio_capture.py` | `POST /audio/recording/start`, `POST /audio/recording/stop`, `GET /audio/capture/inputs` |
+| `app/api/routers/audio_capture.py` | `POST /audio/recording/start`, `POST /audio/recording/stop`, `PATCH /audio/recording/sources/{kind}`, `WS /ws/recording/levels`, `GET /audio/capture/inputs` |
 | `app/api/required_models.py` | The model check shared with `POST /queue/jobs` |
-| `app/services/track_silence.py` | Whether the tracks have been quiet |
+| `app/services/track_silence.py` | Whether the tracks have been quiet (`SilenceWatch`), how loud each is now (`LevelMeter`) |
 | `tests/test_live_recording.py` | The service on a fake capture (`tests/capture_fakes.py`) and a real queue |
-| `tests/test_track_silence.py` | Silence of growing WAV files |
+| `tests/test_track_silence.py` | Silence and levels of growing WAV files |
+| `tests/test_capture_segments.py` | Tracks built from segments, on real ffmpeg |

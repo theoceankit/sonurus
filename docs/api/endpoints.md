@@ -60,10 +60,12 @@ The microphones by name, alphabetically. The default microphone is not listed: a
   "title": "Standup", "whisper_model": "large-v3", "language": null }
 
 // Response 200: the live recording, as in the snapshot
-{ "phase": "live", "title": "Standup", "started_at": 1763170000.25, "sources": ["mic", "system"] }
+{ "phase": "live", "title": "Standup", "started_at": 1763170000.25,
+  "mic": { "on": true, "device": null, "available": true },
+  "system": { "on": true, "device": "alsa_output.pci-0000_00_1f.3.analog-stereo.monitor", "available": true } }
 ```
 
-`whisper_model` null is the default model; `language` null or `"auto"` is auto-detect; `diarize` (default `true`) goes to the job the recording becomes. The models are checked first, as for `POST /queue/jobs`, so a recording that could not be queued does not start. Then the queue pauses (if it runs, `paused_by_recording`) and each track starts; `started_at` is when the first one started, Unix time in seconds.
+Each source says whether it records now (`on`), its device (`null`: the default) and whether this computer can record it at all (`available`: false for system audio where there is none). The devices of both sources are kept even for a source that is off, for when it is turned on. `whisper_model` null is the default model; `language` null or `"auto"` is auto-detect; `diarize` (default `true`) goes to the job the recording becomes. The models are checked first, as for `POST /queue/jobs`, so a recording that could not be queued does not start. Then the queue pauses (if it runs, `paused_by_recording`) and each track starts; `started_at` is when the first one started, Unix time in seconds.
 
 - `400` with a `code` — a model the job needs is not installed (`whisper_model_missing`, `diarization_model_missing`, `alignment_model_missing`)
 - `400` — no source, or a track cannot run; `detail` says why and nothing is recorded: macOS helper missing or not ready, microphone access refused (macOS, or switched off for desktop apps on Windows), Linux `parec` not installed (names the package), the selected microphone or source is no longer available, no Windows output or input device, or the capture process exited right after start (its stderr)
@@ -74,6 +76,33 @@ The microphones by name, alphabetically. The default microphone is not listed: a
 Answers at once with the recording in phase `stopping`. Then the tracks stop, are levelled and mixed ([AudioCaptureService](../services/AudioCaptureService.md#loudness-levelling-and-mic-merge)), the file is queued with the title, model and language of the start, and the queue is let go last, so the recording goes to the end of the queue. How it ended comes over `WS /ws/queue`: the snapshot with `recording: null` and the new job, or a `recording_failed` event. `409` without a live recording.
 
 A track whose capture process ends by itself (a microphone unplugged, a helper that failed) stops the recording the same way, with a `recording_source_lost` event.
+
+### `PATCH /audio/recording/sources/{kind}`
+
+Mutes, unmutes or switches the device of a source while the recording is live; `kind` is `mic` or `system` (`422` otherwise).
+
+```jsonc
+{ "on": false }                            // mute: its capture stops, nothing more of it is recorded
+{ "on": true }                             // unmute, or turn on a source not recorded from the start
+{ "device": "alsa_input.usb-…" }           // another device; null for the default
+// Response 200: the live recording, as in the snapshot
+```
+
+A field not sent stays as it is. Muting stops the source's capture and keeps what it recorded; a new device while on ends one capture and starts the next, while muted it is only remembered. In the saved recording a muted stretch is silence and the rest keeps its time ([AudioCaptureService → Tracks made of segments](../services/AudioCaptureService.md#tracks-made-of-segments)). The new state also goes out in the snapshot over `WS /ws/queue`.
+
+- `400` — the capture could not start (`detail` says why), or system audio on a computer that has none; the source is off and the recording goes on
+- `409` — no recording is live (none, starting or stopping)
+
+### `WS /ws/recording/levels`
+
+While a recording is live, about ten times a second how loud each source is now, in dBFS: the peak of what its track gained since the last message, of its newest 100 ms.
+
+```jsonc
+{ "type": "levels", "mic": -23.4, "system": null }   // null: off, or nothing written since
+{ "type": "heartbeat" }                               // every 10 s without a live recording
+```
+
+Digital silence is `-120`. The levels are read only while a window listens; they are apart from `WS /ws/queue`, which the Electron main process listens to as well.
 
 On macOS a saved recording whose system audio held zeros only also gets a `recording_system_silent` event: a refused System Audio Recording permission gives that silence without an error, so it is a hint of where to allow it, not a failure.
 
@@ -118,7 +147,8 @@ A finished job leaves the queue (it is a transcript now, see `job_done` below). 
   "paused": true,
   "paused_by_recording": false,   // the pause came from a live recording
   "recording": null,              // the live recording: { "phase": "starting" | "live" | "stopping",
-                                  //   "title", "started_at" (Unix time, s), "sources": ["mic", "system"] }
+                                  //   "title", "started_at" (Unix time, s),
+                                  //   "mic" / "system": { "on", "device", "available" } }
   "start_mode": "auto",           // "auto" | "manual"
   "running_job_id": null,
   "step": null,                   // progress step of the running job
