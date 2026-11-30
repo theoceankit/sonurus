@@ -98,11 +98,22 @@ test('Quote, a chip that seeks and the player time', async t => {
   await main.getByRole('heading', { name: recording }).waitFor()
 
   // A drag from the start of one paragraph to the end of the next one, another speaker's.
+  // The selection does not always follow the last of a few quick moves: on a busy machine it
+  // stays where an earlier one left it, so the button stays down, as a hand would keep it,
+  // until it has reached the end. The end is in the lower half of the line, clear of the
+  // paragraph's bar of actions.
+  const last = 'I can check them on my laptop today.'
   const from = await main.getByText('The installers are ready for testing.').boundingBox()
-  const to = await main.getByText('I can check them on my laptop today.').boundingBox()
+  const to = await main.getByText(last).boundingBox()
   await page.mouse.move(from.x + 1, from.y + from.height / 2)
   await page.mouse.down()
-  await page.mouse.move(to.x + to.width - 1, to.y + to.height / 2, { steps: 5 })
+  await page.mouse.move(to.x + to.width - 1, to.y + to.height * 0.75, { steps: 5 })
+  let nudge = 0
+  await assertEventually(async () => {
+    if (await page.evaluate(text => String(window.getSelection()).includes(text), last)) return true
+    await page.mouse.move(to.x + to.width - 1 - (++nudge % 2), to.y + to.height * 0.75)
+    return false
+  }, 'the selection reaches the end of the drag')
   await page.mouse.up()
   await page.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Quote' }).click()
 
