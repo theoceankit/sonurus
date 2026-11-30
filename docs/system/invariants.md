@@ -139,3 +139,15 @@ After any write, `search_segments`, `search_titles` and `search_notes` hold exac
 
 **Target state:** The principle stays.
 
+
+---
+
+## I8 — A queued job and its transcript never exist together
+
+A transcription job is deleted from `transcription_jobs` in the same transaction that saves its transcript (`TranscriptStorageService.save(transcript, job_id)`). Nothing after the save fails the job: the speaker commit and the API's memory reload only log their errors.
+
+**Why:** The queue runs again every job still in it at the next start, and offers Retry on a failed one. A job that outlived its saved transcript — a backend stopped while finishing, a failure after the save — would save the same recording a second time.
+
+**In code:** `transcription_job.run_job()` passes the job's id to `save()` and wraps the steps after it; slow work (the waveform levels) runs before the save. `tests/test_transcription_job.py` and `tests/test_transcript_storage_service.py` cover a backend that dies after the save, a failing reload and a failed save.
+
+**Target state:** The principle stays.
