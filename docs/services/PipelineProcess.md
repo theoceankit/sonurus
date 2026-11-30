@@ -43,6 +43,7 @@ Messages from the child (over a `Pipe`):
 | `("progress", step)` | `on_progress(step)` |
 | `("done", analysis)` | returned |
 | `("alignment_missing", language)` | `AlignmentModelMissingError(language)` → structured WS error |
+| `("language_not_supported", language)` | `LanguageNotSupportedError(language)` → structured WS error |
 | `("error", type_name, message)` | `RuntimeError(message)` |
 | none, child killed by SIGTERM / SIGINT / SIGHUP | `PipelineInterrupted` (a `PipelineCancelled`): stopped from outside, not a failure |
 | none, child exited otherwise (e.g. the OOM killer's SIGKILL) | `RuntimeError("Transcription process exited unexpectedly (code N)")` |

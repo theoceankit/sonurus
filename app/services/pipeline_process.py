@@ -15,6 +15,7 @@ Messages from the child (over a Pipe):
     ("progress", step)
     ("done", analysis)    — TranscriptionController.analyse()
     ("alignment_missing", language)
+    ("language_not_supported", language)
     ("error", exception_type_name, message)
 """
 import multiprocessing
@@ -90,6 +91,8 @@ def _pipeline_worker(args: dict, conn) -> None:
         # Matched by name: the ML imports above are what may have failed.
         if type(exc).__name__ == "AlignmentModelMissingError":
             conn.send(("alignment_missing", exc.language))
+        elif type(exc).__name__ == "LanguageNotSupportedError":
+            conn.send(("language_not_supported", exc.language))
         else:
             conn.send(("error", type(exc).__name__, str(exc)))
 
@@ -135,7 +138,8 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
     (TranscriptionController.analyse()).
 
     args: audio_path, whisper_model, language, diarize, db_path. Raises PipelineCancelled as soon as cancel_event is set, and
-    AlignmentModelMissingError / RuntimeError for the child's errors, and
+    AlignmentModelMissingError / LanguageNotSupportedError / RuntimeError for
+    the child's errors, and
     PipelineInterrupted if the child was stopped from outside. The child
     never outlives this call.
     """
@@ -185,4 +189,7 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
     if kind == "alignment_missing":
         from app.services.transcription_service import AlignmentModelMissingError
         raise AlignmentModelMissingError(result[1])
+    if kind == "language_not_supported":
+        from app.services.transcription_service import LanguageNotSupportedError
+        raise LanguageNotSupportedError(result[1])
     raise RuntimeError(result[2] or result[1])

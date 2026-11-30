@@ -188,13 +188,16 @@ def test_transcribe_aligns_only_the_chunks_with_speech(tmp_path):
 
 
 def test_transcribe_with_every_chunk_dropped_goes_on_with_no_segments(tmp_path):
+    # Nothing left to align or diarize: an empty result without either model.
     _install_alignment(tmp_path, "en")
     with patch("app.services.transcription_service.whisperx") as wx:
         svc = _service(tmp_path, wx, [_seg(15.5, 16.7, " Thank you.")], [0.89])
-        result, _audio, _diarization = svc.transcribe("/fake/audio.wav")
+        result, _audio, diarization = svc.transcribe("/fake/audio.wav")
 
     assert result["segments"] == []
-    assert wx.align.call_args[0][0] == []
+    assert diarization is None
+    wx.align.assert_not_called()
+    wx.diarize.DiarizationPipeline.assert_not_called()
 
 
 def test_transcription_service_installs_the_hook(tmp_path):

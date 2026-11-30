@@ -3,8 +3,10 @@ import torch
 from pathlib import Path
 
 from app.config import MODELS_DIR, WHISPER_MODEL, WHISPER_BATCH_SIZE, WHISPER_COMPUTE_TYPE_CUDA, WHISPER_COMPUTE_TYPE_CPU
-# AlignmentModelMissingError is imported from here by the queue and the pipeline child.
-from app.services.model_service import ALIGNMENT_CATALOG, AlignmentModelMissingError, ModelService  # noqa: F401
+# The two errors are imported from here by the queue and the pipeline child.
+from app.services.model_service import (  # noqa: F401
+    ALIGNMENT_CATALOG, AlignmentModelMissingError, LanguageNotSupportedError, ModelService, require_alignment,
+)
 from app.services import language_detection, no_speech
 from app.services.diarization import diarize
 from app.services.transcript_builder import assign_gap_sentences
@@ -32,6 +34,9 @@ class TranscriptionService:
         # Auto-detect the language from the speech VAD finds in transcribe(),
         # not from the first 30 s of the file.
         self.language = language_detection.install(self.model)
+        # A detected language that cannot be aligned fails the job right
+        # there, before the whole recording is transcribed.
+        self.language.on_detected = self._require_alignment
         # Chunks Whisper judges to hold no speech (ring tones, music) are
         # dropped before alignment, with the text it made up for them.
         self.no_speech = no_speech.install(self.model)
@@ -45,20 +50,23 @@ class TranscriptionService:
         log.info("Transcribing...")
         self.no_speech.reset()
         result = self.model.transcribe(audio, batch_size=WHISPER_BATCH_SIZE, language=language or None)
-        result["segments"] = self.no_speech.filter(result["segments"])
-
-        # Guard: when the language was auto-detected (language=None), the HTTP
-        # pre-flight in the router cannot check it in advance.  Check here
-        # before load_align_model silently downloads the model — with the same
-        # check as Settings and the pre-flight, so an interrupted download
-        # (refs/main already written) counts as missing.
+        # A chunk Whisper heard no words in comes back with empty text; it
+        # would become an empty segment of up to 30 s with a speaker.
+        result["segments"] = [s for s in self.no_speech.filter(result["segments"]) if s.get("text", "").strip()]
         detected_lang = result.get("language")
-        align_repo = None
-        if detected_lang and detected_lang in ALIGNMENT_CATALOG:
-            models = ModelService(self.models_dir / "whisper", alignment_models_dir=self.models_dir / "alignment")
-            if not models.is_installed(detected_lang):
-                raise AlignmentModelMissingError(detected_lang)
-            align_repo = ALIGNMENT_CATALOG[detected_lang]["hf_repo"]
+
+        if not result["segments"]:
+            # No speech: nothing to align or diarize, and the language is only
+            # a guess. An empty transcript, without loading either model.
+            log.info("No speech — alignment and diarization skipped")
+            return {"segments": [], "word_segments": [], "language": detected_lang}, audio, None
+
+        # The detected language was checked when it was detected; this covers
+        # an explicit one. The same check as Settings and the pre-flight, so
+        # an interrupted download (refs/main already written) counts as
+        # missing, and never WhisperX's "No default align-model" ValueError.
+        self._require_alignment(detected_lang)
+        align_repo = ALIGNMENT_CATALOG[detected_lang]["hf_repo"]
 
         log.info(f"Aligning (language={detected_lang})...")
         # The catalog's repo, from the models folder only: WhisperX's own default
@@ -102,6 +110,12 @@ class TranscriptionService:
         torch.cuda.empty_cache()
 
         return result, audio, diarization
+
+    def _require_alignment(self, language: str) -> None:
+        """LanguageNotSupportedError / AlignmentModelMissingError unless the
+        language's alignment model is installed."""
+        models = ModelService(self.models_dir / "whisper", alignment_models_dir=self.models_dir / "alignment")
+        require_alignment(models, language)
 
     def _assign_speakers(self, result: dict, audio):
         """Diarizes the audio and gives the aligned result its speakers."""

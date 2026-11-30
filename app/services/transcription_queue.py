@@ -37,7 +37,7 @@ from app.services.audio_store import discard_owned_audio
 from app.services.job_store import JobStore
 from app.services.model_service import ModelNotInstalledError
 from app.services.pipeline_process import PipelineCancelled, PipelineInterrupted
-from app.services.transcription_service import AlignmentModelMissingError
+from app.services.transcription_service import AlignmentModelMissingError, LanguageNotSupportedError
 
 log = get_logger("TranscriptionQueue")
 
@@ -158,6 +158,8 @@ class TranscriptionQueue:
             outcome = ("cancelled",)
         except AlignmentModelMissingError as exc:
             outcome = ("failed", str(exc), "alignment_model_missing", exc.language)
+        except LanguageNotSupportedError as exc:
+            outcome = ("failed", str(exc), "language_not_supported", exc.language)
         except ModelNotInstalledError as exc:
             outcome = ("failed", str(exc), exc.code, None)
         except Exception as exc:

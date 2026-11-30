@@ -2,7 +2,9 @@
 queued or a recording that will become one starts."""
 import app.config as config
 from app.api.refusals import Refusal
-from app.services.model_service import ALIGNMENT_CATALOG, ModelNotInstalledError, ModelService
+from app.services.model_service import (
+    ALIGNMENT_CATALOG, LanguageNotSupportedError, ModelNotInstalledError, ModelService, require_language,
+)
 
 
 def job_language(value: str | None) -> str | None:
@@ -12,7 +14,12 @@ def job_language(value: str | None) -> str | None:
 
 def require_models(whisper_model: str | None = None, language: str | None = None,
                    check_diarize: bool = False) -> None:
-    """400 unless the models a job needs are installed."""
+    """400 unless a job in the language can run and the models it needs are
+    installed. The language comes first: no download makes it possible."""
+    try:
+        require_language(language)
+    except LanguageNotSupportedError as exc:
+        raise Refusal("language_not_supported", str(exc)) from exc
     ms = ModelService(config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR)
     if whisper_model is not None and not ms.is_installed(whisper_model):
         raise Refusal("whisper_model_missing", str(ModelNotInstalledError("whisper_model_missing", whisper_model)))
