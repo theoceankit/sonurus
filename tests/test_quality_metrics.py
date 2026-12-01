@@ -272,6 +272,29 @@ def test_short_utterance_speakers_needs_every_found_word_right():
     assert metrics.short_utterance_speakers(ref, [], {}, utts) == (0, 0)
 
 
+def test_short_utterance_speakers_over_others_keeps_utterances_overlapping_another_persons_word():
+    ref = [_w("so", 0, "ann"), _w("then", 0.4, "ann"), _w("we", 0.8, "ann"),
+           _w("yeah", 0.9, "bob"),   # over ann's "we": counted
+           _w("go", 1.2, "ann"), _w("on", 1.6, "ann"), _w("now", 2.0, "ann"),
+           _w("okay", 5.0, "cid")]   # alone: left out
+    hyp = [_w("so", 0, "S1"), _w("then", 0.4, "S1"), _w("we", 0.8, "S1"), _w("yeah", 0.9, "S1"),
+           _w("go", 1.2, "S1"), _w("on", 1.6, "S1"), _w("now", 2.0, "S1"), _w("okay", 5.0, "S3")]
+    mapping = {"S1": "ann", "S3": "cid"}
+    utts = metrics.utterances(ref)
+    assert metrics.short_utterance_speakers(ref, hyp, mapping, utts) == (1, 2)
+    assert metrics.short_utterance_speakers(ref, hyp, mapping, utts, over_others=True) == (0, 1)
+
+
+def test_overlaps_other_needs_another_speakers_word_in_time():
+    ref = [_w("so", 0, "ann"), _w("yeah", 0.2, "bob"), _w("mm", 0.29, "ann"), _w("okay", 2.0, "bob")]
+    yeah, okay = metrics.Utterance("bob", [ref[1]]), metrics.Utterance("bob", [ref[3]])
+    assert metrics.overlaps_other(yeah, ref)
+    assert not metrics.overlaps_other(okay, ref)
+    # touching edges are not an overlap
+    assert not metrics.overlaps_other(metrics.Utterance("bob", [metrics.Word("x", 0.3, 0.5, "bob")]),
+                                      [metrics.Word("y", 0.0, 0.3, "ann")])
+
+
 def test_segment_shape_counts_segments_without_words_empty_and_long():
     raw = [
         {"start": 0.0, "end": 3.0, "text": " Hello there.", "words": [
@@ -292,7 +315,7 @@ def test_segment_shape_counts_segments_without_words_empty_and_long():
 def test_segment_scores_of_a_clip_and_their_totals_in_the_report(monkeypatch):
     from tests.quality import harness, report
 
-    ref = [_w("hello", 0, "ann"), _w("there", 0.4, "ann"), _w("yes", 0.8, "bob"), _w("yeah", 5.0, "bob")]
+    ref = [_w("hello", 0, "ann"), _w("there", 0.4, "ann"), _w("yes", 0.6, "bob"), _w("yeah", 5.0, "bob")]
     segments = [("S1", 0.0, 1.2, "Hello there, yes."), (None, 5.0, 5.5, "Yeah.")]
     hyp = metrics.segment_words(segments)
     raw = [{"start": 0.0, "end": 1.2, "text": " Hello there, yes.", "words": [{"word": "Hello", "start": 0.0}]},
@@ -300,8 +323,9 @@ def test_segment_scores_of_a_clip_and_their_totals_in_the_report(monkeypatch):
     scores = harness.segment_scores(ref, segments, hyp, {"S1": "ann"}, metrics.utterances(ref), raw)
     assert scores == {
         "segments": 2, "unassigned": 1, "unassigned_s": 0.5, "mixed": 1, "mixed_minority_words": 1,
-        # short: "hello there" right; "yes" inside ann's segment and "yeah" unassigned, wrong
-        "short_right": 1, "short_found": 3,
+        # short: "hello there" right; "yes" inside ann's segment and "yeah" unassigned, wrong;
+        # "hello there" and "yes" overlap each other, "yeah" is alone
+        "short_right": 1, "short_found": 3, "short_over_right": 1, "short_over_found": 2,
         "raw_segments": 2, "no_words": 1, "empty_text": 1, "long_segments": 1,
     }
 
@@ -322,8 +346,8 @@ def test_segment_scores_of_a_clip_and_their_totals_in_the_report(monkeypatch):
     monkeypatch.setattr(report, "ROWS", [{**total, "what": "", "base": None, "series": None}])
     text = report.markdown()
     assert "## Segments" in text
-    assert "| v | all | 2 (1.0) | 2 / 4 (2) | 2 / 6 (33.3%) | 2 | 2 | 2 / 4 |" in text
-    assert "| v | es2002b | 1 (0.5) | 1 / 2 (1) | 1 / 3 (33.3%) | 1 | 1 | 1 / 2 |" in text
+    assert "| v | all | 2 (1.0) | 2 / 4 (2) | 2 / 6 (33.3%) | 2 / 4 (50.0%) | 2 | 2 | 2 / 4 |" in text
+    assert "| v | es2002b | 1 (0.5) | 1 / 2 (1) | 1 / 3 (33.3%) | 1 / 2 (50.0%) | 1 | 1 | 1 / 2 |" in text
     assert "| 2 / 4 (0), 0.30 |" in text   # the summary's no-speech column
 
 

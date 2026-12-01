@@ -26,7 +26,8 @@ clip 1, and the highest one to another person's profile. A speaker is matched wh
 SPEAKER_SIMILARITY_THRESHOLD.
 - **Segments**: unassigned transcript segments (no speaker, count and seconds); mixed segments, whose words \
 matched to the reference belong to 2+ people, out of all, and the words of anyone but the segment's main person \
-in them; short utterances (1–2 words) with a word recognised, how many are under the right person; and, in what \
+in them; short utterances (1–2 words) with a word recognised, how many are under the right person, also only \
+those over another person's speech; and, in what \
 the pipeline returned before the transcript was built, segments without timed words, with empty text and longer \
 than 15 s.
 - **No speech dropped**: chunks the no-speech check took out before alignment, out of all decoded; in brackets \
@@ -203,17 +204,20 @@ def markdown() -> str:
 
     lines += ["", "## Segments", "",
               "Summary per variant, then one row per clip. Mixed: segments / all (words of other people in them). "
-              "Short right: right / recognised 1–2-word utterances. No words, empty, over 15 s: out of the "
+              "Short right: right / recognised 1–2-word utterances; over others: of them, those overlapping "
+              "another person's word. No words, empty, over 15 s: out of the "
               "pipeline's segments before the transcript was built.", "",
-              "| Variant | Clip | Unassigned (s) | Mixed / all (other words) | Short right "
+              "| Variant | Clip | Unassigned (s) | Mixed / all (other words) | Short right | Short over others "
               "| No words | Empty | Over 15 s / all |",
-              "|---|---|---|---|---|---|---|---|"]
+              "|---|---|---|---|---|---|---|---|---|"]
     for r in ROWS:
         for c in [{**r, "clip": "all"}, *r["clips"]]:
             lines.append(
                 f"| {_name(r)} | {c['clip']} | {c['unassigned']} ({c['unassigned_s']:.1f}) "
                 f"| {c['mixed']} / {c['segments']} ({c['mixed_minority_words']}) "
                 f"| {c['short_right']} / {c['short_found']} ({_pct(_share(c['short_right'], c['short_found']))}) "
+                f"| {c['short_over_right']} / {c['short_over_found']} "
+                f"({_pct(_share(c['short_over_right'], c['short_over_found']))}) "
                 f"| {c['no_words']} | {c['empty_text']} | {c['long_segments']} / {c['raw_segments']} |")
 
     lines += ["", "## Per clip", "",
