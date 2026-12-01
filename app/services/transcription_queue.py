@@ -120,14 +120,26 @@ class TranscriptionQueue:
 
     def _work(self) -> None:
         while True:
-            job, changed = self._take_next()
-            if changed:
-                self._publish()
-            if job is None:
-                if self._stopping:
-                    return
-                continue
-            self._run(job)
+            try:
+                job, changed = self._take_next()
+                if changed:
+                    self._publish()
+                if job is None:
+                    if self._stopping:
+                        return
+                    continue
+                self._run(job)
+            except Exception:
+                # The job store failed (a full disk, say). The worker stays;
+                # the queue pauses rather than fail on every job in turn.
+                log.exception("Transcription queue failed; the queue is paused")
+                with self._cond:
+                    self._paused = True
+                    self._paused_by_recording = False
+                try:
+                    self._publish()
+                except Exception:
+                    pass
 
     def _take_next(self) -> tuple[dict | None, bool]:
         """Block until a job can start (→ job, True) or the queue state
@@ -186,39 +198,64 @@ class TranscriptionQueue:
                 log.warning(f"Job {job['id']} failed: {exc}")
                 outcome = ("failed", str(exc), None, None)
 
-        events = []
         job_id = job["id"]
         with self._cond:
             deleting = job_id in self._deleting
-            if outcome[0] == "done":
-                self._store.delete(job_id)
-                events.append({"type": "job_done", "job_id": job_id, "title": job["title"],
-                               "transcript_id": outcome[1]})
-            elif deleting:
-                self._store.delete(job_id)
-                discard_owned_audio(job["audio_path"], self._recordings_dir)
-            elif outcome[0] in ("cancelled", "interrupted"):
-                self._store.update(job_id, status="waiting")
-                if outcome[0] == "interrupted":
-                    # Stopped from outside (logout, shutdown, task manager):
-                    # don't start it or the next job again by ourselves.
-                    self._paused = True
-                    self._paused_by_recording = False
-            else:
-                _, error, code, language = outcome
-                self._store.update(job_id, status="failed", error=error, error_code=code,
-                                   error_language=language)
-                self._store.move_to_end(job_id)
-                events.append({"type": "job_failed", "job_id": job_id, "title": job["title"],
-                               "error": error, "error_code": code, "error_language": language})
-            if deleting:
-                self._deleting.discard(job_id)
-                self._delete_results[job_id] = outcome[0] != "done"
-            self._running_id = None
-            self._step = None
-            self._cancel = None
-            self._cond.notify_all()
+            delete_result = outcome[0] != "done"
+            try:
+                events = self._record(job, outcome, deleting)
+            except Exception as exc:
+                log.exception(f"Could not record the outcome of job {job_id}; the queue is paused")
+                # A finished job is a transcript whatever the queue's store says.
+                events = [self._done_event(job, outcome[1])] if outcome[0] == "done" else []
+                delete_result = exc
+                self._paused = True
+                self._paused_by_recording = False
+                if outcome[0] != "done":
+                    # Back to waiting if the store lets us; otherwise the
+                    # next start of the backend does it (reset_running).
+                    try:
+                        self._store.update(job_id, status="waiting")
+                    except Exception:
+                        pass
+            finally:
+                if deleting:
+                    self._deleting.discard(job_id)
+                    self._delete_results[job_id] = delete_result
+                self._running_id = None
+                self._step = None
+                self._cancel = None
+                self._cond.notify_all()
         self._publish(*events)
+
+    def _record(self, job: dict, outcome: tuple, deleting: bool) -> list[dict]:
+        """Store the outcome of a job (under the lock); the events to send."""
+        job_id = job["id"]
+        if outcome[0] == "done":
+            self._store.delete(job_id)
+            return [self._done_event(job, outcome[1])]
+        if deleting:
+            self._store.delete(job_id)
+            discard_owned_audio(job["audio_path"], self._recordings_dir)
+            return []
+        if outcome[0] in ("cancelled", "interrupted"):
+            self._store.update(job_id, status="waiting")
+            if outcome[0] == "interrupted":
+                # Stopped from outside (logout, shutdown, task manager):
+                # don't start it or the next job again by ourselves.
+                self._paused = True
+                self._paused_by_recording = False
+            return []
+        _, error, code, language = outcome
+        self._store.update(job_id, status="failed", error=error, error_code=code,
+                           error_language=language)
+        self._store.move_to_end(job_id)
+        return [{"type": "job_failed", "job_id": job_id, "title": job["title"],
+                 "error": error, "error_code": code, "error_language": language}]
+
+    @staticmethod
+    def _done_event(job: dict, transcript_id) -> dict:
+        return {"type": "job_done", "job_id": job["id"], "title": job["title"], "transcript_id": transcript_id}
 
     # ── Queue control ───────────────────────────────────────────────────────
 
@@ -324,7 +361,8 @@ class TranscriptionQueue:
 
     def delete(self, job_id: str) -> bool:
         """Delete a job and its audio; a running job is stopped first.
-        False if there is no such job (or it finished meanwhile)."""
+        False if there is no such job (or it finished meanwhile). A storage
+        error while a running job was being removed is raised here."""
         with self._cond:
             job = self._store.get(job_id)
             if job is None:
@@ -334,7 +372,10 @@ class TranscriptionQueue:
                 self._cancel.set()
                 while self._running_id == job_id:
                     self._cond.wait()
-                return self._delete_results.pop(job_id)
+                result = self._delete_results.pop(job_id)
+                if isinstance(result, Exception):
+                    raise result
+                return result
             self._store.delete(job_id)
             discard_owned_audio(job["audio_path"], self._recordings_dir)
         self._publish()
