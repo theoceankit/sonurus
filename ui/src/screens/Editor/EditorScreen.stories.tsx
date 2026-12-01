@@ -58,8 +58,9 @@ const job = (id: string, title: string, changes: Partial<QueueJob> = {}): QueueJ
   ...QUEUE_JOB, id, title, audio_path: `/data/recordings/sonorus-import-${id}.mp3`, ...changes,
 })
 
-// One of each: running with its step, waiting, a live recording, a failed import and a
-// job stopped by a missing alignment model. Every button works on the fixtures.
+// One of each: running with its step, waiting, a live recording, an import that could not
+// be read, a job stopped by a missing alignment model and one out of video memory. Every
+// button works on the fixtures.
 const QUEUE_NOW = queueSnapshot({
   running_job_id: 'q1',
   step: 'Transcribing audio…',
@@ -68,10 +69,15 @@ const QUEUE_NOW = queueSnapshot({
     job('q2', 'Design review'),
     job('q3', 'Call with Mark', { audio_path: '/data/recordings/sonorus-rec-q3.webm' }),
     job('q4', 'Interview with a title long enough to be cut at the end of the card'),
-    job('q5', 'Old customer call', { status: 'failed', error: 'Failed to load audio: invalid data found when processing input\n  more lines of the log' }),
+    job('q5', 'Old customer call', {
+      status: 'failed', error: 'Invalid data found when processing input', error_code: 'audio_unreadable',
+    }),
     job('q6', 'Portuguese podcast', {
       status: 'failed', language: 'pt', error: 'Alignment model for language "pt" is not installed.',
       error_code: 'alignment_model_missing', error_language: 'pt',
+    }),
+    job('q7', 'Board meeting', {
+      status: 'failed', error: 'CUDA out of memory. Tried to allocate 2.00 GiB', error_code: 'out_of_memory',
     }),
   ],
 })
@@ -110,12 +116,12 @@ export const WithQueuePaused: Story = { render: () => <WithEvents script={PAUSED
 // A job goes through its steps and is done: the card goes, a toast offers Open.
 export const QueueTranscribing: Story = { render: () => <WithEvents script={EVENT_SCRIPTS.transcribing} /> }
 
-// A job fails on a file it cannot read: an error toast, the card stays with Retry.
+// A job fails on a file it cannot read: an error toast that says so, the card stays with Retry.
 const FAILED: EventScript = {
   steps: [
     ...EVENT_SCRIPTS.transcribing.steps.slice(0, 3),
-    { afterMs: 1600, event: { type: 'job_failed', job_id: QUEUE_JOB.id, title: QUEUE_JOB.title, error: 'Failed to load audio: invalid data found when processing input', error_code: null, error_language: null } },
-    { afterMs: 0, event: queueSnapshot({ jobs: [{ ...QUEUE_JOB, status: 'failed', error: 'Failed to load audio: invalid data found when processing input' }] }) },
+    { afterMs: 1600, event: { type: 'job_failed', job_id: QUEUE_JOB.id, title: QUEUE_JOB.title, error: 'Invalid data found when processing input', error_code: 'audio_unreadable', error_language: null } },
+    { afterMs: 0, event: queueSnapshot({ jobs: [{ ...QUEUE_JOB, status: 'failed', error: 'Invalid data found when processing input', error_code: 'audio_unreadable' }] }) },
   ],
 }
 export const QueueFailed: Story = { render: () => <WithEvents script={FAILED} /> }

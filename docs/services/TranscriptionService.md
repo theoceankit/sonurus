@@ -48,7 +48,7 @@ Runs five sequential steps:
 ```python
 audio = whisperx.load_audio(audio_path)
 ```
-Returns `np.array` (mono, 16 kHz).
+Returns `np.array` (mono, 16 kHz). WhisperX decodes the file with ffmpeg; if ffmpeg fails (the file is damaged past the first second the job read before loading the models), `AudioUnreadableError` is raised (`app/services/audio_probe.py`, job error code `audio_unreadable`).
 
 **2. Transcription (ASR)**
 ```python

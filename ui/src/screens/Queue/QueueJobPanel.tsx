@@ -4,7 +4,7 @@ import type { QueueJob } from '../../api/types'
 import { useLingering } from '../../presence'
 import { DeleteJobDialog } from './DeleteJobDialog'
 import { EditJobDialog } from './EditJobDialog'
-import { jobStatusText } from './queue'
+import { jobAdvice, jobStatusText } from './queue'
 import { QueueJobView } from './QueueJobView'
 import { refused } from './queue-toasts'
 
@@ -35,6 +35,7 @@ export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
           title={job.title}
           status={job.status}
           statusText={jobStatusText(job, snapshot)}
+          advice={jobAdvice(job)}
           error={job.error}
           retrying={retry.isPending}
           onRetry={() => retry.mutate(job.id, { onError: refused })}

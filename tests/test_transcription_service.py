@@ -309,3 +309,20 @@ def test_segments_without_text_are_dropped_before_alignment(tmp_path):
 
     assert wx.align.call_args.args[0] == [speech]
     assert result["segments"] == [speech]
+
+
+def test_a_file_ffmpeg_cannot_decode_is_unreadable(tmp_path):
+    # Damaged past the start the job's probe read: whisperx's ffmpeg run fails.
+    from app.services.audio_probe import AudioUnreadableError
+    from app.services.transcription_service import TranscriptionService
+
+    pipeline = _Pipeline([{"start": 0.0, "end": 1.0, "text": "x"}])
+    with patch("app.services.transcription_service.whisperx") as wx:
+        wx.load_model.return_value = pipeline
+        wx.load_audio.side_effect = RuntimeError("Failed to load audio: Invalid data found when processing input")
+        svc = TranscriptionService(device="cpu", models_dir=tmp_path)
+        with pytest.raises(AudioUnreadableError) as exc_info:
+            svc.transcribe("/fake/audio.wav")
+
+    assert "Invalid data found" in str(exc_info.value)
+    assert not pipeline.asr_ran

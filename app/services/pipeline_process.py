@@ -14,9 +14,9 @@ anything in the database.
 Messages from the child (over a Pipe):
     ("progress", step)
     ("done", analysis)    — TranscriptionController.analyse()
-    ("alignment_missing", language)
-    ("language_not_supported", language)
-    ("error", exception_type_name, message)
+    ("failed", error_code, message, language)  — a failure with a code
+        (app.services.job_errors), raised here as JobFailed
+    ("error", exception_type_name, message)    — any other failure
 """
 import multiprocessing
 import os
@@ -88,11 +88,12 @@ def _pipeline_worker(args: dict, conn) -> None:
         )
         conn.send(("done", analysis))
     except BaseException as exc:
-        # Matched by name: the ML imports above are what may have failed.
-        if type(exc).__name__ == "AlignmentModelMissingError":
-            conn.send(("alignment_missing", exc.language))
-        elif type(exc).__name__ == "LanguageNotSupportedError":
-            conn.send(("language_not_supported", exc.language))
+        # job_errors imports nothing heavy: the ML imports above are what may
+        # have failed.
+        from app.services.job_errors import job_error_code
+        coded = job_error_code(exc)
+        if coded is not None:
+            conn.send(("failed", coded[0], str(exc), coded[1]))
         else:
             conn.send(("error", type(exc).__name__, str(exc)))
 
@@ -137,9 +138,9 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
     """Run the pipeline in a child process and return its analysis
     (TranscriptionController.analyse()).
 
-    args: audio_path, whisper_model, language, diarize, db_path. Raises PipelineCancelled as soon as cancel_event is set, and
-    AlignmentModelMissingError / LanguageNotSupportedError / RuntimeError for
-    the child's errors, and
+    args: audio_path, whisper_model, language, diarize, db_path. Raises PipelineCancelled as soon as cancel_event is set,
+    JobFailed for the child's failures with a code (job_errors), RuntimeError
+    for its other errors, and
     PipelineInterrupted if the child was stopped from outside. The child
     never outlives this call.
     """
@@ -186,10 +187,8 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
     kind = result[0]
     if kind == "done":
         return result[1]
-    if kind == "alignment_missing":
-        from app.services.transcription_service import AlignmentModelMissingError
-        raise AlignmentModelMissingError(result[1])
-    if kind == "language_not_supported":
-        from app.services.transcription_service import LanguageNotSupportedError
-        raise LanguageNotSupportedError(result[1])
+    if kind == "failed":
+        from app.services.job_errors import JobFailed
+        _, code, message, language = result
+        raise JobFailed(code, message, language)
     raise RuntimeError(result[2] or result[1])

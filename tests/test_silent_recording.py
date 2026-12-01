@@ -20,7 +20,9 @@ SILENT = {"segments": [], "word_segments": [], "language": "en"}
 
 @pytest.fixture(autouse=True)
 def models_installed():
-    with patch("app.services.transcription_job.require_job_models"):
+    """The pre-run checks pass: no models on disk and no file at the job's path here."""
+    with patch("app.services.transcription_job.require_job_models"), \
+         patch("app.services.transcription_job.probe_audio"):
         yield
 
 

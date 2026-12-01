@@ -78,6 +78,7 @@ def test_each_job_reads_the_device_when_it_starts(tmp_path, monkeypatch, in_chil
         raise RuntimeError("stop here")
 
     with patch("app.services.transcription_job.require_job_models"), \
+         patch("app.services.transcription_job.probe_audio"), \
          patch("app.services.transcription_job.run_pipeline_process", side_effect=child), \
          patch("app.services.transcription_job.create_controller", side_effect=create_controller):
         for _ in range(2):

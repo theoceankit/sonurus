@@ -1307,6 +1307,7 @@
           "code": {
             "enum": [
               "whisper_model_missing",
+              "whisper_model_unknown",
               "diarization_model_missing",
               "alignment_model_missing",
               "language_not_supported",

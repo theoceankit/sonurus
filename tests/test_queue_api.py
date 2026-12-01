@@ -612,3 +612,55 @@ def test_an_edit_to_a_missing_model_is_refused_with_its_code(api):
 def test_other_errors_keep_the_plain_detail(api):
     tc, _, _, _ = api
     assert tc.patch("/queue/jobs/nope", json={"title": "x"}).json() == {"detail": "Job not found"}
+
+
+# ── A model outside the Whisper catalog ───────────────────────────────────────
+
+_UNKNOWN = ["nonexistent", "en", "diarize"]  # "en" and "diarize" are models of other catalogs
+
+
+def _unknown_refusal(model_id):
+    return {"detail": f'Whisper model "{model_id}" is not available. Choose another model in Transcription settings.',
+            "code": "whisper_model_unknown"}
+
+
+@pytest.mark.parametrize("model_id", _UNKNOWN)
+def test_add_with_an_unknown_model_is_refused(api, model_id):
+    tc, queue, _, tmp_path = api
+    r = tc.post("/queue/jobs", json={"audio_path": _file(tmp_path), "whisper_model": model_id})
+    assert r.status_code == 400
+    assert r.json() == _unknown_refusal(model_id)
+    assert queue.snapshot()["jobs"] == [] and _imports(tmp_path) == []
+
+
+@pytest.mark.parametrize("model_id", _UNKNOWN)
+def test_patch_to_an_unknown_model_is_refused(api, model_id):
+    tc, queue, _, tmp_path = api
+    job = _post(tc, tmp_path)
+    r = tc.patch(f"/queue/jobs/{job['id']}", json={"whisper_model": model_id})
+    assert r.status_code == 400
+    assert r.json() == _unknown_refusal(model_id)
+    assert queue.snapshot()["jobs"][0]["whisper_model"] == "small"
+
+
+def test_retry_refuses_a_job_whose_model_left_the_catalog(api):
+    tc, queue, runner, tmp_path = api
+    runner.outcomes["Old"] = RuntimeError("boom")
+    job = queue.add(audio_path=_file(tmp_path), title="Old", whisper_model="large-v0", language=None)
+    tc.post("/queue/start")
+    wait_for(lambda: queue.snapshot()["jobs"][0]["status"] == "failed")
+    tc.post("/queue/pause")
+
+    r = tc.post(f"/queue/jobs/{job['id']}/retry")
+    assert r.status_code == 400
+    assert r.json() == _unknown_refusal("large-v0")
+    assert queue.snapshot()["jobs"][0]["status"] == "failed"
+
+
+@pytest.mark.parametrize("model_id", _UNKNOWN)
+def test_a_recording_with_an_unknown_model_is_refused_before_it_starts(recording, model_id):
+    tc, _, capture, _ = recording
+    r = tc.post("/audio/recording/start", json={**_START, "whisper_model": model_id})
+    assert r.status_code == 400
+    assert r.json() == _unknown_refusal(model_id)
+    assert capture.jobs == {}

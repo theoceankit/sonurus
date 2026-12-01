@@ -42,11 +42,12 @@ Messages from the child (over a `Pipe`):
 |---|---|
 | `("progress", step)` | `on_progress(step)` |
 | `("done", analysis)` | returned |
-| `("alignment_missing", language)` | `AlignmentModelMissingError(language)` → structured WS error |
-| `("language_not_supported", language)` | `LanguageNotSupportedError(language)` → structured WS error |
+| `("failed", error_code, message, language)` | `JobFailed(error_code, message, language)`: a failure with a code, which the queue stores as the job's `error_code` |
 | `("error", type_name, message)` | `RuntimeError(message)` |
 | none, child killed by SIGTERM / SIGINT / SIGHUP | `PipelineInterrupted` (a `PipelineCancelled`): stopped from outside, not a failure |
 | none, child exited otherwise (e.g. the OOM killer's SIGKILL) | `RuntimeError("Transcription process exited unexpectedly (code N)")` |
+
+The child tells a coded failure from any other with `job_error_code()` (`app/services/job_errors.py`), which imports nothing heavy: it still works when the ML imports were what failed. The codes and how running out of memory is recognized: [Transcription Queue → Worker](TranscriptionQueue.md#worker). A death without a message, such as the OOM killer's SIGKILL, has no code.
 
 ### The child's lifetime belongs to the backend
 

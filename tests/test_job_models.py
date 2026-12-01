@@ -207,3 +207,47 @@ def test_language_not_supported_is_the_one_the_pipeline_raises():
     from app.services.model_service import LanguageNotSupportedError
     from app.services.transcription_service import LanguageNotSupportedError as FromService
     assert FromService is LanguageNotSupportedError
+
+
+# ── A model outside the Whisper catalog ────────────────────────────────────────
+
+@pytest.mark.parametrize("model_id", ["nonexistent", "en", "diarize"])
+def test_a_model_outside_the_whisper_catalog_is_unknown(models, model_id):
+    # "en" and "diarize" are models of other catalogs: never a Whisper model.
+    from app.services.model_service import WhisperModelUnknownError
+    service, install = models
+    install("diarize", "en")
+    with pytest.raises(WhisperModelUnknownError) as exc:
+        require_job_models(service, model_id)
+    assert exc.value.model_id == model_id
+    assert str(exc.value) == (f'Whisper model "{model_id}" is not available. '
+                              "Choose another model in Transcription settings.")
+
+
+def test_an_unknown_model_is_reported_after_the_language(models):
+    from app.services.model_service import LanguageNotSupportedError
+    service, _ = models
+    with pytest.raises(LanguageNotSupportedError):
+        require_job_models(service, "nonexistent", "bg")
+
+
+def test_a_job_whose_model_left_the_catalog_fails_with_its_code(env, tmp_path):  # noqa: F811
+    # The real run_job: a job queued with a model a later version no longer has.
+    make, _, _, recordings = env
+    from app.services.transcription_queue import TranscriptionQueue
+    store = env[1]
+    run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
+    q = TranscriptionQueue(store, run, recordings_dir=recordings)
+    q.pause()
+    q.start_worker()
+    try:
+        _add(q, recordings, "a", model="large-v0")
+        with patch("app.services.transcription_job.create_controller") as create:
+            q.start()
+            wait_for(lambda: titles(q, "failed") == ["a"])
+        create.assert_not_called()
+        job = q.snapshot()["jobs"][0]
+        assert (job["error_code"], job["error_language"]) == ("whisper_model_unknown", None)
+        assert job["error"].startswith('Whisper model "large-v0" is not available.')
+    finally:
+        q.stop_worker()

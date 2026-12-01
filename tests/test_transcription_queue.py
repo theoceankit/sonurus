@@ -250,15 +250,15 @@ def test_a_failed_job_moves_to_the_end_and_the_queue_goes_on(env):
     q = make()
     events = []
     q.subscribe(events.append)
-    runner.outcomes["a"] = RuntimeError("CUDA out of memory")
+    runner.outcomes["a"] = RuntimeError("Unexpected token in the model output")
     _add(q, recordings, "a"), _add(q, recordings, "b"), _add(q, recordings, "c")
     q.start()
     wait_for(lambda: titles(q) == ["a"] and idle(q) and any(e["type"] == "job_failed" for e in events))
     [failed] = q.snapshot()["jobs"]
-    assert failed["status"] == "failed" and failed["error"] == "CUDA out of memory"
+    assert failed["status"] == "failed" and failed["error"] == "Unexpected token in the model output"
     assert runner.started == ["a", "b", "c"]  # a is not retried by itself
     [ev] = [e for e in events if e["type"] == "job_failed"]
-    assert (ev["title"], ev["error"], ev["error_code"]) == ("a", "CUDA out of memory", None)
+    assert (ev["title"], ev["error"], ev["error_code"]) == ("a", "Unexpected token in the model output", None)
 
 
 def test_events_match_the_models_the_new_ui_types_come_from(env):
@@ -851,3 +851,55 @@ def test_deleting_a_running_job_returns_when_the_storage_fails(env, monkeypatch)
     assert not caller.is_alive(), "DELETE must not hang"
     assert isinstance(result.get("error"), sqlite3.OperationalError)
     assert q.snapshot()["running_job_id"] is None
+
+
+# ── Coded failures: the UI says why and what to do ────────────────────────────
+
+class OutOfMemoryError(RuntimeError):
+    """Named as torch.OutOfMemoryError (torch.cuda.OutOfMemoryError), which the queue knows by name."""
+
+
+def _coded_failure(env, error):
+    make, _, runner, recordings = env
+    q = make()
+    events = []
+    q.subscribe(events.append)
+    runner.outcomes["a"] = error
+    _add(q, recordings, "a")
+    q.start()
+    wait_for(lambda: titles(q, "failed") == ["a"] and any(e["type"] == "job_failed" for e in events))
+    [ev] = [e for e in events if e["type"] == "job_failed"]
+    return q.snapshot()["jobs"][0], ev
+
+
+@pytest.mark.parametrize("error,code", [
+    (OutOfMemoryError("CUDA out of memory. Tried to allocate 2.00 GiB"), "out_of_memory"),
+    (RuntimeError("CUDA failed with error out of memory"), "out_of_memory"),          # ctranslate2
+    (RuntimeError("cuDNN error: CUDNN_STATUS_ALLOC_FAILED"), "out_of_memory"),
+    (MemoryError("Unable to allocate 3.2 GiB for an array"), "out_of_ram"),
+    (RuntimeError("std::bad_alloc"), "out_of_ram"),
+], ids=["torch", "ctranslate2", "cudnn", "memory-error", "bad-alloc"])
+def test_running_out_of_memory_is_a_coded_failure(env, error, code):
+    job, ev = _coded_failure(env, error)
+    assert (job["error_code"], job["error_language"]) == (code, None)
+    assert job["error"] == str(error)  # the raw text stays, for the log
+    assert ev["error_code"] == code
+
+
+def test_an_unreadable_file_is_a_coded_failure(env):
+    from app.services.audio_probe import AudioUnreadableError
+    job, ev = _coded_failure(env, AudioUnreadableError("Invalid data found when processing input"))
+    assert (job["error_code"], ev["error_code"]) == ("audio_unreadable", "audio_unreadable")
+    assert job["error"] == "Invalid data found when processing input"
+
+
+def test_a_failure_from_the_pipeline_child_keeps_its_code_and_language(env):
+    from app.services.job_errors import JobFailed
+    job, ev = _coded_failure(env, JobFailed("alignment_model_missing", "Alignment model …", "de"))
+    assert (job["error_code"], job["error_language"], job["error"]) == ("alignment_model_missing", "de", "Alignment model …")
+    assert (ev["error_code"], ev["error_language"]) == ("alignment_model_missing", "de")
+
+
+def test_any_other_error_has_no_code(env):
+    job, _ = _coded_failure(env, ValueError("something else"))
+    assert (job["error_code"], job["error"]) == (None, "something else")

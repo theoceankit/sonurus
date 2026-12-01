@@ -14,6 +14,7 @@ from app.services import pipeline_process
 from app.services.pipeline_process import (
     PipelineCancelled, PipelineInterrupted, _pipeline_worker, run_pipeline_process,
 )
+from app.services.job_errors import JobFailed
 from app.services.transcription_service import AlignmentModelMissingError
 
 ARGS = {"audio_path": "/rec/a.wav", "whisper_model": "small", "language": None, "diarize": True, "db_path": "/data/x.db"}
@@ -89,21 +90,22 @@ def test_on_progress_raising_stops_the_child_and_propagates():
 
 
 def test_child_error_is_raised_with_its_message():
-    with pytest.raises(RuntimeError, match="CUDA out of memory"):
+    with pytest.raises(RuntimeError, match="'segments'"):
         _run(pipeline_workers.failing_worker)
 
 
-def test_missing_alignment_model_is_raised_with_its_language():
-    with pytest.raises(AlignmentModelMissingError) as exc:
+def test_a_coded_failure_is_raised_with_its_code_and_language():
+    with pytest.raises(JobFailed) as exc:
         _run(pipeline_workers.alignment_missing_worker)
-    assert exc.value.language == "de"
+    assert (exc.value.code, exc.value.language) == ("alignment_model_missing", "de")
+    assert str(exc.value) == 'Alignment model for language "de" is not installed.'
 
 
-def test_a_language_without_an_alignment_model_is_raised_with_its_language():
-    from app.services.model_service import LanguageNotSupportedError
-    with pytest.raises(LanguageNotSupportedError) as exc:
-        _run(pipeline_workers.language_not_supported_worker)
-    assert exc.value.language == "bg"
+def test_a_coded_failure_without_a_language():
+    with pytest.raises(JobFailed) as exc:
+        _run(pipeline_workers.out_of_memory_worker)
+    assert (exc.value.code, exc.value.language) == ("out_of_memory", None)
+    assert "CUDA out of memory" in str(exc.value)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="signals are POSIX")
@@ -154,23 +156,43 @@ def test_worker_analyses_and_sends_progress_then_the_analysis():
     assert conn.sent == [("progress", "Transcribing audio…"), ("done", analysis)]
 
 
-def test_worker_reports_a_missing_alignment_model():
+def _worker_failure(error):
     controller = MagicMock()
-    controller.analyse.side_effect = AlignmentModelMissingError("ja")
+    controller.analyse.side_effect = error
     conn = _Conn()
     with patch("app.services.service_factory.create_controller", return_value=(controller, MagicMock())):
         _pipeline_worker(ARGS, conn)
-    assert conn.sent == [("alignment_missing", "ja")]
+    return conn.sent
+
+
+def test_worker_reports_a_missing_alignment_model():
+    error = AlignmentModelMissingError("ja")
+    assert _worker_failure(error) == [("failed", "alignment_model_missing", str(error), "ja")]
 
 
 def test_worker_reports_a_language_without_an_alignment_model():
     from app.services.model_service import LanguageNotSupportedError
-    controller = MagicMock()
-    controller.analyse.side_effect = LanguageNotSupportedError("bg")
-    conn = _Conn()
-    with patch("app.services.service_factory.create_controller", return_value=(controller, MagicMock())):
-        _pipeline_worker(ARGS, conn)
-    assert conn.sent == [("language_not_supported", "bg")]
+    error = LanguageNotSupportedError("bg")
+    assert _worker_failure(error) == [("failed", "language_not_supported", str(error), "bg")]
+
+
+class OutOfMemoryError(RuntimeError):
+    """Named as torch.OutOfMemoryError: the child knows it by name, torch may not have loaded."""
+
+
+@pytest.mark.parametrize("error,code", [
+    (OutOfMemoryError("CUDA out of memory. Tried to allocate 2.00 GiB"), "out_of_memory"),
+    (RuntimeError("CUDA failed with error out of memory"), "out_of_memory"),
+    (MemoryError("Unable to allocate 3.2 GiB"), "out_of_ram"),
+], ids=["torch", "ctranslate2", "memory-error"])
+def test_worker_reports_running_out_of_memory(error, code):
+    assert _worker_failure(error) == [("failed", code, str(error), None)]
+
+
+def test_worker_reports_an_unreadable_file():
+    from app.services.audio_probe import AudioUnreadableError
+    error = AudioUnreadableError("Invalid data found when processing input")
+    assert _worker_failure(error) == [("failed", "audio_unreadable", str(error), None)]
 
 
 def test_worker_reports_any_other_error():

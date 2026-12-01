@@ -3,6 +3,7 @@ import { useTranscripts } from '../../api/queries'
 import type { QueueUpdate, TranscriptListItem } from '../../api/types'
 import { toast, type ToastOptions } from '../../components/Toast/toast-store'
 import { ALIGNMENT_MISSING } from './alignment'
+import { failureToastMessage } from './queue'
 
 const SILENT_HINT_MS = 10000
 
@@ -13,7 +14,8 @@ export function queueEventToast(event: QueueUpdate, openRecording: (transcriptId
     return { message: `"${event.title}" is ready`, action: { label: 'Open', onClick: () => openRecording(event.transcript_id) } }
   }
   if (event.type === 'job_failed' && event.error_code !== ALIGNMENT_MISSING) {
-    return { message: `Transcription failed: "${event.title}"`, type: 'error' }
+    // The advice is in the centre, once the job is picked in the queue.
+    return { message: failureToastMessage(event.error_code, event.title) ?? `Transcription failed: "${event.title}"`, type: 'error' }
   }
   // The backend ran the recording; a window shows how it ended.
   if (event.type === 'recording_failed') return { message: `Recording error: ${event.error}`, type: 'error' }

@@ -8,6 +8,7 @@ from app.services.model_service import (  # noqa: F401
     ALIGNMENT_CATALOG, AlignmentModelMissingError, LanguageNotSupportedError, ModelService, require_alignment,
 )
 from app.services import language_detection, no_speech
+from app.services.audio_probe import AudioUnreadableError
 from app.services.diarization import diarize
 from app.services.transcript_builder import assign_gap_sentences
 from app.logger import get_logger
@@ -45,7 +46,12 @@ class TranscriptionService:
         """(aligned result, audio, exclusive diarization). Without diarize_speakers
         nothing of the diarization model is loaded and the diarization is None."""
         log.info(f"Loading audio: {audio_path}")
-        audio = whisperx.load_audio(audio_path)
+        try:
+            audio = whisperx.load_audio(audio_path)
+        except RuntimeError as exc:
+            # whisperx runs ffmpeg: the file is damaged past the start the
+            # job's probe read.
+            raise AudioUnreadableError(str(exc)) from exc
 
         log.info("Transcribing...")
         self.no_speech.reset()
