@@ -425,7 +425,9 @@ Asked by the app before it restarts the backend to apply a download or a removal
 
 - `{"status": "ready"}` — restart now; the queue starts no new job and resumes after the restart if it was running
 - `{"status": "waiting", "reason": "recording" | "model_download" | "gpu_download" | "transcription"}` — ask again later; for `transcription` the running job finishes and no other job starts
-- `409` — nothing to apply (`state` is not `pending_restart`)
+- `409` — nothing to apply (`state` is not `pending_restart`); a restart prepared earlier is dropped and the queue goes on
+
+Holding the queue lasts 30 s from the last request: if the app stops asking (its restart failed, the window was closed), the queue goes on and the next start is an ordinary one.
 
 ---
 

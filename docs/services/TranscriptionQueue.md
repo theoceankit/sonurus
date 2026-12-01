@@ -39,7 +39,11 @@ One daemon thread (`start_worker()` / `stop_worker()`, called by the API lifespa
 
 `stop_worker()` stops the running job; it stays in the queue as `waiting`.
 
+A storage error in the worker — while it picks the next job or records an outcome (a full disk, say) — does not end the thread. It is logged with its traceback and the queue pauses, so it does not fail again on every job; `running_job_id` is cleared whatever happened. A job that was not finished goes back to `waiting` if the store still allows it, otherwise the next start of the backend does it (`reset_running()`). A finished job is a transcript already: its `job_done` still goes out. A `delete()` that was stopping the job raises the storage error instead of waiting.
+
 `prepare_restart()` is called before the app restarts the backend (`POST /gpu/restart`): from then on the worker starts no job. It returns `False` while a job runs (the job is not interrupted) and `True` once nothing runs; then it stores `resume_after_restart` (the time, or empty if the queue was paused). The next queue reads and clears it: a mark younger than 5 minutes brings the queue up **running** although jobs are waiting; an older one (the app quit instead of restarting) is ignored.
+
+The preparation is a lease of `RESTART_LEASE` (30 s), renewed by every call; the app asks every few seconds while it waits. If nobody asks again in that time (the restart failed, the window was closed), it lapses: the worker logs it, clears `resume_after_restart` and goes on. `cancel_restart()` drops it at once the same way; `POST /gpu/restart` calls it when there is nothing left to apply (a pack removed while the app waited).
 
 `hold()` keeps the worker from starting a job and raises `QueueBusy` if one is running — `POST /data/reset` clears the queue inside it. `is_running()` is what `DELETE /speakers/{id}` checks: only a running job blocks it, queued ones resolve speakers when they run.
 
