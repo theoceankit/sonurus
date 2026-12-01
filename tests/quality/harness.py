@@ -338,18 +338,23 @@ def segment_scores(ref, segments, hyp, hyp_to_ref, utts, raw_segments) -> dict:
     mixed = metrics.mixed_segments(ref, segments)
     short_right, short_found = metrics.short_utterance_speakers(ref, hyp, hyp_to_ref, utts,
                                                                 max_words=LONG_UTTERANCE - 1)
+    # The ones over someone else's speech: the diarization gives that time
+    # to whoever talks longer there.
+    over_right, over_found = metrics.short_utterance_speakers(ref, hyp, hyp_to_ref, utts,
+                                                              max_words=LONG_UTTERANCE - 1, over_others=True)
     shape = metrics.segment_shape(raw_segments, LONG_SEGMENT)
     return {
         "segments": mixed.segments, "unassigned": unassigned, "unassigned_s": unassigned_s,
         "mixed": mixed.mixed, "mixed_minority_words": mixed.minority_words,
         "short_right": short_right, "short_found": short_found,
+        "short_over_right": over_right, "short_over_found": over_found,
         "raw_segments": shape.segments, "no_words": shape.no_words,
         "empty_text": shape.empty_text, "long_segments": shape.long,
     }
 
 
 SEGMENT_COUNTS = ("segments", "unassigned", "unassigned_s", "mixed", "mixed_minority_words",
-                  "short_right", "short_found", "raw_segments", "no_words", "empty_text", "long_segments")
+                  "short_right", "short_found", "short_over_right", "short_over_found", "raw_segments", "no_words", "empty_text", "long_segments")
 
 
 NO_SPEECH_COUNTS = ("no_speech_chunks", "no_speech_dropped", "no_speech_dropped_speech", "no_speech_dropped_words")

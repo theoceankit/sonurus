@@ -205,9 +205,15 @@ def missed_utterances(ref: list[Word], hyp: list[Word], utts: list[Utterance], f
             if sum(index[id(w)] in found for w in u.words) < found_share * len(u.words)]
 
 
+def overlaps_other(utt: Utterance, ref: list[Word]) -> bool:
+    """Whether a word of another speaker overlaps the utterance in time."""
+    return any(w.speaker != utt.speaker and w.start < utt.end and w.end > utt.start for w in ref)
+
+
 def short_utterance_speakers(ref: list[Word], hyp: list[Word], mapping: dict, utts: list[Utterance],
-                             max_words: int = 2) -> tuple[int, int]:
-    """(right, found) over reference utterances of at most max_words words.
+                             max_words: int = 2, over_others: bool = False) -> tuple[int, int]:
+    """(right, found) over reference utterances of at most max_words words;
+    with over_others only those overlapping another person's word in time.
 
     found: utterances with at least one word recognised (aligned as equal);
     right: those of them whose every recognised word is under the hyp speaker
@@ -218,7 +224,7 @@ def short_utterance_speakers(ref: list[Word], hyp: list[Word], mapping: dict, ut
     index = {id(w): k for k, w in enumerate(ref)}
     right = found = 0
     for u in utts:
-        if len(u.words) > max_words:
+        if len(u.words) > max_words or (over_others and not overlaps_other(u, ref)):
             continue
         hits = [hyp[pair[index[id(w)]]] for w in u.words if index[id(w)] in pair]
         if hits:
