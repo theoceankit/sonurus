@@ -10,21 +10,22 @@ Complete list of project dependencies — ML models, Python packages, and system
 
 ## ML Models
 
-All models are downloaded via HuggingFace Hub and cached in `~/.cache/huggingface/hub/` on first run.
+Models are downloaded from HuggingFace Hub only when the user starts a download (Settings → Models, or the alignment model dialog), never by a job, and kept in the data directory: `$SONORUS_DATA_DIR/.models/` (`config.MODELS_DIR`), with `whisper/`, `hf/` (diarization and speaker embedding) and `alignment/`. Jobs read them from there only ([Transcription Queue](../services/TranscriptionQueue.md)).
 
 | Model | HuggingFace ID | Size | License | Access |
 |---|---|---|---|---|
-| Whisper large-v3 (CTranslate2) | `Systran/faster-whisper-large-v3` | ~3.1 GB | MIT | Public |
+| Whisper (CTranslate2): tiny, base, small, medium, large-v3 | `Systran/faster-whisper-{tiny,base,small,medium,large-v3}` | 39 MB – 1.55 GB; large-v3, the default, 1.55 GB | MIT | Public |
 | Speaker Diarization | `pyannote/speaker-diarization-community-1` | ~34 MB | CC-BY-4.0 | **Gated** — requires a HuggingFace token |
 | Speaker Embedding (speaker memory) | `embedding` subfolder of `pyannote/speaker-diarization-community-1` — WeSpeaker ResNet34-LM | (included above) | CC-BY-4.0 | Comes with diarization |
-| Voice Activity Detection | `pyannote/segmentation` | ~20 MB | MIT | **Gated** — requires a HuggingFace token |
+| Voice Activity Detection | PyAnnote segmentation weights bundled with the `whisperx` package (`whisperx/assets/`) | (in the package) | BSD-2-Clause (WhisperX) | Installed with the package, nothing to download |
 | Alignment EN | `facebook/wav2vec2-base-960h` | ~378 MB | Apache 2.0 | Public |
 | Alignment FR, DE, ES, IT | `facebook/wav2vec2-base-10k-voxpopuli-ft-{fr,de,es,it}` | ~378 MB each | CC-BY-NC-4.0 | Public |
 | Alignment RU | `jonatasgrosman/wav2vec2-large-xlsr-53-russian` | ~1.2 GB | Apache 2.0 | Public |
+| Alignment, other languages | one wav2vec2 checkpoint per language, see `ALIGNMENT_CATALOG` | ~1.2 GB each | per repo | Public |
 
-> The speaker embedding model is WeSpeaker ResNet34-LM trained on VoxCeleb: H. Wang, C. Liang, S. Wang, Z. Chen, B. Zhang, X. Xiang, Y. Deng, Y. Qian, "Wespeaker: A research and production oriented speaker embedding learning toolkit", ICASSP 2023. Its weights follow the VoxCeleb licence, CC-BY-4.0. The app does not ship any model weights: they are downloaded from HuggingFace with the user's token.
+> The speaker embedding model is WeSpeaker ResNet34-LM trained on VoxCeleb: H. Wang, C. Liang, S. Wang, Z. Chen, B. Zhang, X. Xiang, Y. Deng, Y. Qian, "Wespeaker: A research and production oriented speaker embedding learning toolkit", ICASSP 2023. Its weights follow the VoxCeleb licence, CC-BY-4.0. The app does not ship any model weights: they are downloaded from HuggingFace, the gated diarization model with the user's token.
 
-> Alignment models are loaded dynamically based on the detected audio language. Full language list: `whisperx/alignment.py` → `DEFAULT_ALIGN_MODELS_HF`.
+> Alignment models come from the app's own catalog, `ALIGNMENT_CATALOG` in `app/services/model_service.py` (40 languages, one model each), never from WhisperX's defaults. The model of a recording's language is loaded once the language is known (named by the job, or detected).
 
 ### Gated PyAnnote Models
 

@@ -25,24 +25,26 @@ TranscriptionService.transcribe()
 
 ## Methods
 
-### `__init__(device)`
+### `__init__(device, models_dir=MODELS_DIR, model_name=WHISPER_MODEL)`
 
-Loads the WhisperX `large` model at initialisation time.
+Loads the job's Whisper model at initialisation time, from `models_dir/whisper` (`whisperx.load_model(..., download_root=...)`). A model that cannot be loaded raises `RuntimeError`.
 
-**Parameter:**
+**Parameters:**
 - `device` — `"cuda"` or `"cpu"`
+- `models_dir` — the models folder, `$SONORUS_DATA_DIR/.models` (`config.MODELS_DIR`); alignment and diarization models are read from it too
+- `model_name` — the job's Whisper model, one of `WHISPER_CATALOG` (`tiny`, `base`, `small`, `medium`, `large-v3`); `create_controller()` passes the job's, the default is `large-v3` (`config.WHISPER_MODEL`)
 
-**Compute type** is selected automatically:
-- CUDA → `int8_float16` (faster, less VRAM)
+**Compute type** is selected automatically (`config.WHISPER_COMPUTE_TYPE_CUDA`, `WHISPER_COMPUTE_TYPE_CPU`):
+- CUDA → `int8_float16` (faster, less VRAM); `float16` on GPUs older than Turing (compute capability below 7.5), which have no `int8_float16`
 - CPU → `int8`
 
 The model is loaded once at object construction — not on every `transcribe()` call.
 
 ---
 
-### `transcribe(audio_path) → (result, audio, diarization)`
+### `transcribe(audio_path, language=None, diarize_speakers=True) → (result, audio, diarization)`
 
-Runs five sequential steps:
+`language` is the job's language, or `None` to detect it; with `diarize_speakers=False` (a job without diarization) steps 4 and 5 are skipped. Runs five sequential steps:
 
 **1. Audio loading**
 ```python
@@ -52,9 +54,9 @@ Returns `np.array` (mono, 16 kHz). WhisperX decodes the file with ffmpeg; if ffm
 
 **2. Transcription (ASR)**
 ```python
-result = self.model.transcribe(audio, batch_size=4)
+result = self.model.transcribe(audio, batch_size=WHISPER_BATCH_SIZE, language=language)   # WHISPER_BATCH_SIZE = 2
 ```
-Whisper detects the language (unless the job names one) and splits speech into segments with text.
+Whisper detects the language (unless the job names one) and splits speech into segments with text. The batch size is kept at 2 for less activation memory while decoding.
 
 **Language detection.** WhisperX on its own detects the language from the first 30 s of the file, silence, ring tones and music included, and takes the most likely language however unsure. A live recording usually starts with silence, and a wrong language puts the whole transcript into another language or fails the job on an alignment model it does not need. So `__init__` hooks `app/services/language_detection.py` into the pipeline (`install()`): the VAD model's `merge_chunks()` is wrapped to keep what it returns, and the pipeline's `detect_language()`, which `transcribe()` calls right after it when no language was given, is replaced. The language then comes from the speech of the same VAD pass, with no second VAD run:
 
@@ -62,7 +64,7 @@ Whisper detects the language (unless the job names one) and splits speech into s
 - if the most likely language is below `LANGUAGE_CONFIDENT` (0.8), up to two more windows (`LANGUAGE_MAX_WINDOWS` = 3 in all): 30 s around the middle of the speech and 30 s at its end, never overlapping a window already taken; the probabilities are averaged over the windows, weighted by their seconds of speech, and the most likely language wins;
 - if VAD found no speech, WhisperX's own detection runs as before.
 
-**A language that cannot be aligned stops the job when it is detected.** `transcribe()` calls `detect_language()` after the VAD and before it decodes any chunk, so the language detected from speech is checked right there (`SpeechLanguage.on_detected` → `require_alignment()`): a language outside `ALIGNMENT_CATALOG` raises `LanguageNotSupportedError` (job error code `language_not_supported`; no model exists, nothing to download), and a catalog language whose model is not downloaded raises `AlignmentModelMissingError`. The job fails in seconds instead of after the whole recording was transcribed. Whisper knows about 100 languages, the catalog 41; a language outside it is most often a wrong detection (Bulgarian, Belarusian, Macedonian or Serbian for Russian speech), and the way out is to choose the language in the job's Transcription settings and retry. A guess WhisperX made without speech is not checked: nothing will be aligned.
+**A language that cannot be aligned stops the job when it is detected.** `transcribe()` calls `detect_language()` after the VAD and before it decodes any chunk, so the language detected from speech is checked right there (`SpeechLanguage.on_detected` → `require_alignment()`): a language outside `ALIGNMENT_CATALOG` raises `LanguageNotSupportedError` (job error code `language_not_supported`; no model exists, nothing to download), and a catalog language whose model is not downloaded raises `AlignmentModelMissingError`. The job fails in seconds instead of after the whole recording was transcribed. Whisper knows about 100 languages, the catalog 40; a language outside it is most often a wrong detection (Bulgarian, Belarusian, Macedonian or Serbian for Russian speech), and the way out is to choose the language in the job's Transcription settings and retry. A guess WhisperX made without speech is not checked: nothing will be aligned.
 
 The log names the language, its probability, how much speech in how many windows and where in the recording it was, e.g. `Language: ru (0.97) from 30 s of speech in 1 window, speech 0:42–3:10`. How the old and the new way compare on recordings with silence, noise, a ring tone or music before the speech: [Quality tests → Language detection](../testing/quality.md#language-detection).
 
@@ -87,7 +89,7 @@ After loading the align model, `torch.cuda.empty_cache()` is called to free VRAM
 
 Skipped with `diarize_speakers=False`: nothing of the diarization model is loaded, the result has no speakers and `diarization` is `None`.
 ```python
-diarize_model = whisperx.diarize.DiarizationPipeline(device=device)
+diarize_model = whisperx.diarize.DiarizationPipeline(device=device, cache_dir=models_dir / "hf")
 regular, exclusive = diarize(diarize_model, audio)   # app/services/diarization.py
 ```
 PyAnnote splits the audio into spans and assigns each to a speaker (`SPEAKER_00`, `SPEAKER_01`, …). Its pipeline returns two diarizations with the same labels, and `diarize()` keeps both (whisperx's own call returns only the first):

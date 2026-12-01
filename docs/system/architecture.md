@@ -39,22 +39,24 @@ How Sonorus is put together: the parts it is built from, the processes that run,
 ## Pipeline
 
 ```
-POST /queue/jobs → copy imported audio → queue → child: transcribe → extract_all
-  → backend: resolve → build → attach_embeddings → save → commit recognized speakers
-  → [review in the editor → recompute the speakers it changes]
+POST /queue/jobs → copy imported audio → queue → check models, probe the file
+  → child: transcribe → extract_all
+  → backend: resolve → build → attach_embeddings → waveform → save (the job leaves the queue)
+  → commit recognized speakers → [review in the editor → recompute the speakers it changes]
 ```
 
 | Step | Where | Code | What it does |
 |---|---|---|---|
 | 0 | Backend | `audio_store.import_audio()` | Copies an imported file into `recordings/` so the transcript does not depend on the original; a live recording is already there |
-| 1 | Child | `TranscriptionService.transcribe()` | WhisperX recognition and alignment, PyAnnote diarization |
-| 2 | Child | `EmbeddingService.extract_all()` | One PyAnnote pass: a voice per `SPEAKER_XX` and an embedding per turn |
-| 3 | Backend | `SpeakerMemoryService.resolve_with_scores()` | Matches the voices against known speakers by cosine similarity; pure, writes nothing ([invariant I1](invariants.md#i1--resolve-is-pure)) |
-| 4 | Backend | `TranscriptBuilder.build()` | Assembles the `Transcript` from the recognition result and the speaker mapping |
-| 5 | Backend | `TranscriptBuilder.attach_embeddings()` | Attaches turn embeddings to segments by overlap |
-| 6 | Backend | `TranscriptStorageService.save()` | Saves the transcript and its segments |
-| 7 | Backend | `CommitService.commit_recognized_speakers()` | Recomputes the profiles of speakers already in memory that the job recognized ([CommitService](../services/CommitService.md)) |
-| 8 | Backend | `ensure_levels()` | Works out the waveform for the player ([Waveform](../services/Waveform.md)) |
+| 1 | Backend | `require_job_models()`, `probe_audio()` | Before any model loads: the job's language and models are checked and the file's first second decoded; a failure fails the job with a code |
+| 2 | Child | `TranscriptionService.transcribe()` | WhisperX recognition and alignment, PyAnnote diarization |
+| 3 | Child | `EmbeddingService.extract_all()` | One PyAnnote pass over the exclusive diarization: a voice per `SPEAKER_XX` and an embedding per turn |
+| 4 | Backend | `SpeakerMemoryService.resolve_with_scores()` | Matches the voices against known speakers by cosine similarity; pure, writes nothing ([invariant I1](invariants.md#i1--resolve-is-pure)) |
+| 5 | Backend | `TranscriptBuilder.build()` | Assembles the `Transcript` from the recognition result and the speaker mapping |
+| 6 | Backend | `TranscriptBuilder.attach_embeddings()` | Attaches turn embeddings to segments by overlap |
+| 7 | Backend | `ensure_levels()` | Works out the waveform for the player ([Waveform](../services/Waveform.md)), before the save since it takes seconds on a long recording |
+| 8 | Backend | `TranscriptStorageService.save(transcript, job_id)` | Saves the transcript and its segments and deletes the job in the same transaction ([invariant I8](invariants.md#i8--a-queued-job-and-its-transcript-never-exist-together)) |
+| 9 | Backend | `CommitService.commit_recognized_speakers()` | Recomputes the profiles of speakers already in memory that the job recognized ([CommitService](../services/CommitService.md)); like everything after the save, cannot fail the job |
 
 Every import and live recording becomes a job in the [transcription queue](../services/TranscriptionQueue.md): jobs are kept in the database and run one at a time in the background, and the queue can be paused, reordered and retried. Speakers are resolved once the child is done, against speaker memory as it is at that moment, so changes the user made while the job ran count.
 
