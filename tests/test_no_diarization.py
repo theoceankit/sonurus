@@ -196,6 +196,7 @@ def test_a_job_without_diarization_leaves_speaker_memory_alone(tmp_path):
            "language": "en", "diarize": False}
     analysis = {"result": RESULT, "voices": {}, "turns": [], "diarized": False}
     with patch("app.services.transcription_job.require_job_models") as guard, \
+         patch("app.services.transcription_job.probe_audio"), \
          patch("app.services.transcription_job.pipeline_process.RUN_PIPELINE_IN_SUBPROCESS", True), \
          patch("app.services.transcription_job.run_pipeline_process", return_value=analysis) as pipeline, \
          patch("app.services.transcription_job.ensure_levels"):

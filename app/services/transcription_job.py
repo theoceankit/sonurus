@@ -5,6 +5,7 @@ import os
 import app.config as config
 from app.logger import get_logger
 from app.services import pipeline_process
+from app.services.audio_probe import probe_audio
 from app.controllers.transcription_controller import build_transcript
 from app.services.commit_service import CommitService
 from app.services.model_service import ModelService, require_job_models
@@ -54,6 +55,8 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
             ModelService(config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR),
             job["whisper_model"], job["language"], job["diarize"],
         )
+        # A file that cannot be read fails now, not after the models loaded.
+        probe_audio(job["audio_path"])
         job_device = device()
         log.info(f"Job {job['id']} runs on {job_device}")
         on_progress("Loading models…")
