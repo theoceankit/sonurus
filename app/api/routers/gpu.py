@@ -154,8 +154,11 @@ def request_restart(
     recording=Depends(get_live_recording_service),
 ):
     """Ready when the app may restart the backend now; otherwise what it waits
-    for. A running transcription finishes first and no new one starts."""
+    for. A running transcription finishes first and no new one starts until
+    the restart, or until the app stops asking (TranscriptionQueue.RESTART_LEASE)."""
     if pack.state(running_torch=_running_torch(), device=config.DEVICE)["state"] != "pending_restart":
+        # Such as a pack removed while the app waited: a prepared restart is dropped.
+        queue.cancel_restart()
         return JSONResponse({"detail": "Nothing to apply"}, status_code=409)
     if recording.is_recording():
         return {"status": "waiting", "reason": "recording"}

@@ -259,6 +259,16 @@ def test_restart_with_nothing_to_apply_is_refused(setup):
     assert client.post("/gpu/restart").status_code == 409
 
 
+def test_nothing_left_to_apply_lets_the_queue_go_on(setup, monkeypatch):
+    """The pack was removed while the app waited: the prepared restart is dropped."""
+    client, *_ = setup
+    calls = []
+    queue = app.dependency_overrides[get_transcription_queue]()
+    monkeypatch.setattr(queue, "cancel_restart", lambda: calls.append(1), raising=False)
+    assert client.post("/gpu/restart").status_code == 409
+    assert calls == [1]
+
+
 def test_restart_is_ready_when_nothing_runs_and_holds_the_queue(setup, tmp_path):
     client, _, gpu_dir, _ = setup
     _install_pack(gpu_dir)

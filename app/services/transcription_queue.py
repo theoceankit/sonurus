@@ -19,7 +19,11 @@ queue's, so a window that opens mid-recording learns of it from WS /ws/queue.
 A restart of the backend by the app (GPU acceleration applied or removed) is
 prepared with prepare_restart(): no new job starts from then on, and once
 nothing runs the queue notes whether it was running, so the restarted backend
-picks up where it left off instead of coming up paused.
+picks up where it left off instead of coming up paused. The app asks again
+while it waits; a preparation nobody renewed for RESTART_LEASE seconds (the
+restart failed, the window was closed) lapses, and cancel_restart() drops it
+at once (nothing left to apply). Either way the queue goes on and the note
+is cleared.
 
 A failed job moves to the end of the queue and is skipped until retried.
 A finished job leaves the queue — it is a transcript now.
@@ -45,6 +49,9 @@ START_MODES = ("auto", "manual")
 # A restart prepared longer ago than this was not a restart (the app quit
 # instead): the next start is an ordinary one.
 RESUME_AFTER_RESTART_WINDOW = 300  # seconds
+# A prepared restart lapses unless the app asks again within this time; it
+# asks every few seconds while it waits.
+RESTART_LEASE = 30  # seconds
 _EDITABLE = {"title", "whisper_model", "language", "diarize"}
 
 
@@ -86,7 +93,8 @@ class TranscriptionQueue:
         self._deleting: set[str] = set()
         self._delete_results: dict[str, bool] = {}
         self._held = 0
-        self._restart_prepared = False
+        # time.monotonic() until which a prepared restart holds the queue.
+        self._restart_until: float | None = None
         self._stopping = False
         self._thread: threading.Thread | None = None
         self._subscribers: list = []
@@ -112,21 +120,40 @@ class TranscriptionQueue:
 
     def _work(self) -> None:
         while True:
-            job, changed = self._take_next()
-            if changed:
-                self._publish()
-            if job is None:
-                if self._stopping:
-                    return
-                continue
-            self._run(job)
+            try:
+                job, changed = self._take_next()
+                if changed:
+                    self._publish()
+                if job is None:
+                    if self._stopping:
+                        return
+                    continue
+                self._run(job)
+            except Exception:
+                # The job store failed (a full disk, say). The worker stays;
+                # the queue pauses rather than fail on every job in turn.
+                log.exception("Transcription queue failed; the queue is paused")
+                with self._cond:
+                    self._paused = True
+                    self._paused_by_recording = False
+                try:
+                    self._publish()
+                except Exception:
+                    pass
 
     def _take_next(self) -> tuple[dict | None, bool]:
         """Block until a job can start (→ job, True) or the queue state
         changed by itself (→ None, True) or the worker stops (→ None, False)."""
         with self._cond:
             while not self._stopping:
-                if not self._paused and not self._held and not self._restart_prepared:
+                timeout = None
+                if self._restart_until is not None:
+                    timeout = self._restart_until - time.monotonic()
+                    if timeout <= 0:
+                        log.warning("Prepared restart did not happen: the queue goes on")
+                        self._drop_restart()
+                        timeout = None
+                if not self._paused and not self._held and self._restart_until is None:
                     job = next((j for j in self._store.list() if j["status"] == "waiting"), None)
                     if job is not None:
                         self._store.update(job["id"], status="running")
@@ -137,7 +164,7 @@ class TranscriptionQueue:
                     if self._start_mode == "manual":
                         self._paused = True  # ran out of jobs
                         return None, True
-                self._cond.wait()
+                self._cond.wait(timeout)
             return None, False
 
     def _run(self, job: dict) -> None:
@@ -171,39 +198,64 @@ class TranscriptionQueue:
                 log.warning(f"Job {job['id']} failed: {exc}")
                 outcome = ("failed", str(exc), None, None)
 
-        events = []
         job_id = job["id"]
         with self._cond:
             deleting = job_id in self._deleting
-            if outcome[0] == "done":
-                self._store.delete(job_id)
-                events.append({"type": "job_done", "job_id": job_id, "title": job["title"],
-                               "transcript_id": outcome[1]})
-            elif deleting:
-                self._store.delete(job_id)
-                discard_owned_audio(job["audio_path"], self._recordings_dir)
-            elif outcome[0] in ("cancelled", "interrupted"):
-                self._store.update(job_id, status="waiting")
-                if outcome[0] == "interrupted":
-                    # Stopped from outside (logout, shutdown, task manager):
-                    # don't start it or the next job again by ourselves.
-                    self._paused = True
-                    self._paused_by_recording = False
-            else:
-                _, error, code, language = outcome
-                self._store.update(job_id, status="failed", error=error, error_code=code,
-                                   error_language=language)
-                self._store.move_to_end(job_id)
-                events.append({"type": "job_failed", "job_id": job_id, "title": job["title"],
-                               "error": error, "error_code": code, "error_language": language})
-            if deleting:
-                self._deleting.discard(job_id)
-                self._delete_results[job_id] = outcome[0] != "done"
-            self._running_id = None
-            self._step = None
-            self._cancel = None
-            self._cond.notify_all()
+            delete_result = outcome[0] != "done"
+            try:
+                events = self._record(job, outcome, deleting)
+            except Exception as exc:
+                log.exception(f"Could not record the outcome of job {job_id}; the queue is paused")
+                # A finished job is a transcript whatever the queue's store says.
+                events = [self._done_event(job, outcome[1])] if outcome[0] == "done" else []
+                delete_result = exc
+                self._paused = True
+                self._paused_by_recording = False
+                if outcome[0] != "done":
+                    # Back to waiting if the store lets us; otherwise the
+                    # next start of the backend does it (reset_running).
+                    try:
+                        self._store.update(job_id, status="waiting")
+                    except Exception:
+                        pass
+            finally:
+                if deleting:
+                    self._deleting.discard(job_id)
+                    self._delete_results[job_id] = delete_result
+                self._running_id = None
+                self._step = None
+                self._cancel = None
+                self._cond.notify_all()
         self._publish(*events)
+
+    def _record(self, job: dict, outcome: tuple, deleting: bool) -> list[dict]:
+        """Store the outcome of a job (under the lock); the events to send."""
+        job_id = job["id"]
+        if outcome[0] == "done":
+            self._store.delete(job_id)
+            return [self._done_event(job, outcome[1])]
+        if deleting:
+            self._store.delete(job_id)
+            discard_owned_audio(job["audio_path"], self._recordings_dir)
+            return []
+        if outcome[0] in ("cancelled", "interrupted"):
+            self._store.update(job_id, status="waiting")
+            if outcome[0] == "interrupted":
+                # Stopped from outside (logout, shutdown, task manager):
+                # don't start it or the next job again by ourselves.
+                self._paused = True
+                self._paused_by_recording = False
+            return []
+        _, error, code, language = outcome
+        self._store.update(job_id, status="failed", error=error, error_code=code,
+                           error_language=language)
+        self._store.move_to_end(job_id)
+        return [{"type": "job_failed", "job_id": job_id, "title": job["title"],
+                 "error": error, "error_code": code, "error_language": language}]
+
+    @staticmethod
+    def _done_event(job: dict, transcript_id) -> dict:
+        return {"type": "job_done", "job_id": job["id"], "title": job["title"], "transcript_id": transcript_id}
 
     # ── Queue control ───────────────────────────────────────────────────────
 
@@ -309,7 +361,8 @@ class TranscriptionQueue:
 
     def delete(self, job_id: str) -> bool:
         """Delete a job and its audio; a running job is stopped first.
-        False if there is no such job (or it finished meanwhile)."""
+        False if there is no such job (or it finished meanwhile). A storage
+        error while a running job was being removed is raised here."""
         with self._cond:
             job = self._store.get(job_id)
             if job is None:
@@ -319,7 +372,10 @@ class TranscriptionQueue:
                 self._cancel.set()
                 while self._running_id == job_id:
                     self._cond.wait()
-                return self._delete_results.pop(job_id)
+                result = self._delete_results.pop(job_id)
+                if isinstance(result, Exception):
+                    raise result
+                return result
             self._store.delete(job_id)
             discard_owned_audio(job["audio_path"], self._recordings_dir)
         self._publish()
@@ -353,12 +409,23 @@ class TranscriptionQueue:
         """The backend is about to be restarted: start no new job. True once
         nothing runs (the restart may happen now), False while a job runs."""
         with self._cond:
-            self._restart_prepared = True
+            self._restart_until = time.monotonic() + RESTART_LEASE
             if self._running_id is not None:
                 return False
             resume = not self._paused
             self._store.set_setting("resume_after_restart", str(time.time()) if resume else "")
             return True
+
+    def cancel_restart(self) -> None:
+        """The restart will not happen (nothing left to apply): the queue goes on."""
+        with self._cond:
+            if self._restart_until is not None:
+                self._drop_restart()
+                self._cond.notify_all()
+
+    def _drop_restart(self) -> None:
+        self._restart_until = None
+        self._store.set_setting("resume_after_restart", "")
 
     def _resume_after_restart(self) -> bool:
         mark = self._store.get_setting("resume_after_restart", "")

@@ -1,11 +1,13 @@
 """TranscriptionQueue — pause/start, start mode, recording, retry, delete,
 reorder. The pipeline is replaced by a Runner the test controls."""
+import sqlite3
 import threading
 import time
 
 import pytest
 
 from app.api.schemas import JobDoneEvent, JobFailedEvent, QueueSnapshot
+from app.services import transcription_queue
 from app.services.job_store import JobStore
 from app.services.transcription_queue import (
     JobNotFailed, JobNotFound, JobRunning, QueueBusy, TranscriptionQueue,
@@ -717,3 +719,135 @@ def test_an_old_resume_mark_is_ignored(env):
     store.set_setting("resume_after_restart", str(time.time() - 3600))
     q = make(start_paused=False)
     assert q.snapshot()["paused"] is True
+
+
+# ── A prepared restart that does not happen ──────────────────────────────────
+
+def test_a_prepared_restart_lapses_when_nobody_asks_again(env, monkeypatch):
+    """The app stopped asking (its restart failed, or the window is gone):
+    the queue goes on, and its next start is an ordinary one."""
+    monkeypatch.setattr(transcription_queue, "RESTART_LEASE", 0.3)
+    make, store, runner, recordings = env
+    q = make(start_paused=False)
+    assert q.prepare_restart() is True
+    _add(q, recordings, "a")
+    time.sleep(0.1)
+    assert runner.started == []
+    wait_for(lambda: runner.started == ["a"], timeout=3)
+    assert store.get_setting("resume_after_restart", "") == ""
+
+
+def test_asking_again_keeps_the_restart_prepared(env, monkeypatch):
+    monkeypatch.setattr(transcription_queue, "RESTART_LEASE", 0.3)
+    make, store, runner, recordings = env
+    q = make(start_paused=False)
+    assert q.prepare_restart() is True
+    _add(q, recordings, "a")
+    for _ in range(8):
+        time.sleep(0.1)
+        assert q.prepare_restart() is True
+    assert runner.started == []
+
+
+def test_a_cancelled_restart_lets_the_queue_go_on_at_once(env):
+    make, store, runner, recordings = env
+    q = make(start_paused=False)
+    assert q.prepare_restart() is True
+    _add(q, recordings, "a")
+    time.sleep(0.1)
+    q.cancel_restart()
+    wait_for(lambda: runner.started == ["a"], timeout=1)
+    assert store.get_setting("resume_after_restart", "") == ""
+
+
+# ── Storage errors in the worker ─────────────────────────────────────────────
+
+def _disk_full(*_, **__):
+    raise sqlite3.OperationalError("database or disk is full")
+
+
+def test_a_storage_error_while_recording_a_failure_pauses_the_queue_and_keeps_the_worker(env, monkeypatch):
+    make, store, runner, recordings = env
+    q = make()
+    runner.outcomes["a"] = RuntimeError("boom")
+    _add(q, recordings, "a")
+    _add(q, recordings, "b")
+    real_update = store.update
+
+    def update(job_id, **fields):
+        if fields.get("status") == "failed":
+            _disk_full()
+        return real_update(job_id, **fields)
+
+    monkeypatch.setattr(store, "update", update)
+    q.start()
+    wait_for(lambda: q.snapshot()["running_job_id"] is None and q.snapshot()["paused"])
+    assert titles(q, "waiting") == ["a", "b"], "the job goes back to waiting"
+    assert runner.started == ["a"]
+
+    monkeypatch.setattr(store, "update", real_update)
+    q.start()
+    wait_for(lambda: runner.started == ["a", "a", "b"])
+
+
+def test_a_storage_error_after_a_finished_job_pauses_the_queue_and_keeps_the_worker(env, monkeypatch):
+    make, store, runner, recordings = env
+    q = make()
+    _add(q, recordings, "a")
+    _add(q, recordings, "b")
+    real_delete = store.delete
+    monkeypatch.setattr(store, "delete", _disk_full)
+    q.start()
+    wait_for(lambda: q.snapshot()["running_job_id"] is None and q.snapshot()["paused"])
+    assert runner.started == ["a"]
+
+    monkeypatch.setattr(store, "delete", real_delete)
+    store.delete(q.snapshot()["jobs"][0]["id"])
+    q.start()
+    wait_for(lambda: runner.started == ["a", "b"])
+
+
+def test_a_storage_error_while_choosing_the_next_job_keeps_the_worker(env, monkeypatch):
+    make, store, runner, recordings = env
+    q = make()
+    _add(q, recordings, "a")
+    real_list = store.list
+    failures = []
+
+    def list_jobs():
+        if threading.current_thread().name == "transcription-queue" and not failures:
+            failures.append(1)
+            _disk_full()
+        return real_list()
+
+    monkeypatch.setattr(store, "list", list_jobs)
+    q.start()
+    wait_for(lambda: failures and q.snapshot()["paused"])
+    assert runner.started == []
+    q.start()
+    wait_for(lambda: runner.started == ["a"])
+
+
+def test_deleting_a_running_job_returns_when_the_storage_fails(env, monkeypatch):
+    make, store, runner, recordings = env
+    q = make()
+    runner.hold("a")
+    job = _add(q, recordings, "a")
+    q.start()
+    wait_for(lambda: runner.started == ["a"])
+    monkeypatch.setattr(store, "delete", _disk_full)
+
+    result = {}
+
+    def delete():
+        try:
+            result["value"] = q.delete(job["id"])
+        except Exception as exc:
+            result["error"] = exc
+
+    caller = threading.Thread(target=delete, daemon=True)
+    caller.start()
+    caller.join(3)
+    assert not caller.is_alive(), "DELETE must not hang"
+    assert isinstance(result.get("error"), sqlite3.OperationalError)
+    assert q.snapshot()["running_job_id"] is None
