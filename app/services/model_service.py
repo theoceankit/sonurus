@@ -577,6 +577,7 @@ class ModelNotInstalledError(RuntimeError):
 
     def __init__(self, code: str, model_id: str):
         self.code = code
+        self.job_error_code = code
         self.model_id = model_id
         if code == "whisper_model_missing":
             message = f'Whisper model "{model_id}" is not installed. Download it in Settings.'
@@ -585,11 +586,34 @@ class ModelNotInstalledError(RuntimeError):
         super().__init__(message)
 
 
+class WhisperModelUnknownError(Exception):
+    """A job's Whisper model is not in WHISPER_CATALOG: a typo of a client, a
+    model of another catalog, or one a later version no longer has. Nothing
+    can be downloaded; another model has to be chosen."""
+
+    job_error_code = "whisper_model_unknown"
+
+    def __init__(self, model_id: str) -> None:
+        self.model_id = model_id
+        super().__init__(
+            f'Whisper model "{model_id}" is not available. Choose another model in Transcription settings.'
+        )
+
+
+def require_whisper_model(model_id: str) -> None:
+    """Raise WhisperModelUnknownError unless model_id is a Whisper model.
+    is_installed() takes any catalog's id, so "en" would pass there."""
+    if model_id not in WHISPER_CATALOG:
+        raise WhisperModelUnknownError(model_id)
+
+
 class AlignmentModelMissingError(Exception):
     """The alignment model a language needs is not installed. Raised before a
     job starts (its explicit language) and inside transcribe() (the detected
     one). Carries the ISO language code so the caller can surface a targeted
     download prompt."""
+
+    job_error_code = "alignment_model_missing"
 
     def __init__(self, language: str) -> None:
         self.language = language
@@ -604,6 +628,8 @@ class LanguageNotSupportedError(Exception):
     ALIGNMENT_CATALOG), so it cannot be transcribed: there is nothing to
     download. Raised before a job starts (its explicit language) and as soon
     as Whisper detects the language. Carries the ISO language code."""
+
+    job_error_code = "language_not_supported"
 
     def __init__(self, language: str) -> None:
         self.language = language
@@ -630,13 +656,14 @@ def require_alignment(service: ModelService, language: str) -> None:
 
 def require_job_models(service: ModelService, whisper_model: str, language: str | None = None,
                        diarize: bool = True) -> None:
-    """Raise LanguageNotSupportedError / ModelNotInstalledError /
-    AlignmentModelMissingError unless a job can run with installed models.
+    """Raise LanguageNotSupportedError / WhisperModelUnknownError /
+    ModelNotInstalledError / AlignmentModelMissingError unless a job can run with installed models.
     Runs before the pipeline, so a job never starts with (or downloads) a
     missing model, nor transcribes only to fail at alignment. The language
     comes first: no download makes a job in it possible. The alignment model
     is known only for an explicit language."""
     require_language(language)
+    require_whisper_model(whisper_model)
     if not service.is_installed(whisper_model):
         raise ModelNotInstalledError("whisper_model_missing", whisper_model)
     if diarize and not service.is_installed("diarize"):

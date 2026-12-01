@@ -39,9 +39,8 @@ from pathlib import Path
 from app.logger import get_logger
 from app.services.audio_store import discard_owned_audio
 from app.services.job_store import JobStore
-from app.services.model_service import ModelNotInstalledError
+from app.services.job_errors import job_error_code
 from app.services.pipeline_process import PipelineCancelled, PipelineInterrupted
-from app.services.transcription_service import AlignmentModelMissingError, LanguageNotSupportedError
 
 log = get_logger("TranscriptionQueue")
 
@@ -183,14 +182,11 @@ class TranscriptionQueue:
             outcome = ("interrupted",)
         except PipelineCancelled:
             outcome = ("cancelled",)
-        except AlignmentModelMissingError as exc:
-            outcome = ("failed", str(exc), "alignment_model_missing", exc.language)
-        except LanguageNotSupportedError as exc:
-            outcome = ("failed", str(exc), "language_not_supported", exc.language)
-        except ModelNotInstalledError as exc:
-            outcome = ("failed", str(exc), exc.code, None)
         except Exception as exc:
-            if self._stopping:
+            coded = job_error_code(exc)
+            if coded is not None:
+                outcome = ("failed", str(exc), *coded)
+            elif self._stopping:
                 # The backend is shutting down; the child may have died from
                 # that before it was stopped. The job is interrupted, not failed.
                 outcome = ("cancelled",)
