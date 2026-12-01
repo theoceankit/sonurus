@@ -29,6 +29,13 @@ def models_installed():
         yield
 
 
+@pytest.fixture(autouse=True)
+def audio_readable(request):
+    """The pre-run read of the file (test_audio_probe.py) passes: JOB's file does not exist."""
+    with patch("app.services.transcription_job.probe_audio") as probe:
+        yield probe
+
+
 @pytest.fixture
 def storage(tmp_path):
     return TranscriptStorageService(db_path=str(tmp_path / "db.sqlite"))
@@ -308,3 +315,32 @@ def test_a_failing_memory_reload_does_not_fail_the_saved_job(same_db):
     assert [e["type"] for e in events if e["type"] in ("job_done", "job_failed")] == ["job_done"]
     assert store.list() == []
     assert len(storage.list_all()) == 1
+
+
+# ── The file is read before any model loads ───────────────────────────────────
+
+@pytest.mark.parametrize("in_child", [True, False])
+def test_an_unreadable_file_fails_before_the_models_load(tmp_path, audio_readable, monkeypatch, in_child):
+    from app.services.audio_probe import AudioUnreadableError
+    monkeypatch.setattr(pipeline_process, "RUN_PIPELINE_IN_SUBPROCESS", in_child)
+    audio_readable.side_effect = AudioUnreadableError("Invalid data found when processing input")
+    steps = []
+    run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
+    with patch("app.services.transcription_job.create_controller") as create, \
+         patch("app.services.transcription_job.run_pipeline_process") as child:
+        with pytest.raises(AudioUnreadableError):
+            run(JOB, steps.append, threading.Event())
+    audio_readable.assert_called_once_with(JOB["audio_path"])
+    create.assert_not_called()
+    child.assert_not_called()
+    assert steps == []  # not even "Loading models…"
+
+
+def test_the_models_are_checked_before_the_file(tmp_path, audio_readable):
+    from app.services.model_service import ModelNotInstalledError
+    run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
+    with patch("app.services.transcription_job.require_job_models",
+               side_effect=ModelNotInstalledError("whisper_model_missing", "small")):
+        with pytest.raises(ModelNotInstalledError):
+            run(JOB, lambda step: None, threading.Event())
+    audio_readable.assert_not_called()

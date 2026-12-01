@@ -30,15 +30,15 @@ def pid_worker(args, conn):
 
 
 def failing_worker(args, conn):
-    conn.send(("error", "OutOfMemoryError", "CUDA out of memory"))
+    conn.send(("error", "KeyError", "'segments'"))
 
 
 def alignment_missing_worker(args, conn):
-    conn.send(("alignment_missing", "de"))
+    conn.send(("failed", "alignment_model_missing", 'Alignment model for language "de" is not installed.', "de"))
 
 
-def language_not_supported_worker(args, conn):
-    conn.send(("language_not_supported", "bg"))
+def out_of_memory_worker(args, conn):
+    conn.send(("failed", "out_of_memory", "CUDA out of memory. Tried to allocate 2.00 GiB", None))
 
 
 def crashing_worker(args, conn):
