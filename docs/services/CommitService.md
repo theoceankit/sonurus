@@ -61,9 +61,7 @@ Requires both services: `SpeakerMemoryService` for writing embeddings, `Transcri
 
 ### `commit(transcript)`
 
-Recomputes embeddings for all speakers present in the transcript.
-
-For each speaker, queries **all** their segments across **all** transcripts in the database:
+Recomputes the profile of every speaker of the transcript (`speaker_resolved`, raw `SPEAKER_*` labels left out) from all their segments in the database, with `_avg_from_db()` as every method here:
 
 ```python
 grouped = storage.get_embeddings_grouped_by_transcript(spk_id, with_durations=True)
@@ -72,9 +70,7 @@ avg = normalise(mean(voice_vector(turns) for turns in grouped.values()))
 memory.update_embedding(spk_id, avg, count)  # count: turns averaged
 ```
 
-Not called by any API endpoint (the former `POST /transcripts/{id}/commit` was removed); speaker memory is updated by the targeted methods below after each pipeline run and each reassignment.
-
-Calls `memory.save()` only if at least one speaker was updated.
+Calls `memory.save()` only if at least one speaker was updated. No code of the app calls it (the former `POST /transcripts/{id}/commit` was removed), only tests: speaker memory is updated by the targeted methods below after each pipeline run and each speaker change.
 
 ---
 
@@ -127,6 +123,12 @@ Segments of an unconfirmed possible match were never in the profile, so giving t
 
 ---
 
+### `undo_assignment(transcript_id, ranges, speaker_id, holders, created_speaker_id=None)`
+
+Undoes an assignment (`POST /transcripts/{id}/speaker-assignments/undo`): `storage.set_segments_speaker()` puts the segments in `ranges` back under `speaker_id`, the speaker they had before (or `UNASSIGNED`). Then `commit_speaker(speaker_id)` recomputes them, which brings back a voice the assignment removed, and `release_speaker()` each of the `holders`, who had the segments until now. A speaker the assignment created (`created_speaker_id`) is released with `created=True`, so with no segments left they are removed entirely: otherwise the undone voice would stay as their profile and catch the same voice in the next recording.
+
+---
+
 ### `delete_speaker(speaker_id) → dict`
 
 Deletes a speaker (`DELETE /speakers/{id}`): first `storage.unassign_speaker()` detaches all its segments (they become unassigned and no longer feed any profile), then `memory.remove_speaker()` drops its embedding, names and color. Returns `{"segments": n, "transcripts": m}`. The order matters — with segments still assigned, a later recompute could rebuild the profile.
@@ -150,9 +152,9 @@ Returns the moved `{"segments": n, "transcripts": m}`. The transcript rows and s
 
 ---
 
-## What `commit()` does not do
+## What `CommitService` does not do
 
 - Does not read audio
 - Does not call ML models
-- Does not modify `speaker_raw` or `speaker_resolved`
+- Does not modify `speaker_raw`, and changes `segments.speaker_id` only where a method says so (`undo_assignment()`, `delete_speaker()`, `merge_speaker()`)
 - Does not create new IDs — only uses IDs already present in segments

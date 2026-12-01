@@ -74,7 +74,7 @@ A user's correction is stored in place of the match, so it wins over automatic r
 
 Populated by `TranscriptBuilder.attach_embeddings()` via overlap-based matching with diarization results: every sentence of a diarization turn carries the turn's embedding, so the sentences of a transcript with the same embedding are one turn. Used by `CommitService` to update speaker embeddings in memory, where a turn feeds only the speaker who holds most of it (see [Invariants](system/invariants.md) → I4).
 
-May be `None` for very short segments that had no overlapping diarization span, and for segments saved before the embedding model changed: those embeddings are dropped when the database is opened (see [EmbeddingService](services/EmbeddingService.md) → Changing the model).
+May be `None` for a segment that overlaps no exclusive diarization turn of its own diarization speaker, or whose turn of most overlap has no embedding (a turn shorter than `EMBEDDING_MIN_DURATION`, 1 s, gets none), for every segment of a transcript without diarization, and for segments saved before the embedding model changed: those embeddings are dropped when the database is opened (see [EmbeddingService](services/EmbeddingService.md) → Changing the model).
 
 ---
 
@@ -137,7 +137,7 @@ Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`
 - **Step 1.** A new database gets the whole schema at once. A database of 0.2.0 to 0.3.2 had two counters of its own instead, `_ts_schema_version` (transcript tables, 6 to 12) and `_meta.schema_version` (speaker tables, 3 to 5), and the queue and settings tables had none. Step 1 takes what those releases had not done yet, then drops both counters. Before it changes such a database it copies it to `speaker_memory.db.before-migration` next to it (the SQLite backup API, so the write-ahead log is in the copy). The copy is made once and never overwritten or removed by the app; Delete all data leaves it too. If the copy cannot be made, nothing is changed and the backend does not start.
 - **Refused databases.** The backend does not start on a database it cannot bring up, and leaves the file as it was: one of a newer version of Sonorus (`user_version` above `LATEST`), or one older than 0.2.0 or with counters that do not fit together. It writes `SONORUS_DB_REFUSED newer` or `SONORUS_DB_REFUSED unsupported` to stderr, and the app says why in its start-up dialog instead of a generic backend error ([Electron](ui/electron/overview.md)).
 
-`_meta` keeps values that are not the schema: `embedding_model` (the model that computed the voices; another one resets them, see [SpeakerMemoryService](services/SpeakerMemoryService.md)) and `handle_format`.
+`_meta` keeps values that are not the schema: `embedding_model` (the model that computed the voices; another one resets them, see [SpeakerMemoryService](services/SpeakerMemoryService.md)), `voice_averaging` (how the stored profiles were averaged; another way recomputes them at start-up, see [CommitService](services/CommitService.md) → `recompute_outdated_profiles()`) and `handle_format`.
 
 ---
 

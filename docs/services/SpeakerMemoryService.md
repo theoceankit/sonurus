@@ -75,13 +75,14 @@ known_names = {
 
 ## Methods
 
-### `__init__(db_path="speaker_memory.db", threshold=SPEAKER_SIMILARITY_THRESHOLD)`
+### `__init__(db_path="speaker_memory.db", threshold=SPEAKER_SIMILARITY_THRESHOLD, photos_dir=None)`
 
 Brings the database to the schema ([Database schema](../data-models.md#database-schema)) and loads known speakers.
 
 **Parameters:**
 - `db_path` — path to the SQLite file
 - `threshold` — minimum cosine similarity for a match (default `SPEAKER_SIMILARITY_THRESHOLD`, `0.6`)
+- `photos_dir` — the folder of speaker photos (`speaker_photos/`); only the API's instance gets it, so only it writes and deletes photo files (see Photos above)
 
 ---
 
