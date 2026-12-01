@@ -16,6 +16,8 @@ export interface QueueJobViewProps {
   status: 'waiting' | 'running' | 'failed'
   // The step, the place in the queue, or what failed.
   statusText: string
+  // What to do about a failure, under its status.
+  advice?: string | null
   // The whole error of a failed job, as the backend gave it: shown on request.
   error?: string | null
   retrying?: boolean
@@ -29,7 +31,7 @@ export interface QueueJobViewProps {
 // The centre of the window for a job picked in the queue, laid out as a transcript's
 // header: where a failed job says why once its toast is gone, its log folded as the
 // text of a review card is.
-export function QueueJobView({ title, status, statusText, error, retrying, onRetry, onEdit, onDelete, initialLogOpen = false }: QueueJobViewProps) {
+export function QueueJobView({ title, status, statusText, advice, error, retrying, onRetry, onEdit, onDelete, initialLogOpen = false }: QueueJobViewProps) {
   const [logOpen, setLogOpen] = useState(initialLogOpen)
   const [log, setLog] = useState<HTMLElement | null>(null)
   const hasLog = status === 'failed' && !!error
@@ -44,6 +46,7 @@ export function QueueJobView({ title, status, statusText, error, retrying, onRet
         <Stack gap={2} align="start">
           <h1 className={styles.title}>{title}</h1>
           <p className={cx(styles.status, status === 'failed' && styles.failed, status === 'running' && shimmer.shimmer)}>{statusText}</p>
+          {advice && <p className={styles.advice}>{advice}</p>}
         </Stack>
         {status !== 'running' && (
           <Inline gap={2}>

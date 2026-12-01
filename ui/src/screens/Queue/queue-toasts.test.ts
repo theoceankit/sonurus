@@ -21,6 +21,16 @@ test('a failed job is an error, unless the Alignment model dialog takes it', () 
   expect(failed('language_not_supported')?.type).toBe('error')
 })
 
+test('a failure with a reason the user can act on names it', () => {
+  const failed = (error_code: string) => queueEventToast({
+    type: 'job_failed', job_id: 'j', title: 'Weekly sync', error: 'x', error_code, error_language: null,
+  }, () => {})
+  expect(failed('out_of_memory')).toEqual({ message: 'Not enough video memory for "Weekly sync"', type: 'error' })
+  expect(failed('out_of_ram')).toEqual({ message: 'Not enough memory for "Weekly sync"', type: 'error' })
+  expect(failed('audio_unreadable')).toEqual({ message: 'Could not read the file of "Weekly sync"', type: 'error' })
+  expect(failed('whisper_model_unknown')).toEqual({ message: 'Whisper model not available for "Weekly sync"', type: 'error' })
+})
+
 test('snapshots say nothing', () => {
   expect(queueEventToast(queueSnapshot(), () => {})).toBeNull()
 })

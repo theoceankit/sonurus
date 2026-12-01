@@ -35,6 +35,42 @@ export const LanguageNotSupported: Story = {
     error: 'Language "bg" has no alignment model and cannot be transcribed. If it was detected wrongly, choose the recording\'s language in Transcription settings.',
   },
 }
+export const AudioUnreadable: Story = {
+  args: {
+    title: 'Old customer call',
+    status: 'failed',
+    statusText: 'The file could not be read',
+    advice: 'It may be damaged or not an audio file. Delete the job and import the file again.',
+    error: '/data/recordings/sonorus-import-4.mp3: Invalid data found when processing input',
+  },
+}
+export const OutOfVideoMemory: Story = {
+  args: {
+    title: 'Board meeting',
+    status: 'failed',
+    statusText: 'Not enough video memory',
+    advice: 'Close apps that use the graphics card, such as games, then retry. Or turn off the GPU in Settings.',
+    error: 'CUDA out of memory. Tried to allocate 2.00 GiB. GPU 0 has a total capacity of 7.66 GiB of which 412.00 MiB is free.',
+  },
+}
+export const OutOfMemory: Story = {
+  args: {
+    title: 'Board meeting',
+    status: 'failed',
+    statusText: 'Not enough memory',
+    advice: 'Close other apps, then retry.',
+    error: 'Unable to allocate 3.20 GiB for an array with shape (430000000,) and data type float64',
+  },
+}
+export const ModelNotAvailable: Story = {
+  args: {
+    title: 'Weekly sync',
+    status: 'failed',
+    statusText: 'Whisper model "large-v0" is not available',
+    advice: 'Choose another model in Transcription settings.',
+    error: 'Whisper model "large-v0" is not available. Choose another model in Transcription settings.',
+  },
+}
 export const LogOpen: Story = { args: { ...Failed.args, initialLogOpen: true } }
 export const LongLogOpen: Story = { args: { ...Failed.args, initialLogOpen: true, error: Array.from({ length: 60 }, (_, i) => `line ${i + 1}: ${ERROR.split('\n')[1]}`).join('\n') } }
 export const Retrying: Story = { args: { ...Failed.args, retrying: true } }

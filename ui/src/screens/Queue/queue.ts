@@ -38,9 +38,50 @@ export function jobStatusText(job: QueueJob, snapshot: QueueSnapshot): string {
       return failedOn ? `Whisper model "${failedOn}" is not installed` : 'Whisper model is not installed'
     }
     if (job.error_code === 'diarization_model_missing') return 'Diarization model is not installed'
-    return 'Transcription failed'
+    if (job.error_code === 'whisper_model_unknown') {
+      const failedOn = /Whisper model "([^"]+)"/.exec(job.error ?? '')?.[1]
+      return failedOn ? `Whisper model "${failedOn}" is not available` : 'Whisper model is not available'
+    }
+    const reason = job.error_code ? FAILURES[job.error_code] : undefined
+    return reason?.status ?? 'Transcription failed'
   }
   return snapshot.paused ? 'Waiting, queue paused' : 'Waiting in the queue'
+}
+
+// Failures whose way out is the user's to take, not a download: what happened,
+// what to do about it, and the job's name in the toast.
+const FAILURES: Record<string, { status: string; advice: string; toast: (title: string) => string }> = {
+  whisper_model_unknown: {
+    status: 'Whisper model is not available',
+    advice: 'Choose another model in Transcription settings.',
+    toast: title => `Whisper model not available for "${title}"`,
+  },
+  out_of_memory: {
+    status: 'Not enough video memory',
+    advice: 'Close apps that use the graphics card, such as games, then retry. Or turn off the GPU in Settings.',
+    toast: title => `Not enough video memory for "${title}"`,
+  },
+  out_of_ram: {
+    status: 'Not enough memory',
+    advice: 'Close other apps, then retry.',
+    toast: title => `Not enough memory for "${title}"`,
+  },
+  audio_unreadable: {
+    status: 'The file could not be read',
+    advice: 'It may be damaged or not an audio file. Delete the job and import the file again.',
+    toast: title => `Could not read the file of "${title}"`,
+  },
+}
+
+// What to do about a failed job, shown under its status; null when its status says enough.
+export function jobAdvice(job: QueueJob): string | null {
+  if (job.status !== 'failed' || !job.error_code) return null
+  return FAILURES[job.error_code]?.advice ?? null
+}
+
+// The toast of a job that failed for a reason with advice; null for the others.
+export function failureToastMessage(errorCode: string | null, title: string): string | null {
+  return (errorCode && FAILURES[errorCode]?.toast(title)) || null
 }
 
 // An imported file is a copy the backend made (sonorus-import-*); anything else is a

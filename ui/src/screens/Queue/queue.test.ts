@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { QueueJob } from '../../api/types'
-import { applyOrder, deleteJobPrompt, dropPlace, jobStatusText, moveJob, queueStateLabel, queueToggle, reorderJobIds } from './queue'
+import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, moveJob, queueStateLabel, queueToggle, reorderJobIds } from './queue'
 
 const job = (changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id: 'j1', audio_path: '/data/recordings/sonorus-import-1.wav', title: 'Weekly sync', ...changes,
@@ -51,6 +51,27 @@ describe('job card', () => {
     const failed = (changes: Partial<QueueJob>) => jobStatusText(job({ status: 'failed', error: 'long text', ...changes }), queueSnapshot())
     expect(failed({ error_code: 'language_not_supported', error_language: 'bg' })).toBe('No alignment model for "Bulgarian"')
     expect(failed({ error_code: 'language_not_supported', error_language: 'xx' })).toBe('No alignment model for "xx"')
+  })
+
+  test('a model outside the catalog, memory and an unreadable file say what happened', () => {
+    const failed = (changes: Partial<QueueJob>) => jobStatusText(job({ status: 'failed', error: 'long text', ...changes }), queueSnapshot())
+    expect(failed({ error_code: 'whisper_model_unknown', error: 'Whisper model "large-v0" is not available. Choose another model in Transcription settings.' }))
+      .toBe('Whisper model "large-v0" is not available')
+    expect(failed({ error_code: 'whisper_model_unknown' })).toBe('Whisper model is not available')
+    expect(failed({ error_code: 'out_of_memory' })).toBe('Not enough video memory')
+    expect(failed({ error_code: 'out_of_ram' })).toBe('Not enough memory')
+    expect(failed({ error_code: 'audio_unreadable' })).toBe('The file could not be read')
+  })
+
+  test('jobAdvice: what to do about a failure, for the codes that have a way out to tell', () => {
+    const advice = (error_code: string | null, status: QueueJob['status'] = 'failed') => jobAdvice(job({ status, error_code }))
+    expect(advice('whisper_model_unknown')).toBe('Choose another model in Transcription settings.')
+    expect(advice('out_of_memory')).toBe('Close apps that use the graphics card, such as games, then retry. Or turn off the GPU in Settings.')
+    expect(advice('out_of_ram')).toBe('Close other apps, then retry.')
+    expect(advice('audio_unreadable')).toBe('It may be damaged or not an audio file. Delete the job and import the file again.')
+    expect(advice(null)).toBeNull()
+    expect(advice('whisper_model_missing')).toBeNull()
+    expect(advice('out_of_memory', 'waiting')).toBeNull()  // a retried job waits again: its code is gone in the backend too
   })
 
   test('deleteJobPrompt: an import keeps the original file', () => {

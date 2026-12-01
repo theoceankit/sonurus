@@ -35,6 +35,13 @@
   color: var(--color-danger-fg);
 }
 
+/* What to do about a failure: plain text under the red status. */
+.advice {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+}
+
 .logArea {
   align-self: stretch;
   min-height: 0;
