@@ -34,8 +34,11 @@ One daemon thread (`start_worker()` / `stop_worker()`, called by the API lifespa
 | Transcript id returned | Already deleted by the save (deleted here otherwise); `job_done` |
 | `PipelineCancelled` (pause, recording, delete, shutdown) | `waiting` (or deleted, if a delete stopped it) |
 | `PipelineInterrupted` — the child was stopped from outside (SIGTERM/SIGINT/SIGHUP: logout, shutdown, a task manager) | `waiting`, and the queue pauses |
-| Any other exception | `failed`, moved to the end; `job_failed`. `AlignmentModelMissingError` sets `error_code: "alignment_model_missing"` and `error_language`, `LanguageNotSupportedError` `"language_not_supported"` and `error_language` |
+| An exception with an error code (`job_error_code()` in `app/services/job_errors.py`) | `failed`, moved to the end; `job_failed` with `error_code` and, for a language, `error_language` ([the codes](../api/endpoints.md#job)) |
 | Any exception while the worker is stopping | `waiting` (the child may die from the shutdown first) |
+| Any other exception | `failed`, moved to the end; `job_failed` with `error_code: null` |
+
+`job_error_code()` reads the code from the error itself: `AlignmentModelMissingError`, `LanguageNotSupportedError`, `WhisperModelUnknownError`, `ModelNotInstalledError`, `AudioUnreadableError` and `JobFailed` (what the pipeline child reported) carry a `job_error_code`. Running out of memory is known by what the libraries say: a `MemoryError` or `std::bad_alloc` is `out_of_ram`; torch's `OutOfMemoryError`, or a message with "out of memory" or `ALLOC_FAILED` (ctranslate2, cuBLAS, cuDNN), is `out_of_memory`. A coded failure stays `failed` even while the worker stops: it was not caused by the shutdown.
 
 `stop_worker()` stops the running job; it stays in the queue as `waiting`.
 

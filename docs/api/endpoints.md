@@ -67,7 +67,7 @@ The microphones by name, alphabetically. The default microphone is not listed: a
 
 Each source says whether it records now (`on`), its device (`null`: the default) and whether this computer can record it at all (`available`: false for system audio where there is none). The devices of both sources are kept even for a source that is off, for when it is turned on. `whisper_model` null is the default model; `language` null or `"auto"` is auto-detect; `diarize` (default `true`) goes to the job the recording becomes. The language and the models are checked first, as for `POST /queue/jobs`, so a recording that could not be queued does not start. Then the queue pauses (if it runs, `paused_by_recording`) and each track starts; `started_at` is when the first one started, Unix time in seconds.
 
-- `400` with a `code` — the language has no alignment model (`language_not_supported`) or a model the job needs is not installed (`whisper_model_missing`, `diarization_model_missing`, `alignment_model_missing`)
+- `400` with a `code` — the language has no alignment model (`language_not_supported`), the Whisper model is not one of the catalog (`whisper_model_unknown`) or a model the job needs is not installed (`whisper_model_missing`, `diarization_model_missing`, `alignment_model_missing`)
 - `400` — no source, or a track cannot run; `detail` says why and nothing is recorded: macOS helper missing or not ready, microphone access refused (macOS, or switched off for desktop apps on Windows), Linux `parec` not installed (names the package), the selected microphone or source is no longer available, no Windows output or input device, or the capture process exited right after start (its stderr)
 - `409` — a recording is already in progress
 
@@ -131,13 +131,28 @@ Transcription jobs are persisted in the database and run one at a time by the qu
   "language": null,               // null = auto-detect
   "status": "waiting",            // "waiting" | "running" | "failed"
   "error": null,                  // message of the last failure
-  "error_code": null,             // "language_not_supported", "alignment_model_missing", "whisper_model_missing", "diarization_model_missing" or null
+  "error_code": null,             // see Job error codes below, or null
   "error_language": null,         // the language of language_not_supported or alignment_model_missing
   "created_at": "2026-09-28T13:00:17.512300"
 }
 ```
 
 A finished job leaves the queue (it is a transcript now, see `job_done` below). A failed job moves to the end of the queue and is skipped until it is retried.
+
+**Job error codes** — `error_code` of a failed job (and of its `job_failed` event) says what went wrong, so a client can say what to do; `error` stays the raw message, for a log. A failure without a code has `null`.
+
+| `error_code` | When |
+|---|---|
+| `language_not_supported` | The language (explicit, or as detected) has no alignment model; with `error_language` |
+| `alignment_model_missing` | The alignment model of the language is not installed; with `error_language` |
+| `whisper_model_unknown` | The job's Whisper model is not in the catalog (a job queued with a model a later version dropped) |
+| `whisper_model_missing` | The job's Whisper model is not installed |
+| `diarization_model_missing` | The diarization model is not installed |
+| `audio_unreadable` | ffmpeg cannot read the file: damaged, not audio, without a sound track, or gone. Checked by decoding its first second before any model loads, and again when the whole file is decoded |
+| `out_of_memory` | The GPU ran out of memory (torch, ctranslate2, cuBLAS or cuDNN say so) |
+| `out_of_ram` | The computer ran out of memory (`MemoryError`, `std::bad_alloc`) |
+
+A child process killed without a word (the system's OOM killer) is not taken for `out_of_ram`: it fails without a code.
 
 ### Snapshot — `GET /queue`
 
@@ -185,6 +200,7 @@ Adds a job at the end of the queue and returns it (`status: "waiting"`). In `aut
 | Condition | `code` | `detail` |
 |---|---|---|
 | Explicit language outside `ALIGNMENT_CATALOG`, an unknown code included (checked first) | `language_not_supported` | `"Language \"bg\" has no alignment model and cannot be transcribed. If it was detected wrongly, choose the recording's language in Transcription settings."` |
+| Whisper model outside `WHISPER_CATALOG`, the id of another catalog's model (`"en"`, `"diarize"`) included | `whisper_model_unknown` | `"Whisper model \"large-v0\" is not available. Choose another model in Transcription settings."` |
 | Whisper model not installed | `whisper_model_missing` | `"Whisper model \"large-v3\" is not installed. Download it in Settings."` |
 | Diarization model not installed | `diarization_model_missing` | `"Diarization model is not installed. Download it in Settings."` |
 | Explicit language in `ALIGNMENT_CATALOG` and alignment model not installed | `alignment_model_missing` | `"Alignment model for language \"ru\" is not installed. Download it in Settings."` |
@@ -199,7 +215,7 @@ Other errors of the queue routes (`404`, other `409`s, `422`) keep FastAPI's pla
 
 With auto-detection the language guards cannot fire up front. The detected language is checked as soon as Whisper detects it, before the whole file is transcribed: outside the catalog the job fails with `error_code: "language_not_supported"`, and a catalog language whose alignment model is not installed (by the same check as `GET /models`, so an interrupted download counts as not installed) with `"alignment_model_missing"`, both with `error_language`. A recording without speech is not checked and becomes an empty transcript.
 
-A job never downloads a model. Before it starts, the worker checks its explicit language (a job stored before the language guard existed) and that its Whisper model, the diarization model and the alignment model of its explicit language are installed (they may have been deleted after the job was queued); if not, the job fails at once — before any transcription — with `error_code: "language_not_supported"`, `"whisper_model_missing"` (`"Whisper model \"small\" is not installed. Download it in Settings."`), `"diarization_model_missing"` or `"alignment_model_missing"` (with `error_language`). With auto-detect the language, and so its alignment model, is known only mid-pipeline. The pipeline child runs with `HF_HUB_OFFLINE=1` and refuses `torch.hub` downloads, so models load from the local cache only.
+A job never downloads a model. Before it starts, the worker checks its explicit language (a job stored before the language guard existed), that its Whisper model is one of the catalog, and that its Whisper model, the diarization model and the alignment model of its explicit language are installed (they may have been deleted after the job was queued); if not, the job fails at once — before any transcription — with `error_code: "language_not_supported"`, `"whisper_model_unknown"`, `"whisper_model_missing"` (`"Whisper model \"small\" is not installed. Download it in Settings."`), `"diarization_model_missing"` or `"alignment_model_missing"` (with `error_language`). With auto-detect the language, and so its alignment model, is known only mid-pipeline. Then it decodes the first second of the file; a file ffmpeg cannot read fails with `"audio_unreadable"`, still before any model loads. The pipeline child runs with `HF_HUB_OFFLINE=1` and refuses `torch.hub` downloads, so models load from the local cache only.
 
 ### `PATCH /queue/jobs/{id}`
 
@@ -213,7 +229,7 @@ Deletes the job **and its audio** — the live recording, or the copy of an impo
 
 ### `POST /queue/jobs/{id}/retry`
 
-A failed job becomes `waiting` again at the end of the queue, its error cleared. `404` unknown job, `409` if the job has not failed, `400` if its explicit language has no alignment model, or its Whisper, diarization (when the job looks for speakers) or (explicit-language) alignment model is not installed (same codes and texts as `POST /queue/jobs`; the job stays failed).
+A failed job becomes `waiting` again at the end of the queue, its error cleared. `404` unknown job, `409` if the job has not failed, `400` if its explicit language has no alignment model, its Whisper model is not in the catalog, or its Whisper, diarization (when the job looks for speakers) or (explicit-language) alignment model is not installed (same codes and texts as `POST /queue/jobs`; the job stays failed).
 
 ### `WS /ws/queue`
 
