@@ -56,33 +56,20 @@ Each step sends a progress message over WebSocket, displayed in the sidebar job 
 
 | Step | Key calls |
 |---|---|
-| Loading models | `EmbeddingService()`, `TranscriptionService()` |
+| Loading models | Just before it, the models the job needs are checked (`require_job_models()`) and the file is probed (`probe_audio()`: `audio_unreadable` if ffmpeg cannot read its first second). Then, in the child, `create_controller()`: `TranscriptionService()`, and `EmbeddingService()` for a job with diarization |
 | Transcribing | `TranscriptionService.transcribe()` — WhisperX ASR + alignment + diarization |
 | Identifying speakers | `EmbeddingService.extract_all()` — a voice per diarization speaker and per turn |
 | Building transcript | In the backend: `SpeakerMemoryService()` read now → `resolve()` → `TranscriptBuilder.build()` → `TranscriptBuilder.attach_embeddings()` |
-| Saving | `TranscriptStorageService.save()` → `CommitService.commit_recognized_speakers()` |
+| Saving | `ensure_levels()` (the waveform, before the save) → `TranscriptStorageService.save(transcript, job_id)`, which deletes the job → `CommitService.commit_recognized_speakers()` |
 
 ---
 
-## 3. Transcript Lifecycle
+## 3. Transcript
 
-A `Transcript` moves through states from creation to persistent speaker memory.
-
-```mermaid
-stateDiagram-v2
-    [*] --> Fresh : pipeline finishes
-
-    Fresh --> Fresh : speaker reassigned
-    Fresh --> Stale : opened from sidebar
-    Stale --> Stale : speaker reassigned
-```
-
-**Fresh** — just created by the pipeline. `db_id` is set. Per-segment `embedding` values are present in memory. `status = 'draft'`. Speaker reassignment in this state triggers `CommitService` and updates long-term speaker memory.
-
-**Stale** — loaded from the sidebar (DB). Per-segment `embedding` values are restored from the `segments.embedding` BLOB column, so they are present on all segments just like in Fresh. Speaker reassignment in this state triggers `CommitService` and updates long-term speaker memory — `commit()` is reachable on loaded transcripts.
+A transcript has no lifecycle states of its own once the job has saved it. One just made by the pipeline and one opened later from the sidebar are the same: per-segment `embedding` values are stored in the `segments.embedding` BLOB column and read back with the transcript, and a speaker change in either goes through `CommitService` (`commit_speaker()`, `release_speaker()`; `undo_assignment()` for an undo) and updates long-term speaker memory at once.
 
 :::note
-`Transcript.status` is always `'draft'`. The Committed state is implicit — it exists only as an effect on `speaker_memory.db` and is not recorded anywhere.
+`Transcript.status` is always `'draft'`. There is no Committed state: what the user's review changes shows only as its effect on speaker memory and is not recorded anywhere.
 :::
 
 :::note[Non-speaker edits bypass the commit pipeline]
@@ -128,6 +115,6 @@ stateDiagram-v2
 
 ## Cross-Layer Notes
 
-- **Segment speaker transitions (Resolved → Overridden) only have a lasting effect while the Transcript is Fresh.** Once Stale, speaker reassignments update the DB record but do not update long-term memory.
+- **Every speaker change the user makes has a lasting effect**, whenever the transcript was made: it rewrites `segments.speaker_id` and `CommitService` recomputes the profiles of the speakers it touched.
 - **The App Session's Reviewing state is the only context in which Transcript and Segment state transitions can occur.** Background transcription jobs do not affect the current editor state.
 - **resolve()** (the Raw → Resolved transition for all segments) runs exactly once — when the pipeline is done, in the backend, before the user ever sees the transcript. It reads speaker memory as it is then: changes the user made while the job ran count.

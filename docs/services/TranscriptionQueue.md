@@ -54,7 +54,7 @@ The preparation is a lease of `RESTART_LEASE` (30 s), renewed by every call; the
 
 ## Running one job — `make_job_runner(storage, memory_db_path, on_saved, device)`
 
-1. `device()` is asked: the API passes `job_device(get_app_settings())` ([AppSettings](AppSettings.md)), so the choice of Settings → GPU acceleration counts from the next job on and never changes a running one. Then `Loading models…`, then the pipeline's analysis (`TranscriptionController.analyse()`) — in a child process in production ([Pipeline Process](PipelineProcess.md)), in-process in tests (`create_controller()`, then `_release_models()`).
+1. `device()` is asked: the API passes `job_device(get_app_settings())` ([AppSettings](AppSettings.md)), so the choice of Settings → GPU acceleration counts from the next job on and never changes a running one. The job's language and models are checked (`require_job_models()`) and its file probed (`probe_audio()`), so a missing model or an unreadable file fails it with a code before any model loads ([the codes](../api/endpoints.md#job)). Then `Loading models…`, then the pipeline's analysis (`TranscriptionController.analyse()`) — in a child process in production ([Pipeline Process](PipelineProcess.md)), in-process in tests (`create_controller()`, then `_release_models()`).
 2. If the job was cancelled meanwhile: `PipelineCancelled`, nothing is saved.
 3. `Building transcript…`: speaker memory is read from the database now, not when the job started, and `build_transcript()` resolves the speakers against it. A speaker named, created or recomputed while the job ran is recognized; one removed meanwhile is not matched.
 4. The job's title is set. The player's waveform levels are worked out (`ensure_levels()`, cached next to the audio, [Player](../ui/electron/player.md)); this takes seconds on a long recording, so it runs before the save. A failure is logged and the levels are worked out when the recording is first played.
@@ -74,9 +74,9 @@ Nothing after the save fails the job: a failure in steps 6 or 7 is logged, the o
 
 ## Storage — `JobStore`
 
-Tables in the same database file as transcripts (`DB_PATH`), created by `JobStore` itself:
+Tables in the same database file as transcripts (`DB_PATH`), made by `app/db/migrations.py` like every table ([Database schema](../data-models.md#database-schema)); `JobStore` brings the file to the schema with `ensure_schema()` when it opens it:
 
-- `transcription_jobs` (`id` TEXT PK, `position`, `audio_path`, `title`, `whisper_model`, `language`, `status` `waiting`/`running`/`failed`, `error`, `error_code`, `error_language`, `created_at`) — ordered by `position`.
+- `transcription_jobs` (`id` TEXT PK, `position`, `audio_path`, `title`, `whisper_model`, `language`, `status` `waiting`/`running`/`failed`, `error`, `error_code`, `error_language`, `created_at`, `diarize`) — ordered by `position`.
 - `transcription_queue_settings` (`key` PK, `value`) — `start_mode`, `resume_after_restart`.
 
 Whether the queue is paused and which job runs are not stored.
