@@ -164,17 +164,17 @@ def test_the_transcription_service_does_not_touch_diarization():
     service = module.TranscriptionService.__new__(module.TranscriptionService)
     service.device, service.models_dir = "cpu", config.MODELS_DIR
     service.model, service.no_speech = MagicMock(), MagicMock()
-    service.model.transcribe.return_value = {"segments": RESULT["segments"], "language": "id"}
+    service.model.transcribe.return_value = {"segments": RESULT["segments"], "language": "en"}
     service.no_speech.filter.side_effect = lambda segments: segments
     with patch.object(module, "whisperx") as whisperx, patch.object(module, "torch"), \
-         patch.object(module, "diarize") as run_diarization:
+         patch.object(module, "diarize") as run_diarization, patch.object(module, "require_alignment"):
         whisperx.load_align_model.return_value = (MagicMock(), {})
         whisperx.align.return_value = {"segments": RESULT["segments"]}
         result, _, diarization = service.transcribe("/a.wav", diarize_speakers=False)
     run_diarization.assert_not_called()
     whisperx.diarize.DiarizationPipeline.assert_not_called()
     whisperx.assign_word_speakers.assert_not_called()
-    assert diarization is None and result["language"] == "id"
+    assert diarization is None and result["language"] == "en"
 
 
 def test_a_job_without_diarization_leaves_speaker_memory_alone(tmp_path):

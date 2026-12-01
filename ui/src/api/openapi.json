@@ -1309,6 +1309,7 @@
               "whisper_model_missing",
               "diarization_model_missing",
               "alignment_model_missing",
+              "language_not_supported",
               "audio_not_found",
               "audio_not_readable",
               "audio_copy_failed",

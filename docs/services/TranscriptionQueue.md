@@ -34,7 +34,7 @@ One daemon thread (`start_worker()` / `stop_worker()`, called by the API lifespa
 | Transcript id returned | Already deleted by the save (deleted here otherwise); `job_done` |
 | `PipelineCancelled` (pause, recording, delete, shutdown) | `waiting` (or deleted, if a delete stopped it) |
 | `PipelineInterrupted` — the child was stopped from outside (SIGTERM/SIGINT/SIGHUP: logout, shutdown, a task manager) | `waiting`, and the queue pauses |
-| Any other exception | `failed`, moved to the end; `job_failed`. `AlignmentModelMissingError` sets `error_code: "alignment_model_missing"` and `error_language` |
+| Any other exception | `failed`, moved to the end; `job_failed`. `AlignmentModelMissingError` sets `error_code: "alignment_model_missing"` and `error_language`, `LanguageNotSupportedError` `"language_not_supported"` and `error_language` |
 | Any exception while the worker is stopping | `waiting` (the child may die from the shutdown first) |
 
 `stop_worker()` stops the running job; it stays in the queue as `waiting`.

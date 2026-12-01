@@ -1,6 +1,6 @@
 import type { QueueJob, QueueSnapshot } from '../../api/types'
 import type { IconName } from '../../components/Icon/icon-names'
-import { alignmentModel } from '../../transcribe/languages'
+import { alignmentModel, spokenLanguageName } from '../../transcribe/languages'
 
 // ── Header ─────────────────────────────────────────────────────────────────────
 
@@ -30,6 +30,8 @@ export function jobStatusText(job: QueueJob, snapshot: QueueSnapshot): string {
       // Named as the Alignment model dialog names it.
       return `Alignment model for "${alignmentModel(job.error_language ?? '').name}" is not installed`
     }
+    // No model exists for the language: the way out is another language in Transcription settings.
+    if (job.error_code === 'language_not_supported') return `No alignment model for "${spokenLanguageName(job.error_language ?? '')}"`
     if (job.error_code === 'whisper_model_missing') {
       // From the error: the job's model may have been edited since it failed.
       const failedOn = /Whisper model "([^"]+)"/.exec(job.error ?? '')?.[1]

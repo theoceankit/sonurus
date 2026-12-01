@@ -47,6 +47,12 @@ describe('job card', () => {
     expect(failed({ error_code: 'diarization_model_missing' })).toBe('Diarization model is not installed')
   })
 
+  test('a language without an alignment model is named; there is nothing to download', () => {
+    const failed = (changes: Partial<QueueJob>) => jobStatusText(job({ status: 'failed', error: 'long text', ...changes }), queueSnapshot())
+    expect(failed({ error_code: 'language_not_supported', error_language: 'bg' })).toBe('No alignment model for "Bulgarian"')
+    expect(failed({ error_code: 'language_not_supported', error_language: 'xx' })).toBe('No alignment model for "xx"')
+  })
+
   test('deleteJobPrompt: an import keeps the original file', () => {
     const prompt = deleteJobPrompt(job())
     expect(prompt.title).toBe('Delete "Weekly sync"?')

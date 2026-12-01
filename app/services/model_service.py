@@ -599,15 +599,47 @@ class AlignmentModelMissingError(Exception):
         )
 
 
+class LanguageNotSupportedError(Exception):
+    """No alignment model exists for the language (it is not in
+    ALIGNMENT_CATALOG), so it cannot be transcribed: there is nothing to
+    download. Raised before a job starts (its explicit language) and as soon
+    as Whisper detects the language. Carries the ISO language code."""
+
+    def __init__(self, language: str) -> None:
+        self.language = language
+        super().__init__(
+            f'Language "{language}" has no alignment model and cannot be transcribed. '
+            "If it was detected wrongly, choose the recording's language in Transcription settings."
+        )
+
+
+def require_language(language: str | None) -> None:
+    """Raise LanguageNotSupportedError for a language outside the alignment
+    catalog, a code Whisper does not know included. None = auto-detect."""
+    if language is not None and language not in ALIGNMENT_CATALOG:
+        raise LanguageNotSupportedError(language)
+
+
+def require_alignment(service: ModelService, language: str) -> None:
+    """Raise LanguageNotSupportedError / AlignmentModelMissingError unless the
+    alignment model of the language is installed."""
+    require_language(language)
+    if not service.is_installed(language):
+        raise AlignmentModelMissingError(language)
+
+
 def require_job_models(service: ModelService, whisper_model: str, language: str | None = None,
                        diarize: bool = True) -> None:
-    """Raise ModelNotInstalledError / AlignmentModelMissingError unless a job's
-    models are installed. Runs before the pipeline, so a job never starts with
-    (or downloads) a missing model, nor transcribes only to fail at alignment.
-    The alignment model is known only for an explicit language in the catalog."""
+    """Raise LanguageNotSupportedError / ModelNotInstalledError /
+    AlignmentModelMissingError unless a job can run with installed models.
+    Runs before the pipeline, so a job never starts with (or downloads) a
+    missing model, nor transcribes only to fail at alignment. The language
+    comes first: no download makes a job in it possible. The alignment model
+    is known only for an explicit language."""
+    require_language(language)
     if not service.is_installed(whisper_model):
         raise ModelNotInstalledError("whisper_model_missing", whisper_model)
     if diarize and not service.is_installed("diarize"):
         raise ModelNotInstalledError("diarization_model_missing", "diarize")
-    if language in ALIGNMENT_CATALOG and not service.is_installed(language):
-        raise AlignmentModelMissingError(language)
+    if language is not None:
+        require_alignment(service, language)

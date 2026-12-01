@@ -10,7 +10,10 @@ seconds of speech).
 
 install() hooks into a WhisperX pipeline: it records what the VAD model's
 merge_chunks() returns and replaces the pipeline's detect_language(), which
-transcribe() calls after it when no language was given.
+transcribe() calls after it when no language was given, before it
+transcribes the speech. on_detected() then gets the language detected from
+speech, so a language that cannot be aligned stops the job there; a guess
+made without speech is not reported, as nothing will be aligned.
 """
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -144,6 +147,9 @@ class SpeechLanguage:
         self._pipeline = pipeline
         self.chunks = None     # what merge_chunks() returned in the running transcribe()
         self.last: Detection | None = None
+        # Called with a language detected from speech, before transcribe()
+        # goes on to the whole recording; an exception it raises stops it.
+        self.on_detected: Callable[[str], None] | None = None
 
     def record(self, chunks):
         self.chunks = chunks
@@ -159,6 +165,8 @@ class SpeechLanguage:
         probs = self._probs or whisper_probs(self._pipeline)
         self.last = choose(windows, lambda w: probs(audio, w))
         log.info(describe(self.last))
+        if self.on_detected:
+            self.on_detected(self.last.language)
         return self.last.language
 
 

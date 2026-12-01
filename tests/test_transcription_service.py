@@ -1,5 +1,6 @@
 """TranscriptionService.transcribe() — the result it returns to the pipeline."""
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -167,3 +168,144 @@ def test_transcribe_gives_a_gap_sentence_the_nearest_regular_turn(tmp_path):
         result, _audio, _diarization = svc.transcribe("/fake/audio.wav")
 
     assert [s.get("speaker") for s in result["segments"]] == ["SPEAKER_00", "SPEAKER_00", "SPEAKER_01"]
+
+
+# --- the language Whisper detected, before the whole file is transcribed ------
+
+class _Vad:
+    chunks = []
+
+    def __call__(self, _audio):
+        return "scores"
+
+    @staticmethod
+    def merge_chunks(_scores, _chunk_size, onset=0.5, offset=None):
+        return _Vad.chunks
+
+
+class _Pipeline:
+    """FasterWhisperPipeline.transcribe() in its order: VAD, merge_chunks,
+    detect_language when no language was given, then the batched ASR of
+    every chunk, which returns `segments`."""
+
+    def __init__(self, segments):
+        self.vad_model = _Vad()
+        self.model = SimpleNamespace(model=SimpleNamespace())  # no_speech wraps model.model
+        self.segments = segments
+        self.asr_ran = False
+
+    def detect_language(self, _audio):
+        return "en"
+
+    def transcribe(self, audio, batch_size=None, language=None):
+        self.vad_model.merge_chunks(self.vad_model(audio), 30)
+        language = language or self.detect_language(audio)
+        self.asr_ran = True
+        return {"language": language, "segments": list(self.segments)}
+
+
+def _service(tmp_path, wx, pipeline, detected):
+    """A TranscriptionService on `pipeline` whose detection from speech gives `detected`."""
+    from app.services.transcription_service import TranscriptionService
+
+    wx.load_model.return_value = pipeline
+    wx.load_audio.return_value = np.zeros(16000 * 60, dtype="float32")
+    svc = TranscriptionService(device="cpu", models_dir=tmp_path)
+    svc.language._probs = lambda _audio, _window: {detected: 0.95}
+    return svc
+
+
+# A language Whisper knows but the alignment catalog does not (Bulgarian, often
+# detected for Russian speech) cannot be aligned: the job is refused as soon as
+# the language is detected, not after transcribing the whole recording.
+def test_a_detected_language_without_an_alignment_model_is_refused_before_the_asr(tmp_path):
+    from app.services.model_service import LanguageNotSupportedError
+
+    _Vad.chunks = [{"start": 0.0, "end": 40.0, "segments": [(0.0, 40.0)]}]
+    pipeline = _Pipeline([{"start": 0.0, "end": 1.0, "text": "x"}])
+    with patch("app.services.transcription_service.whisperx") as wx:
+        svc = _service(tmp_path, wx, pipeline, "bg")
+        with pytest.raises(LanguageNotSupportedError) as exc_info:
+            svc.transcribe("/fake/audio.wav")
+
+    assert exc_info.value.language == "bg"
+    assert not pipeline.asr_ran
+    wx.load_align_model.assert_not_called()
+
+
+def test_a_detected_language_whose_model_is_not_downloaded_is_refused_before_the_asr(tmp_path):
+    from app.services.transcription_service import AlignmentModelMissingError
+
+    _Vad.chunks = [{"start": 0.0, "end": 40.0, "segments": [(0.0, 40.0)]}]
+    pipeline = _Pipeline([{"start": 0.0, "end": 1.0, "text": "x"}])
+    with patch("app.services.transcription_service.whisperx") as wx:
+        svc = _service(tmp_path, wx, pipeline, "ru")
+        with pytest.raises(AlignmentModelMissingError) as exc_info:
+            svc.transcribe("/fake/audio.wav")
+
+    assert exc_info.value.language == "ru"
+    assert not pipeline.asr_ran
+
+
+# Without speech the language is a guess from the first 30 s of the file;
+# nothing will be aligned, so it is not refused.
+def test_a_recording_without_speech_is_not_refused_for_its_language(tmp_path):
+    _Vad.chunks = []
+    pipeline = _Pipeline([])
+    pipeline.detect_language = lambda _audio: "nn"
+    with patch("app.services.transcription_service.whisperx") as wx:
+        svc = _service(tmp_path, wx, pipeline, "bg")
+        result, _audio, diarization = svc.transcribe("/fake/audio.wav")
+
+    assert pipeline.asr_ran
+    assert result["segments"] == []
+    assert diarization is None
+
+
+# --- nothing to align: no segments, or only empty ones -----------------------
+
+@pytest.mark.parametrize("segments", [
+    [],
+    [{"start": 0.0, "end": 30.0, "text": ""}, {"start": 30.0, "end": 41.0, "text": "   "}],
+])
+def test_no_speech_skips_alignment_and_diarization(tmp_path, segments):
+    from app.services.transcription_service import TranscriptionService
+
+    with patch("app.services.transcription_service.whisperx") as wx:
+        model = MagicMock()
+        wx.load_model.return_value = model
+        model.transcribe.return_value = {"language": "ru", "segments": segments}  # ru not downloaded
+        wx.load_audio.return_value = np.zeros(16000, dtype="float32")
+
+        svc = TranscriptionService(device="cpu", models_dir=tmp_path)
+        result, _audio, diarization = svc.transcribe("/fake/audio.wav", diarize_speakers=True)
+
+    assert result["segments"] == []
+    assert result["language"] == "ru"
+    assert diarization is None
+    wx.load_align_model.assert_not_called()
+    wx.align.assert_not_called()
+    wx.diarize.DiarizationPipeline.assert_not_called()
+
+
+# Whisper may return a chunk with no text; aligned, it became an empty segment
+# of up to 30 s with a speaker.
+def test_segments_without_text_are_dropped_before_alignment(tmp_path):
+    from app.services.transcription_service import TranscriptionService
+
+    _install_alignment(tmp_path, "en")
+    speech = {"start": 30.0, "end": 32.0, "text": " Hello."}
+    with patch("app.services.transcription_service.whisperx") as wx:
+        model = MagicMock()
+        wx.load_model.return_value = model
+        model.transcribe.return_value = {"language": "en", "segments": [
+            {"start": 0.0, "end": 30.0, "text": ""}, speech, {"start": 32.0, "end": 40.0, "text": " \n"}]}
+        wx.load_align_model.return_value = (MagicMock(), MagicMock())
+        wx.align.side_effect = lambda segments, *_a, **_k: {"segments": segments, "word_segments": []}
+        wx.load_audio.return_value = np.zeros(16000, dtype="float32")
+
+        svc = TranscriptionService(device="cpu", models_dir=tmp_path)
+        result, _audio, _diarization = svc.transcribe("/fake/audio.wav", diarize_speakers=False)
+
+    assert wx.align.call_args.args[0] == [speech]
+    assert result["segments"] == [speech]

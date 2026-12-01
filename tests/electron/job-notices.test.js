@@ -31,6 +31,12 @@ test('a missing alignment model: the same text, and a click opens the Alignment 
   assert.deepEqual(result.intent, { open: 'alignment-model', language: 'uk' })
 })
 
+test('a language without an alignment model: a click shows the job, where its language is changed', () => {
+  const result = jobNotice(failed(5, { error_code: 'language_not_supported', error_language: 'bg' }), null, 0)
+  assert.equal(result.notice.title, 'Transcription failed: "Recording 5"')
+  assert.deepEqual(result.intent, { open: 'job', jobId: 'job-5' })
+})
+
 test('other events make no notification', () => {
   for (const type of ['snapshot', 'mic_app_active', 'call_ended', 'recording_failed', 'job_cancelled']) {
     assert.equal(jobNotice({ type, title: 'x' }, null, 0), null)

@@ -37,6 +37,10 @@ def alignment_missing_worker(args, conn):
     conn.send(("alignment_missing", "de"))
 
 
+def language_not_supported_worker(args, conn):
+    conn.send(("language_not_supported", "bg"))
+
+
 def crashing_worker(args, conn):
     import os
     conn.send(("progress", "Transcribing audio…"))

@@ -82,15 +82,6 @@ def test_the_whisper_and_diarization_models_are_reported_before_alignment(models
     assert exc.value.code == "diarization_model_missing"
 
 
-@pytest.mark.parametrize("language", [None, "auto", "id"])
-def test_no_alignment_check_without_a_catalog_model(models, language):
-    # Auto-detect is only known mid-pipeline; a language outside the catalog
-    # fails in the pipeline, as it has no alignment model to download.
-    service, install = models
-    install("small", "diarize")
-    require_job_models(service, "small", language)
-
-
 @pytest.mark.parametrize("language", ["en", "fr", "de", "es", "it"])
 def test_former_torchaudio_languages_need_their_catalog_model(models, language):
     service, install = models
@@ -182,3 +173,37 @@ def test_the_pipeline_child_loads_models_offline(monkeypatch):
     with patch("app.services.service_factory.create_controller", side_effect=create_controller):
         _pipeline_worker({"audio_path": "/a.wav", "whisper_model": "small", "language": None, "diarize": True, "db_path": "/m.db"}, Conn())
     assert seen["offline"] == "1"
+
+
+# ── A language without an alignment model ──────────────────────────────────────
+
+@pytest.mark.parametrize("language", ["bg", "xx"])
+def test_a_language_outside_the_alignment_catalog_is_refused(models, language):
+    from app.services.model_service import LanguageNotSupportedError
+    service, install = models
+    install("small", "diarize")
+    with pytest.raises(LanguageNotSupportedError) as exc:
+        require_job_models(service, "small", language)
+    assert exc.value.language == language
+    assert f'"{language}"' in str(exc.value)
+
+
+def test_the_language_is_checked_before_the_models(models):
+    # A language no model can help is a wrong request; downloading the models
+    # first would not make the job possible.
+    from app.services.model_service import LanguageNotSupportedError
+    service, _ = models
+    with pytest.raises(LanguageNotSupportedError):
+        require_job_models(service, "small", "bg")
+
+
+def test_auto_detect_needs_no_alignment_model_up_front(models):
+    service, install = models
+    install("small", "diarize")
+    require_job_models(service, "small", None)
+
+
+def test_language_not_supported_is_the_one_the_pipeline_raises():
+    from app.services.model_service import LanguageNotSupportedError
+    from app.services.transcription_service import LanguageNotSupportedError as FromService
+    assert FromService is LanguageNotSupportedError

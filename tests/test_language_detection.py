@@ -243,3 +243,38 @@ def test_transcription_service_installs_the_hook(tmp_path):
         svc = TranscriptionService(device="cpu", models_dir=tmp_path)
     assert isinstance(svc.language, ld.SpeechLanguage)
     assert svc.model.detect_language == svc.language.detect
+
+
+# The service checks the detected language (is there an alignment model?) as
+# soon as it is known, before the whole recording is transcribed.
+def test_a_language_detected_from_speech_is_reported_before_the_transcription_goes_on():
+    pipe = _Pipeline()
+    _Vad.chunks = [{"start": 0.0, "end": 60.0, "segments": [(0.0, 60.0)]}]
+    hook = ld.install(pipe, probs=lambda *_: {"bg": 0.9})
+    seen = []
+    hook.on_detected = seen.append
+    assert pipe.transcribe(_audio())["language"] == "bg"
+    assert seen == ["bg"]
+
+
+def test_a_refusal_of_the_detected_language_stops_the_transcription():
+    pipe = _Pipeline()
+    _Vad.chunks = [{"start": 0.0, "end": 60.0, "segments": [(0.0, 60.0)]}]
+    hook = ld.install(pipe, probs=lambda *_: {"bg": 0.9})
+
+    def refuse(language):
+        raise LookupError(language)
+
+    hook.on_detected = refuse
+    with pytest.raises(LookupError, match="bg"):
+        pipe.transcribe(_audio())
+
+
+# Without speech the language is WhisperX's guess from the first 30 s; there is
+# nothing to align, so it is not reported.
+def test_a_guess_without_speech_is_not_reported():
+    pipe = _Pipeline()
+    _Vad.chunks = []
+    hook = ld.install(pipe, probs=lambda *_: pytest.fail("no speech, no window"))
+    hook.on_detected = lambda language: pytest.fail(f"reported {language}")
+    assert pipe.transcribe(_audio())["language"] == "en"

@@ -1489,7 +1489,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "diarization_model_missing" | "alignment_model_missing" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "transcript_not_diarized" | "note_version_conflict";
+            code: "whisper_model_missing" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "transcript_not_diarized" | "note_version_conflict";
             /** Detail */
             detail: string;
         };

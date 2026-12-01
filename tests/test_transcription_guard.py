@@ -14,6 +14,9 @@ from app.services.transcription_queue import TranscriptionQueue
 from app.services.transcript_storage_service import TranscriptStorageService
 from app.services.speaker_memory_service import SpeakerMemoryService
 
+# One sentence of speech: a result without segments needs no alignment model.
+SPEECH = {"start": 0.0, "end": 1.0, "text": "Hello."}
+
 
 # ---------------------------------------------------------------------------
 # Fixture
@@ -285,32 +288,24 @@ def test_transcribe_not_blocked_when_language_is_auto(client):
     )
 
 
-def test_transcribe_not_blocked_for_language_not_in_alignment_catalog(client):
-    """POST /queue/jobs with a language outside ALIGNMENT_CATALOG ('id') is NOT
-    blocked here: the catalog is what the pre-flight checks."""
-    from unittest.mock import patch, MagicMock
+def test_transcribe_refused_for_language_not_in_alignment_catalog(client):
+    """POST /queue/jobs with a language outside ALIGNMENT_CATALOG ('id') is
+    refused before it is queued: no alignment model exists for it, so the job
+    could only fail after transcribing the whole file."""
     from app.services.model_service import ALIGNMENT_CATALOG
 
     tc, tmp_path = client
     _install_whisper_and_diarize(tmp_path, "small")
     assert "id" not in ALIGNMENT_CATALOG
 
-    mock_controller = MagicMock()
-    mock_controller.memory_service = MagicMock()
-    mock_transcript = MagicMock()
-    mock_transcript.db_id = "test-id"
-    mock_controller.analyse.return_value = mock_transcript
-
-    with patch("app.services.transcription_job.create_controller", return_value=(mock_controller, MagicMock())):
-        r = tc.post(
-            "/queue/jobs",
-            json={"audio_path": _make_audio(tmp_path), "whisper_model": "small", "language": "id"},
-        )
-
-    assert r.status_code == 200, (
-        f"Expected guard to pass for language='id' (not in ALIGNMENT_CATALOG), "
-        f"got {r.status_code}: {r.text}"
+    r = tc.post(
+        "/queue/jobs",
+        json={"audio_path": _make_audio(tmp_path), "whisper_model": "small", "language": "id"},
     )
+
+    assert r.status_code == 400, r.text
+    assert r.json()["code"] == "language_not_supported"
+    assert '"id"' in r.json()["detail"]
 
 
 # WhisperX would align these through torchaudio bundles, downloaded from
@@ -364,7 +359,7 @@ def test_transcription_service_raises_alignment_error_when_model_missing(tmp_pat
         mock_model = MagicMock()
         mock_wx.load_model.return_value = mock_model
         mock_wx.load_audio.return_value = MagicMock()
-        mock_model.transcribe.return_value = {"language": test_lang, "segments": []}
+        mock_model.transcribe.return_value = {"language": test_lang, "segments": [SPEECH]}
 
         svc = TranscriptionService(device="cpu", models_dir=tmp_path)
         with pytest.raises(AlignmentModelMissingError) as exc_info:
@@ -404,11 +399,12 @@ def test_transcription_service_no_error_when_alignment_model_installed(tmp_path)
             pass  # Other errors from the mocked pipeline are expected
 
 
-def test_transcription_service_no_error_for_language_not_in_catalog(tmp_path):
-    """No AlignmentModelMissingError for languages not in ALIGNMENT_CATALOG (e.g. Indonesian)."""
+def test_transcription_service_refuses_a_language_not_in_catalog(tmp_path):
+    """A language outside ALIGNMENT_CATALOG (e.g. Indonesian) is refused with
+    LanguageNotSupportedError, never WhisperX's "No default align-model" ValueError."""
     from unittest.mock import patch, MagicMock
-    from app.services.transcription_service import TranscriptionService, AlignmentModelMissingError
-    from app.services.model_service import ALIGNMENT_CATALOG
+    from app.services.transcription_service import TranscriptionService
+    from app.services.model_service import ALIGNMENT_CATALOG, LanguageNotSupportedError
 
     assert "id" not in ALIGNMENT_CATALOG, "'id' must not be in ALIGNMENT_CATALOG for this test"
 
@@ -416,19 +412,14 @@ def test_transcription_service_no_error_for_language_not_in_catalog(tmp_path):
         mock_model = MagicMock()
         mock_wx.load_model.return_value = mock_model
         mock_wx.load_audio.return_value = MagicMock()
-        mock_model.transcribe.return_value = {"language": "id", "segments": []}
-        mock_wx.load_align_model.return_value = (MagicMock(), MagicMock())
-        mock_wx.align.return_value = {"segments": []}
-        mock_wx.diarize.DiarizationPipeline.return_value = MagicMock()
-        mock_wx.assign_word_speakers.return_value = {"segments": []}
+        mock_model.transcribe.return_value = {"language": "id", "segments": [SPEECH]}
 
         svc = TranscriptionService(device="cpu", models_dir=tmp_path)
-        try:
+        with pytest.raises(LanguageNotSupportedError) as exc_info:
             svc.transcribe("/fake/audio.wav", language=None)
-        except AlignmentModelMissingError:
-            pytest.fail("AlignmentModelMissingError raised for Indonesian (not in ALIGNMENT_CATALOG)")
-        except Exception:
-            pass  # Other errors from the mocked pipeline are expected
+
+    assert exc_info.value.language == "id"
+    mock_wx.load_align_model.assert_not_called()
 
 
 def test_alignment_model_missing_error_carries_language(tmp_path):
@@ -444,7 +435,7 @@ def test_alignment_model_missing_error_carries_language(tmp_path):
         mock_model = MagicMock()
         mock_wx.load_model.return_value = mock_model
         mock_wx.load_audio.return_value = MagicMock()
-        mock_model.transcribe.return_value = {"language": test_lang, "segments": []}
+        mock_model.transcribe.return_value = {"language": test_lang, "segments": [SPEECH]}
 
         svc = TranscriptionService(device="cpu", models_dir=tmp_path)
         with pytest.raises(AlignmentModelMissingError) as exc_info:
@@ -477,7 +468,7 @@ def test_transcription_service_raises_alignment_error_when_download_incomplete(t
         mock_model = MagicMock()
         mock_wx.load_model.return_value = mock_model
         mock_wx.load_audio.return_value = MagicMock()
-        mock_model.transcribe.return_value = {"language": "ru", "segments": []}
+        mock_model.transcribe.return_value = {"language": "ru", "segments": [SPEECH]}
 
         svc = TranscriptionService(device="cpu", models_dir=tmp_path)
         with pytest.raises(AlignmentModelMissingError) as exc_info:

@@ -10,6 +10,8 @@ test('a refusal says what is wrong, and a missing model leads to its section of 
   })
   expect(refusalOf(refusal('whisper_model_missing')).settingsSection).toBe('models')
   expect(refusalOf(refusal('alignment_model_missing')).settingsSection).toBe('alignment')
+  // No model exists for the language: nothing in Settings helps.
+  expect(refusalOf(refusal('language_not_supported')).settingsSection).toBeNull()
   // The wording does not matter, only the code.
   expect(refusalOf(refusal('audio_not_readable', 'Model not installed')).settingsSection).toBeNull()
   expect(refusalOf(refusal(null, 'Whisper model is not installed')).settingsSection).toBeNull()

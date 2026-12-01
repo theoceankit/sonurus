@@ -34,6 +34,9 @@ class TranscriptionController:
             audio_path, language=language, diarize_speakers=diarize)
         if not diarize:
             return {"result": result, "voices": {}, "turns": [], "diarized": False}
+        if diarization is None:
+            # No speech: transcribe() diarized nothing, there are no voices.
+            return {"result": result, "voices": {}, "turns": [], "diarized": True}
 
         report("Identifying speakers…")
         voices, turns = self.embedding_service.extract_all(audio, diarization)
