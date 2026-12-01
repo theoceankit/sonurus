@@ -236,7 +236,8 @@ export interface paths {
         /**
          * Request Restart
          * @description Ready when the app may restart the backend now; otherwise what it waits
-         *     for. A running transcription finishes first and no new one starts.
+         *     for. A running transcription finishes first and no new one starts until
+         *     the restart, or until the app stops asking (TranscriptionQueue.RESTART_LEASE).
          */
         post: operations["request_restart_gpu_restart_post"];
         delete?: never;

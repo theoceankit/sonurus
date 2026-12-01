@@ -2749,7 +2749,7 @@
     },
     "/gpu/restart": {
       "post": {
-        "description": "Ready when the app may restart the backend now; otherwise what it waits\nfor. A running transcription finishes first and no new one starts.",
+        "description": "Ready when the app may restart the backend now; otherwise what it waits\nfor. A running transcription finishes first and no new one starts until\nthe restart, or until the app stops asking (TranscriptionQueue.RESTART_LEASE).",
         "operationId": "request_restart_gpu_restart_post",
         "responses": {
           "200": {

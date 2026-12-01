@@ -19,7 +19,11 @@ queue's, so a window that opens mid-recording learns of it from WS /ws/queue.
 A restart of the backend by the app (GPU acceleration applied or removed) is
 prepared with prepare_restart(): no new job starts from then on, and once
 nothing runs the queue notes whether it was running, so the restarted backend
-picks up where it left off instead of coming up paused.
+picks up where it left off instead of coming up paused. The app asks again
+while it waits; a preparation nobody renewed for RESTART_LEASE seconds (the
+restart failed, the window was closed) lapses, and cancel_restart() drops it
+at once (nothing left to apply). Either way the queue goes on and the note
+is cleared.
 
 A failed job moves to the end of the queue and is skipped until retried.
 A finished job leaves the queue — it is a transcript now.
@@ -45,6 +49,9 @@ START_MODES = ("auto", "manual")
 # A restart prepared longer ago than this was not a restart (the app quit
 # instead): the next start is an ordinary one.
 RESUME_AFTER_RESTART_WINDOW = 300  # seconds
+# A prepared restart lapses unless the app asks again within this time; it
+# asks every few seconds while it waits.
+RESTART_LEASE = 30  # seconds
 _EDITABLE = {"title", "whisper_model", "language", "diarize"}
 
 
@@ -86,7 +93,8 @@ class TranscriptionQueue:
         self._deleting: set[str] = set()
         self._delete_results: dict[str, bool] = {}
         self._held = 0
-        self._restart_prepared = False
+        # time.monotonic() until which a prepared restart holds the queue.
+        self._restart_until: float | None = None
         self._stopping = False
         self._thread: threading.Thread | None = None
         self._subscribers: list = []
@@ -126,7 +134,14 @@ class TranscriptionQueue:
         changed by itself (→ None, True) or the worker stops (→ None, False)."""
         with self._cond:
             while not self._stopping:
-                if not self._paused and not self._held and not self._restart_prepared:
+                timeout = None
+                if self._restart_until is not None:
+                    timeout = self._restart_until - time.monotonic()
+                    if timeout <= 0:
+                        log.warning("Prepared restart did not happen: the queue goes on")
+                        self._drop_restart()
+                        timeout = None
+                if not self._paused and not self._held and self._restart_until is None:
                     job = next((j for j in self._store.list() if j["status"] == "waiting"), None)
                     if job is not None:
                         self._store.update(job["id"], status="running")
@@ -137,7 +152,7 @@ class TranscriptionQueue:
                     if self._start_mode == "manual":
                         self._paused = True  # ran out of jobs
                         return None, True
-                self._cond.wait()
+                self._cond.wait(timeout)
             return None, False
 
     def _run(self, job: dict) -> None:
@@ -353,12 +368,23 @@ class TranscriptionQueue:
         """The backend is about to be restarted: start no new job. True once
         nothing runs (the restart may happen now), False while a job runs."""
         with self._cond:
-            self._restart_prepared = True
+            self._restart_until = time.monotonic() + RESTART_LEASE
             if self._running_id is not None:
                 return False
             resume = not self._paused
             self._store.set_setting("resume_after_restart", str(time.time()) if resume else "")
             return True
+
+    def cancel_restart(self) -> None:
+        """The restart will not happen (nothing left to apply): the queue goes on."""
+        with self._cond:
+            if self._restart_until is not None:
+                self._drop_restart()
+                self._cond.notify_all()
+
+    def _drop_restart(self) -> None:
+        self._restart_until = None
+        self._store.set_setting("resume_after_restart", "")
 
     def _resume_after_restart(self) -> bool:
         mark = self._store.get_setting("resume_after_restart", "")
