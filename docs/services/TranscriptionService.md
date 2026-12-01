@@ -100,7 +100,7 @@ PyAnnote splits the audio into spans and assigns each to a speaker (`SPEAKER_00`
 result = whisperx.assign_word_speakers(regular, result)
 assign_gap_sentences(result, regular[["start", "end", "speaker"]].itertuples(index=False))
 ```
-Each segment and each word with a time in `result` receives a `speaker` label from the regular diarization: the speaker with the most time inside it. A word without a time, or one in a gap between diarization spans, gets none. The exclusive diarization made no measurable difference here, because overlaps are short against a Whisper segment.
+Each segment and each word with a time in `result` receives a `speaker` label from the regular diarization: the speaker with the most time inside it. A word without a time, or one in a gap between diarization spans, gets none. Words keep the regular diarization even where it overlaps: a short reply over someone else's speech ("yeah") usually has a span of its own speaker there, which the exclusive diarization gives to whoever talks longer. On the AMI quality set the exclusive one, with and without cutting at word speakers and with any minimum piece, put no more 1–2-word utterances under the right person and fewer words in the call variants.
 
 A segment that overlaps no span at all — a short or quiet sentence the diarization did not mark, or one of zero length — then gets the speaker of the nearest span within 1 s ([Sentences between turns](TranscriptBuilder.md#sentences-between-turns)); further away it keeps none and becomes Unassigned.
 
