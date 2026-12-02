@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { QueueJob } from '../../api/types'
 import { canEditJob } from './job-settings'
-import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobKindLabel, jobStatusText, jobTitle, moveJob, queueStateLabel, queueToggle, reorderJobIds } from './queue'
+import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobKindLabel, jobStatusText, jobTitle, moveJob, queuedRecordingIds, queueStateLabel, queueToggle, reorderJobIds } from './queue'
 
 const job = (changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id: 'j1', audio_path: '/data/recordings/sonorus-import-1.wav', title: 'Weekly sync', ...changes,
@@ -113,6 +113,11 @@ describe('a job over a finished recording', () => {
     expect(prompt.title).toBe('Delete "Renamed" from the queue?')
     expect(prompt.body).toMatch(/recording stays as it is/)
     expect(prompt.body).not.toMatch(/deleted/)
+  })
+
+  test('its recording is known as queued', () => {
+    expect(queuedRecordingIds(queueSnapshot({ jobs: [again, job()] }))).toEqual(new Set([7]))
+    expect(queuedRecordingIds(undefined)).toEqual(new Set())
   })
 
   test('identifying speakers has no settings to change', () => {

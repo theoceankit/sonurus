@@ -57,6 +57,12 @@ export function jobKindLabel(job: QueueJob): string | null {
   return null
 }
 
+// The recordings with a job in the queue: the list of recordings leaves them out while
+// the queue shows them.
+export function queuedRecordingIds(snapshot: QueueSnapshot | undefined): Set<number> {
+  return new Set((snapshot?.jobs ?? []).flatMap(job => (job.transcript_id === null ? [] : [job.transcript_id])))
+}
+
 // The title a job shows: a job over a finished recording follows the recording's
 // title, which may change while the job waits.
 export function jobTitle(job: QueueJob, recordings: readonly { id: number; title: string }[] | undefined): string {

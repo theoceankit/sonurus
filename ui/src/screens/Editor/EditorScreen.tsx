@@ -25,6 +25,7 @@ import { useNewTranscription } from '../Home/useNewTranscription'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { QueueJobPanel } from '../Queue/QueueJobPanel'
 import { QueueSection } from '../Queue/QueueSection'
+import { queuedRecordingIds } from '../Queue/queue'
 import { LiveRecordingControl, LiveRecordingSection } from '../../recording/LiveRecording'
 import { SpeakersDialog } from '../Speakers/SpeakersDialog'
 import type { Playback } from '../../media/playback'
@@ -291,10 +292,14 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
     return () => cancelAnimationFrame(frame)
   }, [visible.inspector])
 
+  // A recording with a job in the queue (transcribed again, speakers identified) is shown
+  // in the queue alone until the job is done or deleted.
+  const queuedIds = useMemo(() => queuedRecordingIds(queue.data), [queue.data])
   const sections = useMemo<SidebarSection[]>(() => {
     if (!transcripts.data || !speakers.data) return []
     const known = speakers.data
-    return groupRecordings(transcripts.data, api.now(), pinnedIds).map(({ title, items }) => ({
+    const listed = transcripts.data.filter(item => !queuedIds.has(item.id))
+    return groupRecordings(listed, api.now(), pinnedIds).map(({ title, items }) => ({
       title,
       recordings: items.map(item => ({
         id: item.id,
@@ -303,7 +308,14 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
         isNew: !item.opened,
       })),
     }))
-  }, [api, transcripts.data, speakers.data, pinnedIds])
+  }, [api, transcripts.data, speakers.data, pinnedIds, queuedIds])
+  // Its row in the queue opens the recording itself; Show in queue over it opens the job.
+  const selectQueued = useCallback((id: string) => {
+    const recordingId = queue.data?.jobs.find(job => job.id === id)?.transcript_id ?? null
+    if (recordingId === null) showJob(id)
+    else openRecording(recordingId)
+  }, [queue.data, showJob, openRecording])
+  const selectedQueueRow = jobId ?? queue.data?.jobs.find(job => job.transcript_id !== null && job.transcript_id === selectedId)?.id ?? null
 
   const showAllSpeakers = useCallback(({ currentId, segmentStarts }: SpeakerMenuTarget) => {
     if (selectedId === null) return
@@ -383,7 +395,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
               rowMenu={rowMenu}
               renamingId={renamingId}
               onRenameDone={renameDone}
-              top={<><LiveRecordingSection /><QueueSection selectedJobId={jobId} onSelectJob={showJob} /></>}
+              top={<><LiveRecordingSection /><QueueSection selectedJobId={selectedQueueRow} onSelectJob={selectQueued} /></>}
               onRetry={() => {
                 if (transcripts.isError) transcripts.refetch()
                 if (speakers.isError) speakers.refetch()
