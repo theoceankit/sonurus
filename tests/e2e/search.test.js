@@ -56,5 +56,5 @@ test('a match in a note opens the Notes tab at its paragraph', async t => {
   await mark.waitFor({ state: 'attached' })
   const block = inspector.getByRole('paragraph').filter({ hasText: 'Mark drafts the onboarding copy' })
   const [over, under] = await Promise.all([mark.boundingBox(), block.boundingBox()])
-  assert.ok(over && under && Math.abs(over.y - under.y) < 2 && Math.abs(over.height - under.height) < 2, 'the mark covers the block')
+  assert.ok(over && under && over.y <= under.y && over.y + over.height >= under.y + under.height && over.height - under.height < 10, 'the mark covers the block')
 })

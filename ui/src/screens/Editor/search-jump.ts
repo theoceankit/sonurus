@@ -70,29 +70,45 @@ function markElement(element: HTMLElement): () => void {
 // Marks a block of the note for a moment. The note's editor draws its document
 // again when anything inside it changes, an attribute included, so the mark is a
 // box of its own over the block, in the editor's wrapper, which scrolls with it.
-function markOver(block: HTMLElement, editor: Element): () => void {
+function markOver(find: () => HTMLElement | null, editor: Element): () => void {
   const host = editor.parentElement
   if (!host) return () => {}
-  const box = block.getBoundingClientRect()
-  const origin = host.getBoundingClientRect()
   const mark = document.createElement('div')
   mark.dataset.locatedMark = ''
   mark.setAttribute('aria-hidden', 'true')
   // A step of room around the text, as a paragraph of the transcript has, but no
-  // further than the wrapper, whose scroll area would cut the ring.
-  const left = Math.max(0, box.left - origin.left - ROOM)
-  const right = Math.min(host.clientWidth, box.right - origin.left + ROOM)
-  Object.assign(mark.style, {
-    top: `${box.top - origin.top - ROOM / 2}px`,
-    left: `${left}px`,
-    width: `${right - left}px`,
-    height: `${box.height + ROOM}px`,
-  })
+  // further than the wrapper, whose scroll area would cut the ring. Placed on every
+  // frame while it shows: the note's panel may still settle under it.
+  let frame = 0
+  // The editor may draw the block anew meanwhile: it is found again each time.
+  const place = () => {
+    const block = find()
+    if (!block) {
+      frame = requestAnimationFrame(place)
+      return
+    }
+    const box = block.getBoundingClientRect()
+    const origin = host.getBoundingClientRect()
+    const left = Math.max(0, box.left - origin.left - ROOM)
+    const right = Math.min(host.clientWidth, box.right - origin.left + ROOM)
+    Object.assign(mark.style, {
+      top: `${box.top - origin.top - ROOM / 2}px`,
+      left: `${left}px`,
+      width: `${right - left}px`,
+      height: `${box.height + ROOM}px`,
+    })
+    frame = requestAnimationFrame(place)
+  }
+  place()
   host.append(mark)
-  const timer = setTimeout(() => mark.remove(), LOCATED_DURATION)
+  const stop = () => {
+    cancelAnimationFrame(frame)
+    mark.remove()
+  }
+  const timer = setTimeout(stop, LOCATED_DURATION)
   return () => {
     clearTimeout(timer)
-    mark.remove()
+    stop()
   }
 }
 
@@ -123,7 +139,7 @@ export function useSearchJump(jump: SearchJump | null, shownId: number | null, r
       }
       stops.push(whenThere(screen, find, block => {
         stops.push(scrollToMiddle(block))
-        stops.push(markOver(block, editor()!))
+        stops.push(markOver(find, editor()!))
       }))
     }
     return () => stops.forEach(stop => stop())
