@@ -28,7 +28,7 @@ test('a match opens at its place, and Back comes back with the query kept', asyn
   await paragraph.and(page.locator('[data-located]')).waitFor()
   assert.equal(await paragraph.evaluate(element => element === document.activeElement), true, 'the paragraph has the focus')
 
-  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await main.getByRole('heading', { name: 'Weekly sync' }).waitFor()
   assert.equal(await page.getByRole('searchbox', { name: 'Search transcripts' }).inputValue(), 'empty state')
 })
@@ -51,5 +51,10 @@ test('a match in a note opens the Notes tab at its paragraph', async t => {
 
   const inspector = page.getByRole('region', { name: 'Inspector' })
   await inspector.getByRole('tab', { name: 'Notes', selected: true }).waitFor()
-  await inspector.locator('[data-located]', { hasText: 'Mark drafts the onboarding copy' }).waitFor()
+  // The mark is a box laid over the block, outside the editor's own document.
+  const mark = inspector.locator('[data-located-mark]')
+  await mark.waitFor({ state: 'attached' })
+  const block = inspector.getByRole('paragraph').filter({ hasText: 'Mark drafts the onboarding copy' })
+  const [over, under] = await Promise.all([mark.boundingBox(), block.boundingBox()])
+  assert.ok(over && under && Math.abs(over.y - under.y) < 2 && Math.abs(over.height - under.height) < 2, 'the mark covers the block')
 })

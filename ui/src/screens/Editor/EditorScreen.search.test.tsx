@@ -89,9 +89,8 @@ describe('opening a hit of the search', () => {
     const weekly = await searchRedesign()
     await userEvent.click(within(weekly).getAllByRole('option').find(option => option.textContent?.includes('Note'))!)
     await waitFor(() => expect(within(inspector()).getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected')).toBe('true'))
-    await waitFor(() => {
-      const located = inspector().querySelector('[data-located]')
-      expect(located?.textContent).toBe('Ship the import fix before the redesign')
-    })
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    await waitFor(() => expect(inspector().querySelector('[data-located-mark]')).not.toBeNull())
+    expect(scrolled.mock.contexts.some(element => (element as Element).textContent === 'Ship the import fix before the redesign')).toBe(true)
   })
 })

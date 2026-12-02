@@ -42,26 +42,57 @@ export function noteBlock(editor: Element, block: number): HTMLElement | null {
   return blocks[block] ?? null
 }
 
-// Scrolls the place to the middle of its list and marks it for a moment. A turn off
-// screen counts with an estimated height until it is drawn, so the scroll is taken
-// again once the turns around the place have been drawn.
-function reveal(element: HTMLElement): () => void {
+// Scrolls the place to the middle of its list. A turn off screen counts with an
+// estimated height until it is drawn, so the scroll is taken again once the turns
+// around the place have been drawn.
+function scrollToMiddle(element: HTMLElement): () => void {
   element.scrollIntoView({ block: 'center' })
   let frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() => element.scrollIntoView({ block: 'center' }))
   })
+  return () => cancelAnimationFrame(frame)
+}
+
+// Marks a paragraph of the transcript for a moment: React leaves an attribute it
+// does not render alone.
+function markElement(element: HTMLElement): () => void {
   element.dataset.located = ''
   const timer = setTimeout(() => { delete element.dataset.located }, LOCATED_DURATION)
   return () => {
-    cancelAnimationFrame(frame)
     clearTimeout(timer)
     delete element.dataset.located
   }
 }
 
+// Marks a block of the note for a moment. The note's editor draws its document
+// again when anything inside it changes, an attribute included, so the mark is a
+// box of its own over the block, in the editor's wrapper, which scrolls with it.
+function markOver(block: HTMLElement, editor: Element): () => void {
+  const host = editor.parentElement
+  if (!host) return () => {}
+  const box = block.getBoundingClientRect()
+  const origin = host.getBoundingClientRect()
+  const mark = document.createElement('div')
+  mark.dataset.locatedMark = ''
+  mark.setAttribute('aria-hidden', 'true')
+  Object.assign(mark.style, {
+    top: `${box.top - origin.top}px`,
+    left: `${box.left - origin.left}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+  })
+  host.append(mark)
+  const timer = setTimeout(() => mark.remove(), LOCATED_DURATION)
+  return () => {
+    clearTimeout(timer)
+    mark.remove()
+  }
+}
+
 // Takes the editor to a hit of the search: a segment's paragraph, with the player at
 // its start and not playing; a block of the note, in the note that shows; for a title,
-// nothing but the recording, which the screen has opened. A jump is taken once: Back and Forward to its recording later show it as it was left.
+// nothing but the recording, which the screen has opened. A jump is taken once:
+// Back and Forward to its recording later show it as it was left.
 export function useSearchJump(jump: SearchJump | null, shownId: number | null, root: RefObject<HTMLElement | null>, playback: Playback) {
   const taken = useRef<number | null>(null)
   useEffect(() => {
@@ -74,15 +105,19 @@ export function useSearchJump(jump: SearchJump | null, shownId: number | null, r
       stops.push(seekOnceLoaded(playback, jump.start))
       const selector = `[data-segment-start="${CSS.escape(String(jump.start))}"]`
       stops.push(whenThere(screen, () => screen.querySelector<HTMLElement>(selector), paragraph => {
-        stops.push(reveal(paragraph))
+        stops.push(scrollToMiddle(paragraph), markElement(paragraph))
         paragraph.focus({ preventScroll: true })
       }))
     } else {
+      const editor = () => screen.querySelector('.ProseMirror')
       const find = () => {
-        const editor = screen.querySelector('.ProseMirror')
-        return editor ? noteBlock(editor, jump.block) : null
+        const found = editor()
+        return found ? noteBlock(found, jump.block) : null
       }
-      stops.push(whenThere(screen, find, block => stops.push(reveal(block))))
+      stops.push(whenThere(screen, find, block => {
+        stops.push(scrollToMiddle(block))
+        stops.push(markOver(block, editor()!))
+      }))
     }
     return () => stops.forEach(stop => stop())
   }, [jump, shownId, root, playback])

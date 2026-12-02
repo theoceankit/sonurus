@@ -1,4 +1,6 @@
 .editor {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -156,11 +158,14 @@
   position: fixed;
 }
 
-/* The block a search result led to, for a moment (--duration-located): marked as the
-   transcript marks a paragraph. */
-.editor :global([data-located]) {
+/* The block a search result led to, for a moment (--duration-located): a box over
+   it, outside the editor's document, which would draw an attribute away. The
+   wrapper is its frame; it scrolls with the note, and the box lies under the text. */
+.editor > :global([data-located-mark]) {
+  position: absolute;
+  z-index: -1;
   border-radius: var(--radius-md);
   background: var(--color-accent-bg);
   box-shadow: 0 0 0 var(--space-1) var(--color-accent-bg), 0 0 0 calc(var(--space-1) + var(--border-width-default)) var(--color-accent-border);
-  transition: background-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+  pointer-events: none;
 }
