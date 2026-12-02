@@ -138,3 +138,22 @@ describe('filters', () => {
     expect(within(panel()).getByRole('button', { name: 'Date: Last 7 days' })).toBeTruthy()
   })
 })
+
+describe('the caret', () => {
+  test('stands after the query as the panel opens, and a later focus keeps a selection', async () => {
+    setup()
+    await typeQuery('release')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(queryPanel()).toBeNull())
+    await userEvent.click(titlebarField())
+    await waitFor(() => expect(document.activeElement).toBe(panelField()))
+    expect(panelField().selectionStart).toBe('release'.length)
+    // Back from a chip with the text selected, typing replaces it.
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Date' }))
+    await userEvent.keyboard('{Escape}')
+    panelField().focus()
+    panelField().select()
+    await userEvent.keyboard('zeppelin')
+    expect(panelField().value).toBe('zeppelin')
+  })
+})

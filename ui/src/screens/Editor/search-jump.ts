@@ -2,6 +2,9 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { seekOnceLoaded, type Playback } from '../../media/playback'
 import type { SearchTarget } from '../../search/TitlebarSearch'
 import { LOCATED_DURATION } from '../../styles/motion'
+import { scaleValue } from '../../styles/scale'
+
+const ROOM = scaleValue('--space-1')
 
 // A hit of the search to show once its recording is open. Each one is a new object,
 // so the same hit can be opened again.
@@ -75,11 +78,15 @@ function markOver(block: HTMLElement, editor: Element): () => void {
   const mark = document.createElement('div')
   mark.dataset.locatedMark = ''
   mark.setAttribute('aria-hidden', 'true')
+  // A step of room around the text, as a paragraph of the transcript has, but no
+  // further than the wrapper, whose scroll area would cut the ring.
+  const left = Math.max(0, box.left - origin.left - ROOM)
+  const right = Math.min(host.clientWidth, box.right - origin.left + ROOM)
   Object.assign(mark.style, {
-    top: `${box.top - origin.top}px`,
-    left: `${box.left - origin.left}px`,
-    width: `${box.width}px`,
-    height: `${box.height}px`,
+    top: `${box.top - origin.top - ROOM / 2}px`,
+    left: `${left}px`,
+    width: `${right - left}px`,
+    height: `${box.height + ROOM}px`,
   })
   host.append(mark)
   const timer = setTimeout(() => mark.remove(), LOCATED_DURATION)

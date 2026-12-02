@@ -145,7 +145,15 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
           sideOffset={OVER_FIELD}
           collisionPadding={EDGE}
           aria-label="Search"
-          onOpenAutoFocus={() => { leftForHit.current = false }}
+          // The panel's field takes the focus with the caret after the query, once, as
+          // the panel opens: a later focus, as from a chip, keeps what is selected.
+          onOpenAutoFocus={event => {
+            event.preventDefault()
+            leftForHit.current = false
+            const input = (event.currentTarget as HTMLElement).querySelector('input')
+            input?.focus()
+            input?.setSelectionRange(input.value.length, input.value.length)
+          }}
           // The field of the title bar is under the panel: a press there is not outside.
           onInteractOutside={event => {
             if (anchor.current?.contains(event.target as Node)) event.preventDefault()
@@ -162,7 +170,6 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
             field={(
               <SearchField
                 bare
-                autoFocus
                 clearOnEscape={false}
                 value={query}
                 onValueChange={value => {
@@ -177,7 +184,6 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
                 aria-controls={listId}
                 aria-activedescendant={shownActive ? `${listId}-${shownActive}` : undefined}
                 onKeyDown={onKeyDown}
-                onFocus={event => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
               />
             )}
             state={state}
