@@ -1,5 +1,5 @@
 import type {
-  AudioSource, DataResetSummary, GpuStatus, HandleFormat, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem,
+  AudioSource, DataResetSummary, GpuStatus, HandleFormat, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
 } from './types'
 import type { GpuDownloadEvent, GpuRestartAnswer } from './gpu-events'
 import type { ModelDownloadEvent } from './model-download-events'
@@ -36,6 +36,10 @@ export type NewQueueJob = { audioPath: string; whisperModel: string | null; lang
 
 // A finished recording to transcribe again, as a new one would be.
 export type TranscribeAgain = { whisperModel: string | null; language: string | null; diarize?: boolean }
+
+// A search: the query, at least two characters; a speaker by handle; local days
+// YYYY-MM-DD, both included; a page of recordings.
+export type SearchParams = { q: string; speaker?: string; from?: string; to?: string; limit?: number; offset?: number }
 
 // Bars evenly over a stretch of a recording, in seconds.
 export type WaveformStretch = { bars: number; start: number; end: number }
@@ -78,6 +82,9 @@ export interface ApiClient {
   confirmPossibleMatch(transcriptId: number, speakerId: string): Promise<void>
   unconfirmPossibleMatch(transcriptId: number, speakerId: string): Promise<void>
   listSpeakers(): Promise<Speaker[]>
+  // Recordings by the text of their segments, their title and their note. A query or a
+  // filter the backend cannot run is refused with a 400 and a message for the user.
+  search(params: SearchParams): Promise<SearchResponse>
   // A handle in the update is set by hand; an empty one goes back to the one made from
   // the name. A refused handle (code handle_taken, handle_invalid, handle_needs_name)
   // changes nothing.

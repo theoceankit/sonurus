@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
 import { useApi } from './ApiProvider'
-import { ApiError, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
+import { ApiError, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
 import type { HandleFormat, Note, NoteDocument, QueueJob, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
 import { announceMentionChange } from './note-mentions'
 
@@ -34,7 +34,34 @@ export const queryKeys = {
   micInputs: ['micInputs'],
   micWatch: ['micWatch'],
   connected: ['connected'],
+  // Read only while the search panel is open: stale at once, so opening it again
+  // asks again, after whatever was edited meanwhile.
+  search: ({ q, speaker, from, to }: SearchFilters) => ['search', q, speaker ?? null, from ?? null, to ?? null],
 } satisfies Record<string, QueryKey | ((...args: never[]) => QueryKey)>
+
+export type SearchFilters = Omit<SearchParams, 'limit' | 'offset'>
+
+// Recordings come in pages of this many.
+export const SEARCH_PAGE = 20
+
+// What the query and filters find, a page at a time. Nothing is asked for while the
+// panel is closed or for less than two characters; a new query keeps the last results
+// on the screen until its own come.
+export function useSearch(filters: SearchFilters, open: boolean) {
+  const api = useApi()
+  const params = { ...filters, q: filters.q.trim() }
+  return useInfiniteQuery({
+    queryKey: queryKeys.search(params),
+    queryFn: ({ pageParam }) => api.search({ ...params, limit: SEARCH_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((count, page) => count + page.recordings.length, 0)
+      return loaded < last.total_recordings && last.recordings.length > 0 ? loaded : undefined
+    },
+    enabled: open && params.q.length >= 2,
+    placeholderData: keepPreviousData,
+  })
+}
 
 export function useTranscripts() {
   const api = useApi()
