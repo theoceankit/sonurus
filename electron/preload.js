@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
-// Expose only the file dialog — fetch and WebSocket work natively in the renderer.
+// What the page may ask of the main process (docs/ui/electron/overview.md → IPC bridge).
+// The backend's REST and WebSocket API needs no bridge: the page reaches it directly.
 contextBridge.exposeInMainWorld('electronAPI', {
   getPlatform:     () => ipcRenderer.invoke('get-platform'),
   getAppVersion:   () => ipcRenderer.invoke('get-app-version'),

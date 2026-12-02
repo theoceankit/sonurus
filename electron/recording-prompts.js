@@ -1,8 +1,7 @@
 // What the main process does when the backend says a call may have started or ended
 // (mic_app_active, call_ended over WS /ws/queue): a notification, an automatic stop
 // or nothing, by the notification settings in settings.json.
-const fs = require('fs')
-const path = require('path')
+const { readAppState, updateAppState } = require('./app-state')
 
 // The same values as in DEFAULT_SETTINGS (electron/main.js): a settings file saved
 // before these keys existed takes them.
@@ -59,17 +58,9 @@ function stopOutcome(event, title) {
 const stopTimedOut = title => ({ title: 'Recording stopped', body: `${title}. Open Sonorus to see whether it was saved.` })
 
 // The apps that held a microphone long enough to suggest a recording, for the list
-// of Settings → Notifications. Kept in app-state.json of the main process, as
-// settings.json is rewritten whole by the renderer.
-function readState(statePath) {
-  try {
-    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'))
-    return state && typeof state === 'object' ? state : {}
-  } catch { return {} }
-}
-
+// of Settings → Notifications. Kept in app-state.json (electron/app-state.js).
 function micApps(statePath) {
-  const apps = readState(statePath).micApps
+  const apps = readAppState(statePath).micApps
   return Array.isArray(apps) ? apps.filter(a => a && typeof a.id === 'string').map(a => ({ id: a.id, name: String(a.name ?? a.id) })) : []
 }
 
@@ -79,10 +70,7 @@ function rememberMicApp(statePath, { app_id, name }) {
   const at = apps.findIndex(a => a.id === app_id)
   if (at >= 0) apps[at] = entry
   else apps.push(entry)
-  try {
-    fs.mkdirSync(path.dirname(statePath), { recursive: true })
-    fs.writeFileSync(statePath, JSON.stringify({ ...readState(statePath), micApps: apps }), 'utf8')
-  } catch { /* remembered next time */ }
+  updateAppState(statePath, state => ({ ...state, micApps: apps }))
 }
 
 // Windows shows a notification only for an app with an AppUserModelID. The

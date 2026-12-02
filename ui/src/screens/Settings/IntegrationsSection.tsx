@@ -10,8 +10,8 @@ import styles from './Settings.module.css'
 
 const SWITCH = 'Let AI agents use Sonorus'
 // The backend listens on this port only (electron/backend.js).
-export const MCP_ADDRESS = 'http://127.0.0.1:8000/mcp'
-export const CLAUDE_CODE_COMMAND = `claude mcp add --transport http --scope user sonorus ${MCP_ADDRESS}`
+const MCP_ADDRESS = 'http://127.0.0.1:8000/mcp'
+const CLAUDE_CODE_COMMAND = `claude mcp add --transport http --scope user sonorus ${MCP_ADDRESS}`
 
 async function copy(text: string) {
   try {

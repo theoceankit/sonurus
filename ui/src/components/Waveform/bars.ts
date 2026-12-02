@@ -2,7 +2,7 @@ export const BAR_COUNT = { large: 120, small: 26 }
 
 // Before the levels of the audio are there, or when they cannot be: a flat row
 // that says nothing about the audio.
-export const FLAT_LEVEL = 0.25
+const FLAT_LEVEL = 0.25
 
 export const FLAT_HEIGHTS = {
   large: Array<number>(BAR_COUNT.large).fill(FLAT_LEVEL),

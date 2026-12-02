@@ -31,7 +31,7 @@ The section's store and view are in `ui/src/settings/gpu.ts` ([Settings](setting
 
 An installed pack can always be removed, also when the GPU no longer qualifies (e.g. after a driver downgrade). No other screen offers the download.
 
-Like model downloads, the download and a pending restart belong to the app, not to the Settings page: leaving Settings keeps them going (`subscribeGpu()` / the card's `_cleanup` only stop listening). A failed download shows a toast with the reason (e.g. "GPU download failed: Not enough disk space: 11.8 GB needed, 5.0 GB free").
+Like model downloads, the download and a pending restart belong to the app, not to the Settings page: leaving Settings keeps them going. The state lives in one store per API client (`gpuFor()` in `ui/src/settings/gpu.ts`); the GPU section only subscribes to it through `useGpu()`, and closing it only stops listening. A failed download shows a toast with the reason (e.g. "GPU download failed: Not enough disk space: 11.8 GB needed, 5.0 GB free").
 
 ---
 

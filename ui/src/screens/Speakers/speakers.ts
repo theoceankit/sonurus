@@ -3,7 +3,7 @@ import { normalizeHandle } from './handles'
 
 export type SpeakersCategory = 'all' | 'named' | 'unnamed'
 
-export const UNNAMED_SPEAKER = 'Unnamed speaker'
+const UNNAMED_SPEAKER = 'Unnamed speaker'
 
 // Names that differ only by case or spaces are the same name.
 const nameKey = (name: string | null | undefined) => (name ?? '').trim().replace(/\s+/g, ' ').toLowerCase()

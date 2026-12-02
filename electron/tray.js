@@ -3,8 +3,7 @@
 // window. The app quits from the tray menu (or Cmd+Q on macOS), asking first while a
 // recording or a transcription runs. Without a tray, closing the window quits as before.
 
-const fs = require('fs')
-const path = require('path')
+const { readAppState, updateAppState } = require('./app-state')
 
 // What the window's close button does: 'destroy' the window and stay in the tray, or
 // 'quit'. closeToTray is the setting of settings.json, on unless it says false.
@@ -120,22 +119,9 @@ async function confirmQuit({ queue, ask, stopRecording, sleep, now = Date.now, t
   return true
 }
 
-// The notice of the first close: kept in a file of the main process, as settings.json
-// is rewritten whole by the renderer.
-function readState(statePath) {
-  try {
-    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'))
-    return state && typeof state === 'object' ? state : {}
-  } catch { return {} }
-}
+// The notice of the first close, kept in app-state.json (electron/app-state.js).
+const trayHintShown = statePath => readAppState(statePath).trayHintShown === true
 
-const trayHintShown = statePath => readState(statePath).trayHintShown === true
-
-function rememberTrayHint(statePath) {
-  try {
-    fs.mkdirSync(path.dirname(statePath), { recursive: true })
-    fs.writeFileSync(statePath, JSON.stringify({ ...readState(statePath), trayHintShown: true }), 'utf8')
-  } catch { /* shown again next time */ }
-}
+const rememberTrayHint = statePath => updateAppState(statePath, state => ({ ...state, trayHintShown: true }))
 
 module.exports = { closeAction, quitQuestion, trayMenu, trayRecordingState, trayIcon, trayAvailable, confirmQuit, trayHintShown, rememberTrayHint }

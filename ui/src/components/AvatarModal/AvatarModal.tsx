@@ -16,10 +16,10 @@ import { Stack } from '../Stack/Stack'
 import styles from './AvatarModal.module.css'
 import { useFileDrop } from './file-drop'
 
-export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 // Of the picture as chosen; what is kept is a small square.
 export const PHOTO_MAX_BYTES = 20 * 1024 * 1024
-export const PHOTO_FORMATS = 'JPEG, PNG or WebP, up to 20 MB.'
+const PHOTO_FORMATS = 'JPEG, PNG or WebP, up to 20 MB.'
 
 // Why a chosen file cannot be a photo, or undefined.
 export function photoProblem(file: Pick<File, 'type' | 'size'>): string | undefined {

@@ -14,7 +14,7 @@ const failure = (error: unknown) => (error instanceof ApiError && error.status =
   ? 'the backend is not reachable'
   : error instanceof Error ? error.message : String(error))
 
-export const NOTE_CONFLICT_MESSAGE = 'Notes changed elsewhere while you typed: both versions of a paragraph are kept'
+const NOTE_CONFLICT_MESSAGE = 'Notes changed elsewhere while you typed: both versions of a paragraph are kept'
 
 // One saver for the notes of the screen: it saves about a second after typing stops,
 // and at once when the recording shown changes, when the screen goes and before the

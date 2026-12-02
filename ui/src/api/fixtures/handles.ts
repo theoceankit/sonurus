@@ -4,7 +4,7 @@ import type { HandleFormat } from '../types'
 // so stories and tests see what the app shows. The app itself never makes a handle:
 // the backend does.
 
-export const MAX_HANDLE_LENGTH = 32
+const MAX_HANDLE_LENGTH = 32
 
 const CYRILLIC: Record<string, string> = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', к: 'k',

@@ -6,7 +6,7 @@ import { languageName } from './languages'
 // built-in default: with no Whisper model installed there is none. The UI works
 // the default out from GET /models every time and does not save it.
 
-export const MODEL_HISTORY_LIMIT = 5
+const MODEL_HISTORY_LIMIT = 5
 
 export type SavedModel = { transcribeModel: string | null; transcribeModelHistory: readonly string[] }
 

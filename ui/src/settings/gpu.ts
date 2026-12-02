@@ -14,7 +14,7 @@ import { toast } from '../components/Toast/toast-store'
 // for a transcription, a recording or a download, asked again every pollMs); then the
 // main process restarts it and applies the change (electron/gpu-pack.js).
 
-export const GPU_RESTART_POLL_MS = 3000
+const GPU_RESTART_POLL_MS = 3000
 
 export type GpuDownload = { pct: number; phase: 'download' | 'install' }
 
