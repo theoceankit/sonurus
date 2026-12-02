@@ -4,8 +4,7 @@
 // refusal goes to the log and is kept for Settings → Notifications until a notification
 // shows again.
 
-const fs = require('fs')
-const path = require('path')
+const { readAppState, updateAppState } = require('./app-state')
 
 const UNSUPPORTED = 'notifications are not supported on this system'
 
@@ -52,28 +51,19 @@ function createNotifier({ Notification, log, onRefused, onShown }) {
   return { notify, onScreen: () => kept.size }
 }
 
-function readState(statePath) {
-  try {
-    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'))
-    return state && typeof state === 'object' ? state : {}
-  } catch { return {} }
-}
-
 // The last refusal, { title, error }, or null.
 function notificationRefusal(statePath) {
-  const refusal = readState(statePath).notificationRefusal
+  const refusal = readAppState(statePath).notificationRefusal
   if (!refusal || typeof refusal !== 'object' || typeof refusal.error !== 'string') return null
   return { title: String(refusal.title ?? ''), error: refusal.error }
 }
 
-// Kept in app-state.json; null clears it.
+// Kept in app-state.json (electron/app-state.js); null clears it. A failed write
+// loses nothing: the log still has it.
 function rememberNotificationRefusal(statePath, refusal) {
-  const { notificationRefusal: _old, ...rest } = readState(statePath)
-  const state = refusal ? { ...rest, notificationRefusal: { title: refusal.title, error: refusal.error } } : rest
-  try {
-    fs.mkdirSync(path.dirname(statePath), { recursive: true })
-    fs.writeFileSync(statePath, JSON.stringify(state), 'utf8')
-  } catch { /* the log still has it */ }
+  updateAppState(statePath, ({ notificationRefusal: _old, ...rest }) => (
+    refusal ? { ...rest, notificationRefusal: { title: refusal.title, error: refusal.error } } : rest
+  ))
 }
 
 module.exports = { createNotifier, notificationRefusal, rememberNotificationRefusal }
