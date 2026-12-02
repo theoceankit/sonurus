@@ -76,13 +76,6 @@ type SearchPanelProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
 // How near the end of the list the next recordings are asked for.
 const LOAD_AHEAD = 160
 
-const EXAMPLES: [string, string][] = [
-  ['launch', 'Words, found by their beginning'],
-  ['"release notes"', 'A phrase, word for word'],
-  ['budget OR cost', 'Either of the words'],
-  ['launch NOT beta', 'Without a word'],
-]
-
 function Message({ children }: { children: ReactNode }) {
   return <div className={styles.message}>{children}</div>
 }
@@ -95,7 +88,7 @@ export function SearchPanel({
 }: SearchPanelProps) {
   const [menu, setMenu] = useState<'speaker' | 'date' | null>(initialMenu ?? null)
   const { area, scrollRef, top, bottom } = useScrollEdges()
-  const filters = [speakerFilter?.name, dateFilter && dateFilterLabel(dateFilter)].filter(Boolean).join(', ')
+  const filtered = speakerFilter !== null || dateFilter !== null
   const shownSuggestions = speakerFilter ? [] : suggestions
 
   const scrolled = (event: UIEvent<HTMLDivElement>) => {
@@ -110,14 +103,6 @@ export function SearchPanel({
       body = (
         <Message>
           <span className={styles.lead}>Search transcripts, titles and notes</span>
-          <dl className={styles.examples}>
-            {EXAMPLES.map(([example, meaning]) => (
-              <div key={example} className={styles.example}>
-                <dt><code className={styles.code}>{example}</code></dt>
-                <dd>{meaning}</dd>
-              </div>
-            ))}
-          </dl>
         </Message>
       )
       break
@@ -128,8 +113,7 @@ export function SearchPanel({
       body = (
         <Message>
           <span className={styles.lead}>No matches for "{query.trim()}"</span>
-          {filters && <span className={styles.detail}>With the filters {filters}</span>}
-          {filters && (
+          {filtered && (
             <Button size="small" onClick={() => { onSpeakerFilter(null); onDateFilter(null) }}>Clear filters</Button>
           )}
         </Message>

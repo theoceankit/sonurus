@@ -10,13 +10,13 @@ The search of the title bar (`ui/src/search/`): recordings found by the text of 
 
 The field in the middle of the title bar is `TitlebarSearch`, which `EditorScreen` gives to `Titlebar` as its `search`. A click in it, the focus coming to it, typing in it, or Ctrl K (⌘K on macOS) from anywhere in the main window opens the panel. The shortcut goes by the key's place, so it works on any layout (`isSearchShortcut()` in `search-keys.ts`); it is heard on the window on the way down, a text field in focus included, and not while a modal window is open.
 
-The panel (`SearchPanel`, a Radix Popover) opens over the field and grows out of it, as in Slack: its own field is at its top and stands exactly where the field of the title bar was, wider (`--size-search-panel`) and centred on it, with the focus in it and the caret at the end of the query. Under it come the filters, the speakers the query names, and the results, which scroll under the filters up to `--size-search-results`. The editor stays where it is under the panel.
+The panel (`SearchPanel`, a Radix Popover) opens over the field and grows out of it, as in Slack: its own field is at its top and stands exactly where the field of the title bar was, wider (`--size-search-panel`) and centred on it, with the focus in it and the caret at the end of the query. Under it come the filters, the speakers the query names, and the results, which scroll under the filters up to `--size-search-results`. The editor stays where it is under the panel. The panel lies over the title bar, which drags the window, and is wider than the field there, so it is `no-drag` itself: otherwise the pointer would drag the window under its far ends, its field's clear button among them.
 
 The panel closes on Escape, on a press outside it, and when a match is opened. A press in the field of the title bar, which is under the panel, is not outside. Escape closes the panel and gives the focus back to the field of the title bar without opening it again; a second Escape there clears the query, as in any filled search field. The panel's own field leaves Escape to the panel (`clearOnEscape={false}`), and a filter's menu open in the panel takes the first Escape for itself. The query and the filters stay after the panel closes, until they are cleared: opening the panel again shows the same search.
 
 ## The query
 
-What is typed is sent after typing rests for `--delay-search` (250 ms), from two characters, as the backend takes it. Under two characters the panel says what the query language does, with an example of each: words found by their beginning, a phrase in quotes, `OR`, `NOT`; nothing is asked for. While a new query is on its way, the results of the last one stay.
+What is typed is sent after typing rests for `--delay-search` (250 ms), from two characters, as the backend takes it. Under two characters the panel says what can be searched, transcripts, titles and notes, and nothing is asked for. While a new query is on its way, the results of the last one stay.
 
 `useSearch()` in `ui/src/api/queries.ts` reads `GET /search` a page of 20 recordings at a time (`useInfiniteQuery`). It asks only while the panel is open, and its answers are stale at once, so opening the panel again asks again, after whatever was edited meanwhile; no edit in the app has to tell the search.
 
@@ -26,7 +26,7 @@ Recordings with matches, newest first, each with its title, the number of its ma
 
 The next recordings are asked for as the list scrolls near its end (a scroll handler: neither jsdom nor a hidden window has an IntersectionObserver). Loading more says so at the end of the list; a failure there is a line with Retry, and the recordings already shown stay.
 
-The panel also says, in place of the results: that it is searching, for the first answer; that nothing was found, with the filters in force and Clear filters; the backend's own words when it refuses the query or a filter (`400`); that the backend does not answer, with Retry.
+The panel also says, in place of the results: that it is searching, for the first answer; that nothing was found, with Clear filters while a filter is on; the backend's own words when it refuses the query or a filter (`400`); that the backend does not answer, with Retry.
 
 `search-state.ts` works out all of this from the query and the answers, so it is tested without a screen: `panelState()`, `panelRecording()` (dates and times written as the app writes them), `dateRange()`, `moveActive()`.
 
