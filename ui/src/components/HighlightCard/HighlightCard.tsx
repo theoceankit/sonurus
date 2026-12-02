@@ -4,9 +4,9 @@ import { ExitSignal } from '../../presence'
 import { Button } from '../Button/Button'
 import { Inline } from '../Inline/Inline'
 import { Stack } from '../Stack/Stack'
+import { Toolbar, ToolbarDivider, ToolbarItem } from '../Toolbar/Toolbar'
+import { cx } from '../../styles/cx'
 import styles from './HighlightCard.module.css'
-
-const SAVE_KEY = /mac/i.test(navigator.platform) ? '⌘↵' : 'Ctrl+Enter'
 
 interface HighlightCardProps {
   // The highlighted piece it stands by.
@@ -28,6 +28,8 @@ interface HighlightCardProps {
 }
 
 // The comment of a highlight, opened by a click on it: plain text, several lines.
+// Without the field it is a bar like the one over selected text, with the comment above
+// its buttons and as wide as they are.
 export function HighlightCard({
   anchor, open = true, comment, editing: startEditing = false, readOnly, onSaveComment, onDeleteComment, onRemoveHighlight, onClose, onExited, preview,
 }: HighlightCardProps) {
@@ -44,7 +46,7 @@ export function HighlightCard({
       sideOffset={6}
       collisionPadding={8}
       aria-label="Highlight"
-      className={styles.card}
+      className={cx(styles.card, editing && styles.editing)}
       // A press on the piece it stands by is the click that opened it.
       onInteractOutside={event => { if (anchor.contains(event.target as Node)) event.preventDefault() }}
       onOpenAutoFocus={event => { if (!editing) event.preventDefault() }}
@@ -69,25 +71,25 @@ export function HighlightCard({
             />
           )
         : (
-            <Stack gap={2} align="stretch">
+            <>
               {comment
                 ? <p className={styles.comment}>{comment}</p>
-                : readOnly && <p className={styles.empty}>No comment</p>}
+                : readOnly && <p className={cx(styles.comment, styles.empty)}>No comment</p>}
               {!readOnly && (
-                <Inline gap={1} wrap>
+                <Toolbar label="Highlight" variant="flat">
                   {comment
                     ? (
                         <>
-                          <Button variant="ghost" size="small" onClick={() => setEditing(true)}>Edit</Button>
-                          <Button variant="ghost" size="small" onClick={onDeleteComment}>Delete comment</Button>
+                          <ToolbarItem><Button variant="toolbar" icon="edit" onClick={() => setEditing(true)}>Edit</Button></ToolbarItem>
+                          <ToolbarItem><Button variant="toolbar" icon="delete" onClick={onDeleteComment}>Delete comment</Button></ToolbarItem>
                         </>
                       )
-                    : <Button variant="ghost" size="small" icon="comment" onClick={() => setEditing(true)}>Add a comment</Button>}
-                  <span className={styles.spacer} />
-                  <Button variant="ghost" size="small" onClick={onRemoveHighlight}>Remove highlight</Button>
-                </Inline>
+                    : <ToolbarItem><Button variant="toolbar" icon="comment" onClick={() => setEditing(true)}>Comment</Button></ToolbarItem>}
+                  <ToolbarDivider />
+                  <ToolbarItem><Button variant="toolbar" icon="highlight" onClick={onRemoveHighlight}>Remove highlight</Button></ToolbarItem>
+                </Toolbar>
               )}
-            </Stack>
+            </>
           )}
     </Popover.Content>
   )
@@ -115,6 +117,7 @@ function CommentField({ comment, onSave, onCancel }: CommentFieldProps) {
     node.setSelectionRange(node.value.length, node.value.length)
   }, [])
 
+  // Ctrl+Enter (⌘↵) saves too, as in a paragraph, without a hint for it.
   const save = () => onSave(value.trim() ? value.trim() : null)
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -129,13 +132,12 @@ function CommentField({ comment, onSave, onCancel }: CommentFieldProps) {
         ref={area}
         aria-label="Comment"
         placeholder="Add a comment"
-        rows={3}
+        rows={2}
         className={styles.area}
         value={value}
         onChange={event => setValue(event.target.value)}
       />
-      <Inline gap={2}>
-        <span className={styles.hint}>{SAVE_KEY} to save</span>
+      <Inline gap={2} justify="end">
         <Button variant="secondary" size="small" onClick={onCancel}>Cancel</Button>
         <Button variant="primary" size="small" onClick={save}>Save</Button>
       </Inline>

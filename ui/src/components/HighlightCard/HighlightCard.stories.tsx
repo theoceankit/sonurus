@@ -35,7 +35,7 @@ function Shown(props: { comment: string | null; editing?: boolean; readOnly?: bo
 export const WithComment: Story = { render: () => <Shown comment={COMMENT} /> }
 // On one without: a way to add it.
 export const NoComment: Story = { render: () => <Shown comment={null} /> }
-// Comment on the selection bar, or Add a comment: the field.
+// Comment on the selection bar or on the card: the field.
 export const Editing: Story = { render: () => <Shown comment={null} editing /> }
 // Edit of a comment there is.
 export const EditingComment: Story = { render: () => <Shown comment={COMMENT} editing /> }

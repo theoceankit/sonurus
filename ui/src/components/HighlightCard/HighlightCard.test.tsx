@@ -19,9 +19,15 @@ describe('HighlightCard', () => {
     expect(screen.getAllByRole('button').map(node => node.textContent!.trim())).toEqual(['Edit', 'Delete comment', 'Remove highlight'])
   })
 
+  test('its buttons are a toolbar, as over selected text', () => {
+    setup()
+    expect(screen.getByRole('toolbar', { name: 'Highlight' })).toBeTruthy()
+    expect(screen.getAllByRole('button').map(node => node.textContent!.trim())).toEqual(['Comment', 'Remove highlight'])
+  })
+
   test('without a comment it offers to add one', () => {
     const actions = setup()
-    fireEvent.click(button('Add a comment'))
+    fireEvent.click(button('Comment'))
     fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: '  First\nSecond  ' } })
     fireEvent.click(button('Save'))
     expect(actions.onSaveComment).toHaveBeenCalledWith('First\nSecond')
@@ -32,6 +38,7 @@ describe('HighlightCard', () => {
     const field = screen.getByRole('textbox', { name: 'Comment' }) as HTMLTextAreaElement
     expect(field.value).toBe('Old')
     expect(document.activeElement).toBe(field)
+    expect(screen.queryByText(/to save/)).toBeNull()
     fireEvent.change(field, { target: { value: '   ' } })
     fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true })
     expect(actions.onSaveComment).toHaveBeenCalledWith(null)

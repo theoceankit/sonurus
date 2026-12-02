@@ -216,7 +216,7 @@
 
   --size-menu: 240px;
   /* The card of a highlight's comment, and how tall its field grows before it scrolls. */
-  --size-highlight-card: 320px;
+  --size-highlight-card: 280px;
   --size-highlight-comment: 200px;
   --size-menu-compact: 176px;
   --size-menu-narrow: 96px;
