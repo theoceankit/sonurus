@@ -303,6 +303,14 @@ def test_deleting_the_recording_deletes_its_job(api):
     assert queue.job_for_transcript(weekly) is None
 
 
+def test_deleting_several_recordings_deletes_their_jobs(api):
+    client, queue, weekly, other = api
+    client.post(f"/transcripts/{weekly}/transcribe-again", json={"whisper_model": "small"})
+    assert client.post("/transcripts/delete", json={"ids": [weekly, other]}).status_code == 204
+    assert queue.job_for_transcript(weekly) is None
+    assert client.get("/transcripts").json() == []
+
+
 def test_a_job_over_a_recording_keeps_its_title_and_can_be_retried(api):
     client, queue, weekly, _ = api
     job = client.post(f"/transcripts/{weekly}/transcribe-again", json={"whisper_model": "small"}).json()

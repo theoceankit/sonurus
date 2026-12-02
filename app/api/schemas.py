@@ -105,6 +105,15 @@ class NoteConflictResponse(BaseModel):
     version: int | None
 
 
+class TranscriptIdsRequest(BaseModel):
+    """Several recordings at once, such as those selected in the sidebar."""
+    ids: list[int] = Field(min_length=1, max_length=10000)
+
+
+class TranscriptsOpenedRequest(TranscriptIdsRequest):
+    opened: bool
+
+
 class TranscriptUpdateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 

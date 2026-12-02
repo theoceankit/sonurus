@@ -159,6 +159,13 @@ class TranscriptStorageService:
             ).rowcount
         return bool(updated)
 
+    def set_opened_many(self, db_ids: list[int], opened: bool) -> None:
+        """Mark the transcripts opened or not, as the user asked. Unknown ids are skipped."""
+        with self._connect() as conn:
+            conn.executemany(
+                "UPDATE transcriptions SET opened = ? WHERE id = ?", [(int(opened), db_id) for db_id in db_ids]
+            )
+
     def update_segment_text(self, db_id: int, start: float, end: float, new_text: str) -> None:
         with self._connect() as conn:
             conn.execute(
@@ -176,14 +183,19 @@ class TranscriptStorageService:
         log.info(f"Deleted segment from transcription {db_id}")
 
     def delete(self, db_id: int) -> None:
+        self.delete_many([db_id])
+
+    def delete_many(self, db_ids: list[int]) -> None:
+        """Delete the transcripts and their segments in one transaction: all or none."""
         with self._connect() as conn:
-            conn.execute("DELETE FROM segments WHERE transcription_id = ?", (db_id,))
-            conn.execute("DELETE FROM speaker_matches WHERE transcription_id = ?", (db_id,))
-            conn.execute("DELETE FROM notes WHERE transcription_id = ?", (db_id,))
-            conn.execute("DELETE FROM transcriptions WHERE id = ?", (db_id,))
-            conn.execute("DELETE FROM search_titles WHERE rowid = ?", (db_id,))
-            search_index.index_note(conn, db_id, None)
-        log.info(f"DELETE transcription id={db_id} and its segments")
+            for db_id in db_ids:
+                conn.execute("DELETE FROM segments WHERE transcription_id = ?", (db_id,))
+                conn.execute("DELETE FROM speaker_matches WHERE transcription_id = ?", (db_id,))
+                conn.execute("DELETE FROM notes WHERE transcription_id = ?", (db_id,))
+                conn.execute("DELETE FROM transcriptions WHERE id = ?", (db_id,))
+                conn.execute("DELETE FROM search_titles WHERE rowid = ?", (db_id,))
+                search_index.index_note(conn, db_id, None)
+        log.info(f"DELETE transcriptions ids={db_ids} and their segments")
 
     # ── Notes ─────────────────────────────────────────────────────────────────
 

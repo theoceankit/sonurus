@@ -570,6 +570,14 @@ Marks the transcript as opened by the user. No body. Only this flag changes: spe
 
 Marks the transcript as not opened, as Mark as unread in the recordings list asks. No body. Only this flag changes, as with `POST`; calling it again is fine. Returns `204`, or `404` for an unknown id. The transcript is listed as new until `POST /transcripts/{id}/opened`.
 
+### `POST /transcripts/opened`
+
+```json
+{ "ids": [12, 15], "opened": true }
+```
+
+Marks several transcripts as opened (`true`) or not (`false`) at once, as Mark as read and Mark as unread do for recordings selected in the sidebar. Only this flag changes, as with `POST` and `DELETE /transcripts/{id}/opened`. Ids that are not there are skipped. `ids` holds at least one id. Returns `204`.
+
 ### `GET /transcripts/{id}/note`
 
 The note of the recording:
@@ -628,6 +636,14 @@ When the job is done the recording's segments, speaker matches, language and `di
 No body. Queues a recording transcribed without speakers (`diarized: false`) to have them identified (`kind: "identify_speakers"`). The job runs no Whisper: the recording's own text, edits included, is aligned again in its language, then diarized, and the segments are replaced as above, now `diarized: true`. The text stays word for word; a sentence may be cut where its speaker changes.
 
 It needs the diarization model and the alignment model of the recording's language, not a Whisper model: `400 diarization_model_missing` or `alignment_model_missing`. `409 transcript_already_diarized` for a recording with speakers, `409 transcript_without_language` for one without speech, `409 transcript_busy`, `404` unknown recording.
+
+### `POST /transcripts/delete`
+
+```json
+{ "ids": [12, 15, 18] }
+```
+
+Deletes several transcripts at once, as Delete in the menu of recordings selected in the sidebar asks. What goes is what `DELETE /transcripts/{id}` deletes for each: their jobs first, then the transcripts in one transaction: all of them or, on an error, none. Each speaker who appeared in any of them is recomputed once, after all are gone, and a recording of the app is deleted once no remaining transcript references it, also one the deleted transcripts shared. An id that is not there counts as already deleted, and one given twice counts once. `ids` holds at least one id. Returns `204`.
 
 ### `PATCH /transcripts/{id}/segments/{start}/text`
 
