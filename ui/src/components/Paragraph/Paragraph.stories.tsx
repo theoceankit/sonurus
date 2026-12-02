@@ -73,6 +73,8 @@ export const BarRunning: Story = { args: { playing: true, timing: at(0, false) }
 export const BarPaused: Story = { args: { playing: true, timing: at(3.2, true) } }
 export const BarAtTheStart: Story = { args: { playing: true, timing: at(0, true) } }
 export const BarAtTheEnd: Story = { args: { playing: true, timing: at(8, true) } }
+// Where a search result led: marked for a moment.
+export const Located: Story = { args: { 'data-located': '' } as Story['args'] }
 export const Editing: Story = { args: { editing: true } }
 export const WithoutChangeSpeaker: Story = { args: { showActions: true, onChangeSpeaker: undefined } }
 // A recording in the transcription queue: it can be played and copied, not changed.

@@ -13,9 +13,12 @@ interface SearchFieldProps extends Omit<ComponentPropsWithoutRef<'input'>, 'valu
   // Shown while the field is empty; a filled field shows the clear button there.
   shortcut?: string[]
   error?: string
+  // Without a box of its own, for a field that stands in a surface that is its box,
+  // as at the top of the search panel.
+  bare?: boolean
 }
 
-export function SearchField({ value, onValueChange, shortcut, error, disabled, className, ...props }: SearchFieldProps) {
+export function SearchField({ value, onValueChange, shortcut, error, bare, disabled, className, ...props }: SearchFieldProps) {
   const input = useRef<HTMLInputElement>(null)
   const filled = value !== ''
 
@@ -36,7 +39,7 @@ export function SearchField({ value, onValueChange, shortcut, error, disabled, c
 
   return (
     <Stack gap={1} align="stretch" className={cx(styles.searchField, disabled && styles.disabled, className)}>
-      <div className={cx(field.field, error && field.error, styles.box)}>
+      <div className={cx(field.field, error && field.error, styles.box, bare && styles.bare)}>
         <Icon name="search" size={12} className={styles.icon} />
         <input
           ref={input}

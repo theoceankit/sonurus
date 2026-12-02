@@ -1,0 +1,60 @@
+/* A pill of one or two buttons. The stroke is drawn inside, so a chip that turns on
+   keeps its size. */
+.filterChip {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  max-width: 100%;
+  height: var(--size-control-sm);
+  border-radius: var(--radius-full);
+  box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-strong);
+  color: var(--color-text-secondary);
+  font: var(--font-caption-strong);
+}
+
+.on {
+  background: var(--color-accent-bg);
+  box-shadow: inset 0 0 0 var(--border-width-default) var(--color-accent-border);
+  color: var(--color-accent-fg);
+}
+
+.main,
+.clear {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  color: inherit;
+  font: inherit;
+}
+
+.main {
+  gap: var(--space-1);
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+
+.on .main {
+  padding-inline-end: var(--space-1);
+}
+
+.open .main::before {
+  background: var(--color-fill-pressed);
+}
+
+.clear {
+  flex: none;
+  justify-content: center;
+  width: var(--size-control-sm);
+}
+
+.icon {
+  flex: none;
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

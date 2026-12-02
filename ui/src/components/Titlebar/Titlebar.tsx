@@ -24,6 +24,8 @@ interface TitlebarProps {
   onOpenSpeakers?: () => void
   // Before the tools on the right, such as a recording in progress.
   status?: ReactNode
+  // The search field in the middle, with what it opens.
+  search?: ReactNode
   className?: string
 }
 
@@ -71,7 +73,7 @@ function ShowInspector({ shown, onOpen }: { shown: boolean; onOpen?: () => void 
 
 // The strip the window is dragged by. The system's window buttons stand over it,
 // on either side: env(titlebar-area-*) in the styles keeps the controls clear of them.
-export function Titlebar({ sidebarOpen = true, onToggleSidebar, canGoBack = false, canGoForward = false, onBack, onForward, inspectorOpen = true, onOpenInspector, onNewTranscription, onOpenSettings, onOpenSpeakers, status, className }: TitlebarProps) {
+export function Titlebar({ sidebarOpen = true, onToggleSidebar, canGoBack = false, canGoForward = false, onBack, onForward, inspectorOpen = true, onOpenInspector, onNewTranscription, onOpenSettings, onOpenSpeakers, status, search, className }: TitlebarProps) {
   return (
     <header className={cx(styles.titlebar, className)}>
       <div className={styles.brand}>
@@ -85,9 +87,13 @@ export function Titlebar({ sidebarOpen = true, onToggleSidebar, canGoBack = fals
         <span className={styles.spacer} />
         <Tool icon="add" label="New recording" onClick={onNewTranscription} />
       </div>
-      <div className={styles.search} {...markNotImplemented('titlebar.search')}>
-        <SearchField value="" onValueChange={ignore} readOnly placeholder="Search transcripts" aria-label="Search transcripts" shortcut={['mod', 'K']} />
-      </div>
+      {search
+        ? <div className={styles.search}>{search}</div>
+        : (
+          <div className={styles.search} {...markNotImplemented('titlebar.search')}>
+            <SearchField value="" onValueChange={ignore} readOnly placeholder="Search transcripts" aria-label="Search transcripts" shortcut={['mod', 'K']} />
+          </div>
+        )}
       <div className={styles.actions}>
         {status}
         <TooltipGroup>

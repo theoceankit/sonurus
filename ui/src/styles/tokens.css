@@ -175,6 +175,8 @@
   --delay-tooltip: 300ms;
   --delay-tooltip-skip: 300ms;
   --delay-busy: 300ms;
+  /* How long the place a search result leads to stays marked before it fades. */
+  --duration-located: 1200ms;
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
@@ -221,6 +223,11 @@
 
   --size-titlebar: 40px;
   --size-search: 480px;
+  /* The results under the search field: at least as wide as the field. */
+  --size-search-panel: 560px;
+  --size-search-results: 440px;
+  /* The Date filter: room for two dates side by side and a month under them. */
+  --size-date-menu: 320px;
   --size-panel-side: 300px;
   --size-note-column: 760px;
   --size-player: 64px;

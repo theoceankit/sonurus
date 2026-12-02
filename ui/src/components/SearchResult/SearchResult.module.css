@@ -1,0 +1,42 @@
+.searchResult {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--size-control-sm);
+  padding-inline: var(--space-2);
+  user-select: none;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font: var(--font-body-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.meta {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+/* Under the hits, in line with their text past the avatar. */
+.more {
+  padding-block: var(--space-half);
+  padding-inline: calc(var(--space-2) * 2 + var(--size-avatar-sm)) var(--space-2);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  user-select: none;
+}
