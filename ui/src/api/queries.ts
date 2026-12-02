@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
 import { useApi } from './ApiProvider'
-import { ApiError, type SpeakerAssignment, type SpeakerUndo, type WaveformStretch } from './client'
-import type { HandleFormat, Note, NoteDocument, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
+import { ApiError, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
+import type { HandleFormat, Note, NoteDocument, QueueJob, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
 import { announceMentionChange } from './note-mentions'
 
 // Everything below a transcript starts with its key, so invalidating
@@ -531,6 +531,33 @@ export function useAddToQueue() {
         }
       }
     },
+    onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.queue }),
+  })
+}
+
+// The job of a finished recording (to transcribe it again, or to identify its
+// speakers), waiting, running or failed; null when it has none. Its text and speakers
+// cannot be changed while it has one.
+export function useTranscriptJob(transcriptId: number | null): QueueJob | null {
+  const { data } = useQueue()
+  if (transcriptId === null) return null
+  return data?.jobs.find(job => job.transcript_id === transcriptId) ?? null
+}
+
+export function useTranscribeAgain() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: ({ transcriptId, ...job }: TranscribeAgain & { transcriptId: number }) => api.transcribeAgain(transcriptId, job),
+    onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.queue }),
+  })
+}
+
+export function useIdentifySpeakers() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: (transcriptId: number) => api.identifySpeakers(transcriptId),
     onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.queue }),
   })
 }

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useQueue, useRetryQueueJob } from '../../api/queries'
+import { useQueue, useRetryQueueJob, useTranscripts } from '../../api/queries'
 import type { QueueJob } from '../../api/types'
 import { useLingering } from '../../presence'
 import { DeleteJobDialog } from './DeleteJobDialog'
 import { EditJobDialog } from './EditJobDialog'
-import { jobAdvice, jobStatusText } from './queue'
+import { canEditJob } from './job-settings'
+import { jobAdvice, jobKindLabel, jobStatusText, jobTitle } from './queue'
 import { QueueJobView } from './QueueJobView'
 import { refused } from './queue-toasts'
 
@@ -19,6 +20,7 @@ interface QueueJobPanelProps {
 export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
   const { data: snapshot } = useQueue()
   const retry = useRetryQueueJob()
+  const recordings = useTranscripts().data
   const [editing, setEditing] = useState<QueueJob | null>(null)
   const [toDelete, setToDelete] = useState<QueueJob | null>(null)
   const deleteDialog = useLingering(toDelete)
@@ -32,14 +34,15 @@ export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
     <>
       {snapshot && job && (
         <QueueJobView
-          title={job.title}
+          title={jobTitle(job, recordings)}
+          kind={jobKindLabel(job)}
           status={job.status}
           statusText={jobStatusText(job, snapshot)}
           advice={jobAdvice(job)}
           error={job.error}
           retrying={retry.isPending}
           onRetry={() => retry.mutate(job.id, { onError: refused })}
-          onEdit={() => setEditing(job)}
+          onEdit={canEditJob(job) ? () => setEditing(job) : undefined}
           onDelete={() => setToDelete(job)}
         />
       )}
@@ -48,6 +51,7 @@ export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
         <DeleteJobDialog
           key={deleteDialog.key}
           job={deleteDialog.value}
+          title={jobTitle(deleteDialog.value, recordings)}
           open={deleteDialog.open}
           onClose={() => setToDelete(null)}
           onExited={deleteDialog.exited}

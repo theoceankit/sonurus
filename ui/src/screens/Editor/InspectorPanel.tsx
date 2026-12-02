@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type FocusEvent, type ReactNode } from 'react'
 import { useApi } from '../../api/ApiProvider'
 import type { SpeakerTarget } from '../../api/client'
-import { useBackendConnected, useConfirmPossibleMatch, useSpeakerCandidates, useSpeakers, useTranscript, useWaveform } from '../../api/queries'
+import { useBackendConnected, useConfirmPossibleMatch, useSpeakerCandidates, useSpeakers, useTranscript, useTranscriptJob, useWaveform } from '../../api/queries'
 import { effectiveSpeaker, type Speaker, type SpeakerCandidates, type Transcript } from '../../api/types'
 import { avatarOf } from '../../components/Avatar/Avatar'
 import { AvatarStack } from '../../components/AvatarStack/AvatarStack'
@@ -24,6 +24,7 @@ import styles from './InspectorPanel.module.css'
 import { closeReview, openReview, resumeReview, reviewView, selectSpeaker, skipSpeaker } from './review-queue'
 import type { SpeakerRequest } from './SpeakerDialogs'
 import { useSpeakerChange } from './useSpeakerChange'
+import { useIdentifySpeakersAction } from './identify-speakers'
 
 const MAX_STACK = 3
 
@@ -51,11 +52,20 @@ export function InspectorPanel({ transcriptId, playback, open = true, onClose, o
   const transcript = useTranscript(transcriptId)
   const speakers = useSpeakers()
   const diarized = transcript.data?.diarized !== false
-  const candidates = useSpeakerCandidates(diarized ? transcriptId : null)
+  const job = useTranscriptJob(transcriptId)
+  const candidates = useSpeakerCandidates(diarized && !job ? transcriptId : null)
 
   if (transcriptId === null) return <Inspector onClose={onClose} {...tabs} />
+  // The job replaces the speakers: until it is done they stay as they are.
+  if (job) {
+    return <Inspector onClose={onClose} {...tabs}><span className={styles.message}>Speakers can be changed once the recording leaves the queue</span></Inspector>
+  }
   if (!diarized) {
-    return <Inspector onClose={onClose} {...tabs}><span className={styles.message}>Speakers were not identified</span></Inspector>
+    return (
+      <Inspector onClose={onClose} {...tabs}>
+        {transcript.data ? <NoSpeakers transcript={transcript.data} /> : <span className={styles.message}>Speakers were not identified</span>}
+      </Inspector>
+    )
   }
   if ((transcript.isError && !transcript.data) || (speakers.isError && !speakers.data)) {
     return (
@@ -93,6 +103,30 @@ export function InspectorPanel({ transcriptId, playback, open = true, onClose, o
       highlight={highlight}
       {...tabs}
     />
+  )
+}
+
+// A recording transcribed without speakers: who spoke can be found, its text kept.
+function NoSpeakers({ transcript }: { transcript: Transcript }) {
+  const identify = useIdentifySpeakersAction(transcript)
+  const hasSpeech = transcript.segments.length > 0
+  return (
+    <div className={styles.message}>
+      <span>Speakers were not identified</span>
+      {hasSpeech && (
+        <>
+          <Button variant="secondary" size="small" icon="speakers" disabled={!!identify.missing} loading={identify.pending} onClick={identify.start}>
+            Identify speakers
+          </Button>
+          {identify.missing && (
+            <>
+              <span>{identify.missing.message}</span>
+              <Button variant="ghost" size="small" icon="settings" onClick={identify.openSettings}>Download in Settings</Button>
+            </>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 

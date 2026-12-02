@@ -17,6 +17,15 @@ EditorScreen → TranscriptPanel → TranscriptHeader
 
 A transcript with `diarized: false` shows its paragraphs with no turn header, and the menu of a paragraph has no Change speaker. Copy transcript and [Export](#export) give the title and the paragraphs. The player has no speaker name over the time. Such a recording is one turn; the list draws it in blocks of ten paragraphs with no gap between them (`listBlocks`), so the browser leaves out the blocks off screen as it does turns, and a selection over two blocks is still one quote.
 
+## Transcribe again, Identify speakers
+
+More in the header, plain or sticky, has Transcribe again above Delete recording, and, for a recording without speakers that has speech, Identify speakers. Both put a job over the recording into the queue ([Transcription](transcribe.md#jobs-over-a-finished-recording)); when it is done the recording's text and speakers are replaced, its title and note stay.
+
+- **Transcribe again** opens `TranscribeAgain` (`TranscribeAgainDialog.tsx`): the model, the language and Identify speakers of New transcription (`TranscribeFields`), with the defaults of Settings until changed, and a line that says the text and speakers are replaced with the user's edits and speaker changes. A missing model is said as in New transcription; a refusal stays above the buttons (`RefusalNote`). Transcribe again sends `POST /transcripts/{id}/transcribe-again` (`useTranscribeAgain()`) and closes.
+- **Identify speakers** sends `POST /transcripts/{id}/identify-speakers` at once (`useIdentifySpeakersAction()` in `identify-speakers.ts`). Without the diarization model, or the alignment model of the recording's language, it sends nothing and a toast says which, with Download in Settings (`identifyMissing()`).
+- **While the recording is in the queue** (`useTranscriptJob()`: a job with its `transcript_id`, waiting, running or failed) both items are off with In the queue. A line over the transcript says what the job does (`TranscriptJobNotice`: Waiting in the queue to be transcribed again, Transcribing again…, Identifying speakers failed and so on) and that the text and speakers can be changed once the recording leaves the queue; Show in queue picks the job ([A job in the centre](transcribe.md#a-job-in-the-centre)). The paragraphs keep Play and Copy and lose Edit, the double click, Delete and Change speaker; a turn's name opens no menu. An edit or a menu left open closes when the job comes. The title and the note can still be changed.
+- When the job is done, `job_done` refreshes the transcript, the list and the speakers, and the new text shows in place.
+
 ## Turns and paragraphs
 
 `buildTurns()` in `ui/src/screens/Editor/transcript.ts` makes a turn of the neighbouring segments of one speaker, however long the pause between them. Nothing is merged in the data: each segment stays a paragraph, because the API plays, edits and deletes segments. A speaker with no name is `Unknown speaker N`, numbered by first appearance in the recording.

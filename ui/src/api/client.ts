@@ -34,6 +34,9 @@ export type SpeakerUndo = { transcriptId: number; segmentStarts: readonly number
 // its default model, and the language detected from the audio. No title is the file name.
 export type NewQueueJob = { audioPath: string; whisperModel: string | null; language: string | null; title?: string | null; diarize?: boolean }
 
+// A finished recording to transcribe again, as a new one would be.
+export type TranscribeAgain = { whisperModel: string | null; language: string | null; diarize?: boolean }
+
 // Bars evenly over a stretch of a recording, in seconds.
 export type WaveformStretch = { bars: number; start: number; end: number }
 
@@ -147,6 +150,13 @@ export interface ApiClient {
   // The backend copies the file and answers the waiting job, or 400 when a model the
   // job needs is not installed or the file cannot be read.
   addQueueJob(job: NewQueueJob): Promise<QueueJob>
+  // A job over the finished recording, which replaces its text and speakers when done
+  // (its title and note stay). 409 transcript_busy when it has a job already, 400 when
+  // a model the job needs is not installed.
+  transcribeAgain(transcriptId: number, job: TranscribeAgain): Promise<QueueJob>
+  // A job that gives a recording transcribed without speakers its speakers, keeping its
+  // text. 400 without the diarization model or the alignment model of its language.
+  identifySpeakers(transcriptId: number): Promise<QueueJob>
   // Title, model or language of a job that is not running. Refused with a 400 when the
   // model or the alignment model of the language is not installed, 409 while it runs.
   updateQueueJob(jobId: string, update: QueueJobUpdate): Promise<QueueJob>

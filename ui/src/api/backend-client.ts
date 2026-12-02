@@ -167,6 +167,10 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     addQueueJob: ({ audioPath, whisperModel, language, title, diarize = true }) => send(http.POST('/queue/jobs', {
       body: { audio_path: audioPath, whisper_model: whisperModel, language, diarize, ...(title ? { title } : {}) },
     })),
+    transcribeAgain: (transcript_id, { whisperModel, language, diarize = true }) => send(http.POST('/transcripts/{transcript_id}/transcribe-again', {
+      params: { path: { transcript_id } }, body: { whisper_model: whisperModel, language, diarize },
+    })),
+    identifySpeakers: transcript_id => send(http.POST('/transcripts/{transcript_id}/identify-speakers', { params: { path: { transcript_id } } })),
     updateQueueJob: (job_id, body) => send(http.PATCH('/queue/jobs/{job_id}', { params: { path: { job_id } }, body })),
     retryQueueJob: job_id => send(http.POST('/queue/jobs/{job_id}/retry', { params: { path: { job_id } } })),
     setQueueStartMode: start_mode => send(http.PUT('/queue/settings', { body: { start_mode } })),

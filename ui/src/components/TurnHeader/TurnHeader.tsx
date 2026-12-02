@@ -17,7 +17,8 @@ type TurnHeaderProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   time: string
   // Its speaker menu is open: the name looks pressed.
   open?: boolean
-  // Gets the button of the avatar and name, for the menu to open under it.
+  // Gets the button of the avatar and name, for the menu to open under it. Without it
+  // the speaker cannot be changed, as while the recording is in the queue.
   onOpenMenu?: (name: HTMLElement) => void
   onSeek?: () => void
 }
@@ -32,8 +33,9 @@ export function TurnHeader({ speaker, time, open, onOpenMenu, onSeek, className,
         tabIndex={-1}
         data-nav=""
         className={cx(styles.name, open && styles.open)}
-        aria-haspopup="dialog"
-        aria-expanded={open ?? false}
+        aria-haspopup={onOpenMenu ? 'dialog' : undefined}
+        aria-expanded={onOpenMenu ? (open ?? false) : undefined}
+        aria-disabled={onOpenMenu ? undefined : true}
         onClick={event => onOpenMenu?.(event.currentTarget)}
       >
         {speaker.kind === 'named'

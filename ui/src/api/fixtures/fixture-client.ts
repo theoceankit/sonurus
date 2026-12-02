@@ -1,6 +1,6 @@
 import type { GpuDownloadEvent } from '../gpu-events'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
-import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates } from '../types'
+import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript } from '../types'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
 import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
@@ -571,6 +571,24 @@ export function createFixtureClient({
     return () => clearInterval(id)
   }
 
+  // A job over a finished recording, at the end of the queue.
+  const queueOver = (found: Transcript, job: Pick<QueueJob, 'kind' | 'whisper_model' | 'language' | 'diarize'>): QueueJob => {
+    const added: QueueJob = {
+      id: crypto.randomUUID(),
+      audio_path: found.audio_path,
+      title: listItem(found.id)?.title ?? found.title ?? 'Recording',
+      ...job,
+      transcript_id: found.id,
+      status: 'waiting',
+      error: null,
+      error_code: null,
+      error_language: null,
+      created_at: new Date().toISOString().slice(0, 19),
+    }
+    emit({ ...queue, jobs: [...queue.jobs, added] })
+    return added
+  }
+
   const client: ApiClient = {
     now: () => new Date(FIXTURE_NOW),
     listTranscripts: () => answer(() => data.transcripts.map(t => ({ ...t, has_note: notes.has(t.id) }))),
@@ -822,6 +840,25 @@ export function createFixtureClient({
       }
       emit({ ...queue, jobs: [...queue.jobs, job] })
       return job
+    }),
+    transcribeAgain: (transcriptId, { whisperModel, language, diarize = true }) => answer(() => {
+      const found = transcript(transcriptId)
+      if (queue.jobs.some(j => j.transcript_id === transcriptId)) {
+        throw new ApiError(409, 'This recording is in the transcription queue already.', 'transcript_busy')
+      }
+      const missing = missingModelError(models, whisperModel, language, diarize)
+      if (missing) throw missing
+      return queueOver(found, { kind: 'transcribe_again', whisper_model: whisperModel ?? 'large-v3', language, diarize })
+    }),
+    identifySpeakers: transcriptId => answer(() => {
+      const found = transcript(transcriptId)
+      if (found.diarized) throw new ApiError(409, 'Speakers of this recording were identified already.', 'transcript_already_diarized')
+      if (queue.jobs.some(j => j.transcript_id === transcriptId)) {
+        throw new ApiError(409, 'This recording is in the transcription queue already.', 'transcript_busy')
+      }
+      const missing = missingModelError(models, null, found.language, true)
+      if (missing) throw missing
+      return queueOver(found, { kind: 'identify_speakers', whisper_model: '', language: found.language, diarize: true })
     }),
     updateQueueJob: (jobId, update) => answer(() => {
       const job = queue.jobs.find(j => j.id === jobId)

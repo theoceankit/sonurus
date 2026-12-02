@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
-import { useQueue, useQueueControl, useReorderQueue, useRetryQueueJob } from '../../api/queries'
+import { useQueue, useQueueControl, useReorderQueue, useRetryQueueJob, useTranscripts } from '../../api/queries'
 import type { QueueJob, QueueSnapshot } from '../../api/types'
 import { IconButton } from '../../components/IconButton/IconButton'
 import { Menu, MenuAction } from '../../components/Menu/Menu'
@@ -14,7 +14,7 @@ import { DeleteJobDialog } from './DeleteJobDialog'
 import { EditJobDialog } from './EditJobDialog'
 import { canEditJob } from './job-settings'
 import { refused } from './queue-toasts'
-import { applyOrder, dropPlace, moveJob, queueStateLabel, queueToggle, reorderJobIds, type DropPlace } from './queue'
+import { applyOrder, dropPlace, jobTitle, moveJob, queueStateLabel, queueToggle, reorderJobIds, type DropPlace } from './queue'
 import styles from './QueueSection.module.css'
 
 // What a dragged row carries. A drag without it, such as files from outside, is
@@ -37,6 +37,7 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
   const control = useQueueControl()
   const reorder = useReorderQueue()
   const retry = useRetryQueueJob()
+  const recordings = useTranscripts().data
   const [editing, setEditing] = useState<QueueJob | null>(null)
   const [toDelete, setToDelete] = useState<QueueJob | null>(null)
   // The row whose menu is open: from its More button, or by a right click on the row.
@@ -69,6 +70,7 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
         <DeleteJobDialog
           key={deleteDialog.key}
           job={deleteDialog.value}
+          title={jobTitle(deleteDialog.value, recordings)}
           open={deleteDialog.open}
           onClose={() => setToDelete(null)}
           onExited={deleteDialog.exited}
@@ -152,7 +154,7 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
                   else rows.current.delete(job.id)
                 }}
                 keyShortcuts="Alt+ArrowUp Alt+ArrowDown"
-                title={job.title}
+                title={jobTitle(job, recordings)}
                 status={job.status}
                 selected={job.id === selectedJobId}
                 onClick={() => onSelectJob?.(job.id)}

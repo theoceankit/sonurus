@@ -13,6 +13,8 @@ import styles from './QueueJobView.module.css'
 
 export interface QueueJobViewProps {
   title: string
+  // What a job over a finished recording does, under its title.
+  kind?: string | null
   status: 'waiting' | 'running' | 'failed'
   // The step, the place in the queue, or what failed.
   statusText: string
@@ -22,6 +24,7 @@ export interface QueueJobViewProps {
   error?: string | null
   retrying?: boolean
   onRetry?: () => void
+  // Without it the job has no settings to change.
   onEdit?: () => void
   onDelete?: () => void
   // For a story: the log open.
@@ -31,7 +34,7 @@ export interface QueueJobViewProps {
 // The centre of the window for a job picked in the queue, laid out as a transcript's
 // header: where a failed job says why once its toast is gone, its log folded as the
 // text of a review card is.
-export function QueueJobView({ title, status, statusText, advice, error, retrying, onRetry, onEdit, onDelete, initialLogOpen = false }: QueueJobViewProps) {
+export function QueueJobView({ title, kind, status, statusText, advice, error, retrying, onRetry, onEdit, onDelete, initialLogOpen = false }: QueueJobViewProps) {
   const [logOpen, setLogOpen] = useState(initialLogOpen)
   const [log, setLog] = useState<HTMLElement | null>(null)
   const hasLog = status === 'failed' && !!error
@@ -45,13 +48,14 @@ export function QueueJobView({ title, status, statusText, advice, error, retryin
       <Stack gap={4} align="start" className={styles.body}>
         <Stack gap={2} align="start">
           <h1 className={styles.title}>{title}</h1>
+          {kind && <p className={styles.kind}>{kind}</p>}
           <p className={cx(styles.status, status === 'failed' && styles.failed, status === 'running' && shimmer.shimmer)}>{statusText}</p>
           {advice && <p className={styles.advice}>{advice}</p>}
         </Stack>
-        {status !== 'running' && (
+        {status !== 'running' && (status === 'failed' || onEdit) && (
           <Inline gap={2}>
             {status === 'failed' && <Button variant="primary" icon="retry" loading={retrying} onClick={onRetry}>Retry</Button>}
-            <Button variant="secondary" icon="edit" onClick={onEdit}>Transcription settings</Button>
+            {onEdit && <Button variant="secondary" icon="edit" onClick={onEdit}>Transcription settings</Button>}
           </Inline>
         )}
         {hasLog && (

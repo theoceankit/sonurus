@@ -26,6 +26,12 @@ type TranscriptHeaderProps = Omit<ComponentPropsWithRef<'header'>, 'title' | 'ch
   onExport?: (format: ExportFormat) => void
   // Export settings at the end of the menu of Export.
   onExportSettings?: () => void
+  // In More: transcribe the recording again; without it there is no such item.
+  onTranscribeAgain?: () => void
+  // In More, for a recording without speakers: find them, keeping the text.
+  onIdentifySpeakers?: () => void
+  // The recording has a job in the queue: neither can start another.
+  inQueue?: boolean
   // For a story: the field without a click.
   initialRenaming?: boolean
 }
@@ -43,10 +49,10 @@ const EXPORT_FORMATS: { format: ExportFormat; label: string; meta: string }[] = 
   { format: 'json', label: 'JSON', meta: '.json' },
 ]
 
-type ActionsProps = Pick<TranscriptHeaderProps, 'onDelete' | 'onCopy' | 'onExport' | 'onExportSettings'>
+type ActionsProps = Pick<TranscriptHeaderProps, 'onDelete' | 'onCopy' | 'onExport' | 'onExportSettings' | 'onTranscribeAgain' | 'onIdentifySpeakers' | 'inQueue'>
 
 // A disabled button gets no pointer events, so Copy transcript and Export have no tooltip with no speech.
-const Actions = ({ onDelete, onCopy, onExport, onExportSettings }: ActionsProps) => (
+const Actions = ({ onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue }: ActionsProps) => (
   <TooltipGroup>
     <div className={styles.actions}>
       <Action icon="pin" label="Pin" {...markNotImplemented('transcript.pin')} />
@@ -59,13 +65,24 @@ const Actions = ({ onDelete, onCopy, onExport, onExportSettings }: ActionsProps)
         <MenuAction icon="settings" onSelect={onExportSettings}>Export settings</MenuAction>
       </Menu>
       <Menu align="end" trigger={<Tooltip text="More" placement="below"><IconButton icon="more" label="More" /></Tooltip>}>
+        {onTranscribeAgain && (
+          <MenuAction icon="retry" disabled={inQueue} meta={inQueue ? 'In the queue' : undefined} onSelect={onTranscribeAgain}>Transcribe again</MenuAction>
+        )}
+        {onIdentifySpeakers && (
+          <MenuAction icon="speakers" disabled={inQueue} meta={inQueue ? 'In the queue' : undefined} onSelect={onIdentifySpeakers}>Identify speakers</MenuAction>
+        )}
+        {(onTranscribeAgain || onIdentifySpeakers) && <MenuDivider />}
         <MenuAction icon="delete" onSelect={onDelete}>Delete recording</MenuAction>
       </Menu>
     </div>
   </TooltipGroup>
 )
 
-export function TranscriptHeader({ title, date, language, sticky, onRename, onDelete, onCopy, onExport, onExportSettings, initialRenaming = false, className, ...props }: TranscriptHeaderProps) {
+export function TranscriptHeader({
+  title, date, language, sticky, onRename, onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue,
+  initialRenaming = false, className, ...props
+}: TranscriptHeaderProps) {
+  const actions = { onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue }
   const [renaming, setRenaming] = useState(initialRenaming)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -73,7 +90,7 @@ export function TranscriptHeader({ title, date, language, sticky, onRename, onDe
     return (
       <header className={cx(styles.sticky, className)} {...props}>
         <span className={styles.stickyTitle}>{title}</span>
-        <Actions onDelete={onDelete} onCopy={onCopy} onExport={onExport} onExportSettings={onExportSettings} />
+        <Actions {...actions} />
       </header>
     )
   }
@@ -91,7 +108,7 @@ export function TranscriptHeader({ title, date, language, sticky, onRename, onDe
           <Icon name="folder" />
           No folder
         </button>
-        <Actions onDelete={onDelete} onCopy={onCopy} onExport={onExport} onExportSettings={onExportSettings} />
+        <Actions {...actions} />
       </div>
       <div className={styles.titleRow}>
         <h1 className={cx(styles.title, renaming && styles.titleHidden)}>

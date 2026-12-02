@@ -10,6 +10,8 @@ import { deleteJobPrompt } from './queue'
 
 interface DeleteJobDialogProps {
   job: QueueJob
+  // The title it shows: a job over a finished recording follows the recording's.
+  title?: string
   open: boolean
   onClose: () => void
   onExited: () => void
@@ -17,9 +19,9 @@ interface DeleteJobDialogProps {
 
 // The confirmation of the delete button of a queue card. A job already gone (it
 // finished meanwhile) counts as deleted.
-export function DeleteJobDialog({ job, open, onClose, onExited }: DeleteJobDialogProps) {
+export function DeleteJobDialog({ job, title, open, onClose, onExited }: DeleteJobDialogProps) {
   const { mutateAsync: remove, isPending } = useDeleteQueueJob()
-  const prompt = deleteJobPrompt(job)
+  const prompt = deleteJobPrompt(job, title)
 
   const confirm = async () => {
     try {

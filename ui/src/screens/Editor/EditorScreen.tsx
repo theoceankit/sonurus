@@ -329,8 +329,8 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
         ? <EmptyState onOpenSettings={() => settingsDialog.open('models')} />
         : notesExpanded && selectedId !== null
           ? <EditorNotes transcriptId={selectedId} mode="expanded" title={shownTitle} saver={notesSaver} playback={playback} onToggleExpanded={toggleNotes} />
-          : <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={setToDelete} onQuote={onQuote} />),
-    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, notesExpanded, shownTitle, notesSaver, toggleNotes],
+          : <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={setToDelete} onQuote={onQuote} onShowJob={showJob} />),
+    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, notesExpanded, shownTitle, notesSaver, toggleNotes, showJob],
   )
   const notesTab = shownId === null
     ? null

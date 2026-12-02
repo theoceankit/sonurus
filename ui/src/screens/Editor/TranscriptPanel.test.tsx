@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
 import { ApiError } from '../../api/client'
 import { useKeepNote, useSetSpeakerPhoto } from '../../api/queries'
-import { DESIGN_REVIEW_ID, SPEAKER_IDS, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
+import { DESIGN_REVIEW_ID, QUEUE_JOB, queueSnapshot, SPEAKER_IDS, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
 import { effectiveSpeaker } from '../../api/types'
 import { createFixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
 import { longSegments } from '../../api/fixtures/long-recording'
@@ -905,5 +905,36 @@ describe('a recording without speakers', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('transcribe again', () => {
+  test('More → Transcribe again queues a job; the text is then read only', async () => {
+    const transcribeAgain = vi.fn(createFixtureClient().transcribeAgain)
+    setup({ overrides: { transcribeAgain } })
+    await text(FIRST)
+    await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Transcribe again' }))
+    const dialog = await screen.findByRole('dialog', { name: /Transcribe ".*" again/ })
+    expect(within(dialog).getByText(/replaces the text and speakers/)).toBeTruthy()
+    const confirm = within(dialog).getByRole('button', { name: 'Transcribe again' })
+    await waitFor(() => expect(confirm.hasAttribute('disabled')).toBe(false))
+    await userEvent.click(confirm)
+    await waitFor(() => expect(transcribeAgain).toHaveBeenCalledOnce())
+    expect(transcribeAgain.mock.calls[0][0]).toBe(WEEKLY_SYNC_ID)
+  })
+
+  test('a recording in the queue cannot be edited and says why', async () => {
+    const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID }
+    setup({ overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
+    await text(FIRST)
+    expect(await screen.findByText('Waiting in the queue to be transcribed again')).toBeTruthy()
+    await userEvent.hover(screen.getByText(FIRST))
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    await userEvent.dblClick(screen.getByText(FIRST))
+    expect(screen.queryByRole('textbox', { name: 'Paragraph text' })).toBeNull()
+    await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
+    expect((await screen.findByRole('menuitem', { name: /Transcribe again/ })).getAttribute('aria-disabled')).toBe('true')
   })
 })

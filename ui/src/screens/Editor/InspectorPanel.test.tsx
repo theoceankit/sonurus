@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
 import { ApiError } from '../../api/client'
 import { ALL_HANDS_ID } from '../../api/fixtures/all-hands'
-import { DESIGN_REVIEW_ID, SPEAKER_IDS, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
+import { DESIGN_REVIEW_ID, SPEAKER_IDS, WEEKLY_SYNC_ID, QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import { createFixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
 import { dismissAllToasts } from '../../components/Toast/toast-store'
 import { createKeyStore } from '../../media/active-segment'
@@ -744,4 +744,31 @@ test('a recording without speakers says so, and asks for no candidates', async (
   expect(await screen.findByText('Speakers were not identified')).toBeTruthy()
   expect(screen.queryByText('Talk time')).toBeNull()
   expect(screen.queryByRole('region', { name: /^Who is/ })).toBeNull()
+})
+
+test('a recording without speakers offers to identify them', async () => {
+  const base = createFixtureClient()
+  const identifySpeakers = vi.fn(async (id: number) => ({ ...await base.transcribeAgain(id, { whisperModel: null, language: null }), kind: 'identify_speakers' as const }))
+  setup(WEEKLY_SYNC_ID, {
+    overrides: { getTranscript: async id => ({ ...await base.getTranscript(id), diarized: false }), identifySpeakers },
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Identify speakers' }))
+  expect(identifySpeakers).toHaveBeenCalledWith(WEEKLY_SYNC_ID)
+})
+
+test('without the diarization model it says what to download', async () => {
+  setup(WEEKLY_SYNC_ID, {
+    installedModels: ['large-v3'],
+    overrides: { getTranscript: async id => ({ ...await createFixtureClient().getTranscript(id), diarized: false }) },
+  })
+  expect(await screen.findByText('Needs the diarization model')).toBeTruthy()
+  expect((await screen.findByRole('button', { name: 'Identify speakers' })).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: 'Download in Settings' })).toBeTruthy()
+})
+
+test('a recording in the queue keeps its speakers as they are', async () => {
+  const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: DESIGN_REVIEW_ID }
+  setup(DESIGN_REVIEW_ID, { overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
+  expect(await screen.findByText('Speakers can be changed once the recording leaves the queue')).toBeTruthy()
+  expect(screen.queryByText('Talk time')).toBeNull()
 })

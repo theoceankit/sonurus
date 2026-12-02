@@ -37,6 +37,8 @@ export const Named: Story = {}
 export const Unknown: Story = { args: { speaker: SPEAKERS.Unknown } }
 export const WithPhoto: Story = { args: { speaker: { ...SPEAKERS.Named, photo: portrait } } }
 export const Unassigned: Story = { args: { speaker: SPEAKERS.Unassigned } }
+// A recording in the transcription queue: the speaker cannot be changed.
+export const WithoutMenu: Story = { args: { onOpenMenu: undefined } }
 export const LongName: Story = { args: { speaker: SPEAKERS['Long name'] } }
 export const LongNameNarrow: Story = {
   args: { speaker: SPEAKERS['Long name'] },
