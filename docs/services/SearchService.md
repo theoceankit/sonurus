@@ -40,7 +40,7 @@ Returns the body of `GET /search`. Raises `SearchQueryError` or `SearchRefused` 
 4. **Snippets.** `highlight()` marks the matches in the indexed text; the positions apply as they are to the text as written, which has the same length. A text over 30 words is cut to 30 words starting up to 10 words before the first match, with `…` where it was cut, and the positions moved with it.
 5. **Speakers.** Named speakers whose display name has a word, or whose handle, starts with one of `words` (both lowercased, Ё as Е), sorted by name, at most 10.
 
-A segment hit carries its speaker's id, display name and handle from `SpeakerMemoryService`; a segment of no speaker is `unassigned`.
+A segment hit carries its speaker's id, display name and handle from `SpeakerMemoryService`; a segment of no speaker is `unassigned`. A note hit carries `block`, the place of its block among the note's non-empty text blocks (`search_notes.block`, as `note_blocks()` counts them).
 
 ### Speed
 

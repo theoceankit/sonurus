@@ -1,0 +1,4 @@
+/* As wide as it stands in the Date filter. */
+.box {
+  width: calc(var(--size-date-menu) - var(--space-4));
+}

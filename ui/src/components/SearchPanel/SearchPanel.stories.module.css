@@ -1,0 +1,14 @@
+.stand {
+  display: flex;
+}
+
+/* A window: the title bar over an empty editor. */
+.window {
+  width: 1200px;
+  height: 640px;
+  background: var(--color-bg-sunken);
+}
+
+.narrow {
+  width: 760px;
+}

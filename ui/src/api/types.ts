@@ -84,6 +84,12 @@ export type SpeakerCandidate = Schemas['SpeakerCandidate']
 // By unrecognized speaker id: the closest candidates first and a clip of the voice.
 export type SpeakerCandidates = Record<string, Schemas['UnknownSpeakerCandidates']>
 
+// GET /search: recordings found by their text, title and note, newest first.
+export type SearchResponse = Schemas['SearchResponse']
+export type SearchRecording = Schemas['SearchRecording']
+export type SearchHit = Schemas['SearchHit']
+export type SearchSpeaker = Schemas['SearchSpeaker']
+
 export const UNASSIGNED = 'UNASSIGNED'
 
 // A user's correction replaces the match in speaker_resolved, so it wins over automatic results.

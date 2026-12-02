@@ -17,6 +17,7 @@ EditorScreen: useTranscriptPlayback() → useAudioPlayback(url) → Playback (ui
 `createPlayback()` holds one audio element and a state: `currentTime`, `duration`, `paused`, `rate`, `volume` and `status`, which is `empty`, `loading`, `ready` or `error`.
 
 - `useAudioPlayback(src)` makes one for a component's lifetime and loads `src`. The same element stays when the source changes, so speed and volume stay when another recording opens. Neither is remembered between runs.
+- `seek()` while the source loads, or after it failed to load, waits for the metadata and lands there, without playing; with no source it does nothing, and a new source forgets a seek that waited. `seekOnceLoaded(playback, seconds)` also waits for the source itself, for a recording just opened, whose audio comes only after its transcript: the [search](search.md) seeks to a hit that way.
 - `usePlayback(playback, selector)` renders only when what the selector returns changes. The time changes about four times a second, so something that needs less, such as the active segment, selects just that.
 
 `ui/src/media/timeline.ts` has the pure logic: the clock (`00:35`, from one hour on `1:02:05`), the time left (`remainingClock()`), `activeSegmentIndex()`, jumps between speakers and which turn each bar belongs to. It works on turns (`Turn`), a segment with its speaker's name and colour.

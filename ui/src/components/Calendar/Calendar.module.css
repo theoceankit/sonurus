@@ -1,0 +1,122 @@
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  user-select: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-half);
+  padding-inline-start: var(--space-1);
+}
+
+.month {
+  flex: 1;
+  color: var(--color-text-primary);
+  font: var(--font-body-strong);
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.weekday {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--size-control-sm);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+/* The band of a range runs under the days: whole under the days inside it, half
+   under its ends, and rounded where a week starts or ends. */
+.cell {
+  --band: var(--color-accent-bg);
+  display: flex;
+  justify-content: center;
+}
+
+.inside {
+  background: var(--band);
+}
+
+.inside:first-child {
+  border-start-start-radius: var(--radius-full);
+  border-end-start-radius: var(--radius-full);
+}
+
+.inside:last-child {
+  border-start-end-radius: var(--radius-full);
+  border-end-end-radius: var(--radius-full);
+}
+
+.rangeStart {
+  background: linear-gradient(to right, transparent 50%, var(--band) 50%);
+}
+
+.rangeEnd {
+  background: linear-gradient(to left, transparent 50%, var(--band) 50%);
+}
+
+.rangeStart:last-child,
+.rangeEnd:first-child {
+  background: none;
+}
+
+.day {
+  composes: reset stateLayer from '../../styles/control.module.css';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-md);
+  height: var(--size-control-md);
+  border-radius: var(--radius-full);
+  color: var(--color-text-primary);
+  font: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+/* Days sit next to each other, so the ring stays inside the day. */
+.day:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus);
+  outline-offset: calc(var(--border-width-strong) * -1);
+}
+
+.outside {
+  color: var(--color-text-secondary);
+}
+
+.today {
+  color: var(--color-accent-fg);
+  font: var(--font-body-strong);
+}
+
+/* An end of the range: filled. */
+.end {
+  --state-hover: var(--color-fill-hover);
+  background: var(--color-accent-fg);
+  color: var(--color-text-on-accent);
+  font: var(--font-body-strong);
+}
+
+/* The end a click would make: the band fills it whole, a ring says it is not set yet, and
+   its number stays regular until it is.
+   The tint lies on an opaque surface, so the half of the band under it does not show
+   through as a second shade, and the pointer on it adds no hover layer. */
+.preview {
+  --state-hover: transparent;
+  background: linear-gradient(var(--color-accent-bg), var(--color-accent-bg)), var(--color-bg-raised);
+  box-shadow: inset 0 0 0 var(--border-width-strong) var(--color-accent-fg);
+  color: var(--color-accent-fg);
+}

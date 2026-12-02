@@ -125,7 +125,7 @@ A speaker's photo and colour are changed in one window, opened by a click on the
 
 ### Escape in SearchField
 
-A first Escape in a filled field clears it and goes no further; in an empty field it goes on, so a dialog around the field can close. Radix layers listen for Escape on the document in the capture phase, before any handler on the field, so the field listens on the window in the same phase while it is filled.
+A first Escape in a filled field clears it and goes no further; in an empty field it goes on, so a dialog around the field can close. `clearOnEscape={false}` leaves Escape to what is around the field, as the [search panel](search.md#the-field-and-the-panel) does with its own field, which closes first. `bare` draws no box: the surface around the field is its box. Radix layers listen for Escape on the document in the capture phase, before any handler on the field, so the field listens on the window in the same phase while it is filled.
 
 `TextField` has no reaction of its own to Escape: cancelling an edit belongs to the screen.
 
@@ -183,6 +183,8 @@ One standard for everything that moves, seen in Storybook under Foundations/Moti
 | `--delay-tooltip` | 300 ms | how long the pointer stays on a control before its tooltip shows |
 | `--delay-tooltip-skip` | 300 ms | after a tooltip, the next one shows at once for this long |
 | `--delay-busy` | 300 ms | how long a busy button looks as before, so a quick action shows no spinner |
+| `--delay-search` | 250 ms | how long typing in the search rests before the query is sent |
+| `--duration-located` | 1200 ms | how long the place a search result leads to stays marked before it fades |
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | what stays on screen: panels, height, width, colour |
 | `--ease-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | what appears |
 | `--ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | what leaves the screen |

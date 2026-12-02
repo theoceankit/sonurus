@@ -1,0 +1,4 @@
+/* As wide as one of the two fields of the Date filter. */
+.box {
+  width: 140px;
+}

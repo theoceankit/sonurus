@@ -731,10 +731,10 @@ Recordings found by the text of their segments, their title (the audio file's na
       "hits": [
         { "kind": "segment", "start": 10.0, "end": 14.0,
           "speaker_id": "4f9c0c1e-…", "speaker_name": "Maria", "speaker_handle": "maria", "unassigned": false,
-          "snippet": "We went over the budget and the estimate", "highlights": [[17, 23]] },
+          "snippet": "We went over the budget and the estimate", "highlights": [[17, 23]], "block": null },
         { "kind": "note", "start": null, "end": null,
           "speaker_id": null, "speaker_name": null, "speaker_handle": null, "unassigned": false,
-          "snippet": "Agree the budget with Peter", "highlights": [[10, 16]] }
+          "snippet": "Agree the budget with Peter", "highlights": [[10, 16]], "block": 2 }
       ]
     }
   ],
@@ -743,7 +743,7 @@ Recordings found by the text of their segments, their title (the audio file's na
 ```
 
 - Recordings come newest first; the hits of a recording in its order: the title, the segments by time, then the note's blocks. `hit_count` counts every hit of the recording, `total_hits` and `total_recordings` every hit and recording of the search, not only those on the page.
-- `kind` is `title`, `segment` or `note`. A segment hit has its time and speaker; an unnamed speaker has an id and no name, a segment of no speaker is `unassigned` with no id. A note hit is one block of the note, with a speaker mention read as the speaker's name now and a timecode as `[12:34]`.
+- `kind` is `title`, `segment` or `note`. A segment hit has its time and speaker; an unnamed speaker has an id and no name, a segment of no speaker is `unassigned` with no id. A note hit is one block of the note, with a speaker mention read as the speaker's name now and a timecode as `[12:34]`. Its `block` is the place of that block among the note's non-empty text blocks (paragraphs, headings, code blocks, the paragraphs of list items and quotes), from 0, so the app can scroll to it; other hits have `null`.
 - `snippet` is the text as written; one longer than 30 words is cut to 30 words around the first match, with `…` where it was cut. `highlights` are `[start, end)` positions of the matches in `snippet`.
 - `speakers` lists named speakers (at most 10) with a word of their name, or their handle, starting with a word the query looks for, whether or not anything was found: the app offers them as a filter.
 - `400` with a one-line `detail` saying what to fix for a query that cannot be searched (empty, shorter than two characters, an unclosed quote or parenthesis, an operator without words on both sides, a query of `NOT` only), an unknown handle or a wrong date; `404` for an unknown `recording_id`; `422` for a limit out of range.

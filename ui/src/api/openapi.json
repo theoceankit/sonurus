@@ -1366,8 +1366,19 @@
         "type": "object"
       },
       "SearchHit": {
-        "description": "One match: in the title, a segment or a block (paragraph, list item) of\nthe note. start, end and the speaker are those of a segment, else null; a\nsegment of no speaker is unassigned. highlights are [start, end) ranges of\nthe matches in snippet.",
+        "description": "One match: in the title, a segment or a block (paragraph, list item) of\nthe note. start, end and the speaker are those of a segment, else null; a\nsegment of no speaker is unassigned. highlights are [start, end) ranges of\nthe matches in snippet. block is the place of a note's block among its\nnon-empty text blocks, from 0, else null.",
         "properties": {
+          "block": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block"
+          },
           "end": {
             "anyOf": [
               {
@@ -1460,7 +1471,8 @@
           "speaker_id",
           "speaker_name",
           "speaker_handle",
-          "unassigned"
+          "unassigned",
+          "block"
         ],
         "title": "SearchHit",
         "type": "object"

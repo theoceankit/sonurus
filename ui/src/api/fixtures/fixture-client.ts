@@ -1,4 +1,5 @@
 import type { GpuDownloadEvent } from '../gpu-events'
+import { fixtureSearch } from './search'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
 import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript } from '../types'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
@@ -659,6 +660,10 @@ export function createFixtureClient({
     }),
     confirmPossibleMatch: (id, speakerId) => answer(() => confirm(id, speakerId)),
     unconfirmPossibleMatch: (id, speakerId) => answer(() => unconfirm(id, speakerId)),
+    search: params => answer(() => fixtureSearch({
+      transcripts: data.transcripts, details: data.details, speakers: data.speakers,
+      notes: new Map([...notes].map(([id, note]) => [id, note.content])),
+    }, params)),
     listSpeakers: () => answer(() => data.speakers),
     createSpeaker: ({ name, handle, color_index }) => answer(() => createNamed(name.trim(), handle, color_index, 0)),
     updateSpeaker: (id, update) => answer(() => {

@@ -23,3 +23,11 @@
 .disabled {
   opacity: var(--opacity-disabled);
 }
+
+/* The surface around it is the box: no stroke, no fill, no ring. */
+.box.bare,
+.box.bare:focus-within {
+  --state-hover: transparent;
+  background: transparent;
+  box-shadow: none;
+}

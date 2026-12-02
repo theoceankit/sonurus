@@ -1,0 +1,171 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { ApiProvider } from '../api/ApiProvider'
+import { ApiError } from '../api/client'
+import { WEEKLY_SYNC_ID } from '../api/fixtures/data'
+import { createFixtureClient, type FixtureOptions } from '../api/fixtures/fixture-client'
+import { OverlayProvider } from '../OverlayProvider'
+import { TitlebarSearch } from './TitlebarSearch'
+
+afterEach(() => vi.restoreAllMocks())
+
+function setup(options: FixtureOptions = {}) {
+  const client = createFixtureClient(options)
+  const search = vi.spyOn(client, 'search')
+  const onOpenHit = vi.fn()
+  render(<ApiProvider client={client}><OverlayProvider><TitlebarSearch onOpenHit={onOpenHit} /></OverlayProvider></ApiProvider>)
+  return { client, search, onOpenHit }
+}
+
+// The field of the title bar, and the one of the panel once it is open.
+const titlebarField = () => screen.getAllByLabelText('Search transcripts', { selector: 'input' })[0] as HTMLInputElement
+const panelField = () => screen.getByRole('combobox', { name: 'Search transcripts' }) as HTMLInputElement
+const panel = () => screen.getByLabelText('Search', { selector: '[role="dialog"]' })
+const queryPanel = () => screen.queryByLabelText('Search', { selector: '[role="dialog"]' })
+const results = () => within(screen.getByRole('listbox', { name: 'Search results' }))
+
+async function typeQuery(text: string) {
+  await userEvent.click(titlebarField())
+  await waitFor(() => expect(document.activeElement).toBe(panelField()))
+  await userEvent.type(panelField(), text)
+}
+
+describe('opening', () => {
+  test('Ctrl K opens the panel over the field from anywhere, its own field in focus', async () => {
+    setup()
+    await userEvent.keyboard('{Control>}k{/Control}')
+    await waitFor(() => expect(document.activeElement).toBe(panelField()))
+  })
+
+  test('less than two characters: what the query language can do, and no search', async () => {
+    const { search } = setup()
+    await typeQuery('r')
+    expect(within(panel()).getByText('Search transcripts, titles and notes')).toBeTruthy()
+    await new Promise(resolve => setTimeout(resolve, 400))
+    expect(search).not.toHaveBeenCalled()
+  })
+})
+
+describe('results', () => {
+  test('come grouped by recording, with the matches marked', async () => {
+    setup()
+    await typeQuery('release')
+    const weekly = await screen.findByRole('group', { name: 'Weekly product sync' })
+    expect(within(weekly).getAllByRole('option').length).toBeGreaterThan(0)
+    expect(weekly.querySelector('mark')?.textContent?.toLowerCase()).toBe('release')
+  })
+
+  test('the arrows move over the hits and Enter opens one; the query stays', async () => {
+    const { onOpenHit } = setup()
+    await typeQuery('release')
+    await screen.findByRole('group', { name: 'Weekly product sync' })
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}')
+    const first = results().getAllByRole('option')[0]
+    expect(panelField().getAttribute('aria-activedescendant')).toBe(first.id)
+    await userEvent.keyboard('{Enter}')
+    expect(onOpenHit).toHaveBeenCalledWith(expect.objectContaining({ recordingId: WEEKLY_SYNC_ID }))
+    await waitFor(() => expect(queryPanel()).toBeNull())
+    expect(titlebarField().value).toBe('release')
+  })
+
+  test('a click on a hit opens its place: a segment by its start, a note by its block', async () => {
+    const { onOpenHit } = setup()
+    await typeQuery('release')
+    const weekly = await screen.findByRole('group', { name: 'Weekly product sync' })
+    await userEvent.click(within(weekly).getAllByRole('option').find(option => option.textContent?.includes('Anna Petrova'))!)
+    expect(onOpenHit).toHaveBeenLastCalledWith({ recordingId: WEEKLY_SYNC_ID, kind: 'segment', start: 0 })
+  })
+
+  test('nothing found, with the filters it was searched with', async () => {
+    setup()
+    await typeQuery('zeppelin')
+    expect(await within(panel()).findByText('No matches for "zeppelin"')).toBeTruthy()
+  })
+})
+
+describe('Escape', () => {
+  test('closes the panel first, then clears the query', async () => {
+    setup()
+    await typeQuery('release')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(queryPanel()).toBeNull())
+    expect(document.activeElement).toBe(titlebarField())
+    expect(titlebarField().value).toBe('release')
+    await userEvent.keyboard('{Escape}')
+    expect(titlebarField().value).toBe('')
+  })
+})
+
+describe('refusals and failures', () => {
+  test('a query the backend refuses shows its words', async () => {
+    const { client } = setup()
+    vi.spyOn(client, 'search').mockRejectedValue(new ApiError(400, 'A quote is not closed: close it or remove it'))
+    await typeQuery('"release')
+    expect(await within(panel()).findByText('A quote is not closed: close it or remove it')).toBeTruthy()
+  })
+
+  test('a backend that does not answer can be asked again', async () => {
+    const { client } = setup()
+    const search = vi.spyOn(client, 'search').mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await typeQuery('release')
+    await userEvent.click(await within(panel()).findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('group', { name: 'Weekly product sync' })).toBeTruthy()
+    expect(search).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('filters', () => {
+  test('a speaker the query names is a filter in one click, and the chip takes it off', async () => {
+    const { search } = setup()
+    await typeQuery('anna')
+    await userEvent.click(await within(panel()).findByRole('button', { name: 'Anna Petrova' }))
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'anna', speaker: 'anna.petrova' })))
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Remove speaker filter' }))
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: undefined })))
+  })
+
+  test('a date preset narrows to its days up to today', async () => {
+    const { search, client } = setup()
+    await typeQuery('release')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Date' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Last 7 days' }))
+    const today = client.now()
+    const day = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const weekAgo = new Date(today)
+    weekAgo.setDate(today.getDate() - 6)
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ from: day(weekAgo), to: day(today) })))
+    expect(within(panel()).getByRole('button', { name: 'Date: Last 7 days' })).toBeTruthy()
+  })
+})
+
+describe('the caret', () => {
+  test('stands after the query as the panel opens, and a later focus keeps a selection', async () => {
+    setup()
+    await typeQuery('release')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(queryPanel()).toBeNull())
+    await userEvent.click(titlebarField())
+    await waitFor(() => expect(document.activeElement).toBe(panelField()))
+    expect(panelField().selectionStart).toBe('release'.length)
+    // Back from a chip with the text selected, typing replaces it.
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Date' }))
+    await userEvent.keyboard('{Escape}')
+    panelField().focus()
+    panelField().select()
+    await userEvent.keyboard('zeppelin')
+    expect(panelField().value).toBe('zeppelin')
+  })
+})
+
+describe('the clear button of the panel', () => {
+  test('clears the query and keeps the panel open on the hint', async () => {
+    setup()
+    await typeQuery('release')
+    await screen.findByRole('group', { name: 'Weekly product sync' })
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Clear search' }))
+    expect(panelField().value).toBe('')
+    expect(document.activeElement).toBe(panelField())
+    expect(within(panel()).getByText('Search transcripts, titles and notes')).toBeTruthy()
+  })
+})

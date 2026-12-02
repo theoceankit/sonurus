@@ -21,7 +21,6 @@ export const NOT_IMPLEMENTED = [
   'settings.search',
   'sidebar.pin',
   'speakers.recently-added',
-  'titlebar.search',
   'transcript.folder',
   'transcript.highlight',
   'transcript.pin',

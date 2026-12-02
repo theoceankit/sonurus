@@ -1,0 +1,21 @@
+.menu {
+  width: var(--size-date-menu);
+}
+
+.day {
+  flex: 1;
+}
+
+/* Apart from the range by room alone, no line. */
+.presets {
+  margin-top: var(--space-1);
+}
+
+.error {
+  color: var(--color-danger-fg);
+  font: var(--font-caption);
+}
+
+.apply {
+  margin-top: var(--space-1);
+}

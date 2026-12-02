@@ -1,0 +1,78 @@
+.searchHit {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  user-select: none;
+}
+
+.active {
+  background: var(--color-fill-hover);
+}
+
+/* The avatar of a segment, or the icon of a title or a note in a circle of its size,
+   in line with the first line of text. */
+.lead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-avatar-sm);
+  height: var(--size-avatar-sm);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+}
+
+.lead:has(> svg) {
+  background: var(--color-bg-muted);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-width: 0;
+}
+
+.where {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-avatar-sm);
+  font: var(--font-caption);
+}
+
+.who {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font: var(--font-caption-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.time {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+/* Two lines at most: the backend already cuts it to 30 words around the first match. */
+.snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A match reads as the text it is in, stronger: no colour of its own, so it does not
+   look like a highlight the user made or a speaker's colour. */
+.match {
+  background: none;
+  color: var(--color-text-primary);
+  font: var(--font-body-strong);
+}

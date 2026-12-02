@@ -9,10 +9,10 @@ import { EVENT_SCRIPTS } from './fixtures/event-scripts'
 import { createFixtureClient, type FixtureClient, type FixtureOptions } from './fixtures/fixture-client'
 import {
   AddToQueueError, useAddToQueue, useAssignSpeaker, useBackendConnected, useHandleSuggestion, useDeleteQueueJob, useDeleteSpeaker, useMergeSpeaker, useDeleteTranscripts, useSetOpened, useKeepNote, useModels, useNote, useReadNote, useWriteNote, useQueue, useQueueControl, useQueueEventsSync,
-  useReorderQueue, useRetryQueueJob, useSpeakerCandidates, useSpeakers, useSpeakerTranscripts, useTranscript, useTranscripts,
+  useReorderQueue, useRetryQueueJob, useSearch, SEARCH_PAGE, useSpeakerCandidates, useSpeakers, useSpeakerTranscripts, useTranscript, useTranscripts,
   useUndoSpeakerAssignment, useUpdateSegmentText, useUpdateTranscriptTitle, useWaveform,
 } from './queries'
-import { effectiveSpeaker, type QueueUpdate } from './types'
+import { effectiveSpeaker, type QueueUpdate, type SearchResponse } from './types'
 import { onMentionChange } from './note-mentions'
 import { createMockElectronAPI } from '../platform/electron-api-mock'
 
@@ -639,5 +639,62 @@ describe('handle suggestions', () => {
     renderHook(() => useHandleSuggestion('   '), { wrapper: wrapperFor(client) })
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(ask).not.toHaveBeenCalled()
+  })
+})
+
+describe('searching', () => {
+  const page = (ids: number[], total: number): SearchResponse => ({
+    recordings: ids.map(id => ({ recording_id: id, title: `Recording ${id}`, created_at: '2026-11-01T10:00:00', duration_sec: 60, hit_count: 1, hits: [] })),
+    speakers: [],
+    total_hits: total,
+    total_recordings: total,
+  })
+
+  test('asks nothing for less than two characters, or while closed', async () => {
+    const search = vi.fn(() => Promise.resolve(page([], 0)))
+    const client = createFixtureClient({ overrides: { search } })
+    const { rerender } = renderHook(({ q, open }) => useSearch({ q }, open), {
+      wrapper: wrapperFor(client), initialProps: { q: ' l ', open: true },
+    })
+    rerender({ q: 'launch', open: false })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(search).not.toHaveBeenCalled()
+  })
+
+  test('finds on fixtures, with the filters as the API takes them', async () => {
+    const search = vi.fn(() => Promise.resolve(page([1], 1)))
+    const client = createFixtureClient({ overrides: { search } })
+    const { result } = renderHook(() => useSearch({ q: ' launch ', speaker: 'anna', from: '2026-11-01', to: '2026-11-30' }, true), { wrapper: wrapperFor(client) })
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1))
+    expect(search).toHaveBeenCalledWith({ q: 'launch', speaker: 'anna', from: '2026-11-01', to: '2026-11-30', limit: SEARCH_PAGE, offset: 0 })
+  })
+
+  test('the next page starts after the recordings loaded, until all are there', async () => {
+    const search = vi.fn(({ offset = 0 }: { offset?: number }) => Promise.resolve(page(
+      Array.from({ length: Math.min(SEARCH_PAGE, 25 - offset) }, (_, i) => offset + i), 25,
+    )))
+    const client = createFixtureClient({ overrides: { search } })
+    const { result } = renderHook(() => useSearch({ q: 'launch' }, true), { wrapper: wrapperFor(client) })
+    await waitFor(() => expect(result.current.hasNextPage).toBe(true))
+    await act(() => result.current.fetchNextPage())
+    expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ offset: SEARCH_PAGE }))
+    await waitFor(() => expect(result.current.hasNextPage).toBe(false))
+  })
+
+  test('a refused query reaches the screen once, with the backend\'s words', async () => {
+    const search = vi.fn(() => Promise.reject(new ApiError(400, 'A quote is not closed: close it or remove it')))
+    const client = createFixtureClient({ overrides: { search } })
+    const { result } = renderHook(() => useSearch({ q: '"launch' }, true), { wrapper: wrapperFor(client) })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toMatchObject({ status: 400, message: 'A quote is not closed: close it or remove it' })
+    expect(search).toHaveBeenCalledTimes(1)
+  })
+
+  test('the fixtures find words in titles, segments and notes', async () => {
+    const client = createFixtureClient()
+    const answer = await client.search({ q: 'release' })
+    expect(answer.recordings.length).toBeGreaterThan(0)
+    expect(new Set(answer.recordings.flatMap(r => r.hits.map(h => h.kind)))).toContain('segment')
+    await expect(client.search({ q: 'x' })).rejects.toMatchObject({ status: 400 })
   })
 })
