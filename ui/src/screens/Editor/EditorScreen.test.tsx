@@ -979,3 +979,21 @@ describe('Back and Forward', () => {
     expect(off('Back')).toBe(true)
   })
 })
+
+describe('a recording with a job in the queue', () => {
+  test('is in the queue alone, and its row there opens the recording', async () => {
+    const job = { ...QUEUE_JOB, id: 'again', title: 'Design review', kind: 'transcribe_again' as const, transcript_id: DESIGN_REVIEW_ID }
+    setup({ initialSelectedId: WEEKLY_SYNC_ID }, { overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
+    const queue = await screen.findByRole('region', { name: 'Transcription queue' })
+    const row = await within(queue).findByRole('button', { name: /Design review$/ })
+    const list = screen.getByLabelText('Recordings')
+    await waitFor(() => expect(within(list).getAllByRole('button', { name: /Weekly product sync/ }).length).toBeGreaterThan(0))
+    const listed = Array.from(list.querySelectorAll('button')).filter(button => !button.closest('[aria-label="Transcription queue"]'))
+    expect(listed.some(button => /Design review/.test(button.textContent ?? ''))).toBe(false)
+    await userEvent.click(row)
+    const panel = screen.getByRole('main', { name: 'Transcript' })
+    expect(await within(panel).findByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy()
+    expect(within(panel).getByText('Waiting in the queue to be transcribed again')).toBeTruthy()
+    await waitFor(() => expect(row.getAttribute('aria-current')).toBe('true'))
+  })
+})

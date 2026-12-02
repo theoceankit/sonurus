@@ -28,6 +28,10 @@ is cleared.
 A failed job moves to the end of the queue and is skipped until retried.
 A finished job leaves the queue — it is a transcript now.
 
+A job over a finished recording (transcribe it again, identify its speakers)
+names it by transcript_id; a recording has one such job at most. Its audio
+belongs to the recording: deleting the job leaves the file.
+
 The pipeline itself is `run_job(job, on_progress, cancel_event) -> transcript
 id`; it raises PipelineCancelled once cancel_event is set.
 """
@@ -68,6 +72,10 @@ class JobNotFailed(Exception):
 
 class QueueBusy(Exception):
     pass
+
+
+class TranscriptBusy(Exception):
+    """The recording already has a job (to transcribe it again or identify its speakers)."""
 
 
 class TranscriptionQueue:
@@ -232,7 +240,7 @@ class TranscriptionQueue:
             return [self._done_event(job, outcome[1])]
         if deleting:
             self._store.delete(job_id)
-            discard_owned_audio(job["audio_path"], self._recordings_dir)
+            self._discard_audio(job)
             return []
         if outcome[0] in ("cancelled", "interrupted"):
             self._store.update(job_id, status="waiting")
@@ -318,10 +326,13 @@ class TranscriptionQueue:
     # ── Jobs ────────────────────────────────────────────────────────────────
 
     def add(self, audio_path: str, title: str, whisper_model: str, language: str | None,
-            diarize: bool = True) -> dict:
+            diarize: bool = True, kind: str = "transcribe", transcript_id: int | None = None) -> dict:
+        """TranscriptBusy if the recording of a job over one already has a job."""
         with self._cond:
-            job = self._store.add(audio_path=audio_path, title=title,
-                                  whisper_model=whisper_model, language=language, diarize=diarize)
+            if transcript_id is not None and self._store.job_for_transcript(transcript_id) is not None:
+                raise TranscriptBusy(transcript_id)
+            job = self._store.add(audio_path=audio_path, title=title, whisper_model=whisper_model,
+                                  language=language, diarize=diarize, kind=kind, transcript_id=transcript_id)
             self._cond.notify_all()
         self._publish()
         return job
@@ -373,9 +384,25 @@ class TranscriptionQueue:
                     raise result
                 return result
             self._store.delete(job_id)
-            discard_owned_audio(job["audio_path"], self._recordings_dir)
+            self._discard_audio(job)
         self._publish()
         return True
+
+    def job_for_transcript(self, transcript_id: int) -> dict | None:
+        """The job over a finished recording (waiting, running or failed), if any."""
+        with self._cond:
+            return self._store.job_for_transcript(transcript_id)
+
+    def delete_for_transcript(self, transcript_id: int) -> bool:
+        """Delete the job of a recording that is being deleted, stopping it if
+        it runs. False if it has none."""
+        job = self.job_for_transcript(transcript_id)
+        return job is not None and self.delete(job["id"])
+
+    def _discard_audio(self, job: dict) -> None:
+        """The audio of a deleted job, unless it belongs to a finished recording."""
+        if job.get("transcript_id") is None:
+            discard_owned_audio(job["audio_path"], self._recordings_dir)
 
     def _require(self, job_id: str) -> dict:
         job = self._store.get(job_id)

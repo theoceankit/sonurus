@@ -159,7 +159,7 @@ def test_subprocess_mode_loads_no_models_here_and_saves_through_storage(tmp_path
 
     create.assert_not_called()
     assert seen == {"audio_path": JOB["audio_path"], "whisper_model": "small", "language": "en",
-                    "diarize": True, "db_path": memory_db, "device": config.DEVICE}
+                    "diarize": True, "segments": None, "db_path": memory_db, "device": config.DEVICE}
     saved = storage.load(transcript_id)
     assert saved.title == "Weekly sync" and saved.audio_path == JOB["audio_path"]
     assert [s.text for s in saved.segments] == ["hello"]

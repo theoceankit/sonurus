@@ -42,6 +42,22 @@ class TranscriptionController:
         voices, turns = self.embedding_service.extract_all(audio, diarization)
         return {"result": result, "voices": voices, "turns": turns, "diarized": True}
 
+    def analyse_segments(self, audio_path: str, segments: list[dict], language: str, on_progress=None) -> dict:
+        """analyse() for a finished recording transcribed without speakers: its
+        own segments ({start, end, text}) are aligned again instead of running
+        Whisper, then diarized. The text stays as it is."""
+        def report(msg):
+            if on_progress:
+                on_progress(msg)
+
+        report("Aligning text…")
+        result, audio, diarization = self.transcription_service.realign(audio_path, segments, language)
+        if diarization is None:
+            return {"result": result, "voices": {}, "turns": [], "diarized": True}
+        report("Identifying speakers…")
+        voices, turns = self.embedding_service.extract_all(audio, diarization)
+        return {"result": result, "voices": voices, "turns": turns, "diarized": True}
+
     def run_pipeline(self, audio_path: str, on_progress=None, language: str | None = None) -> Transcript:
         """analyse(), then build_transcript() against this controller's memory."""
         analysis = self.analyse(audio_path, on_progress=on_progress, language=language)

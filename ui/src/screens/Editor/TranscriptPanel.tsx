@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  useDeleteSegment, useMarkOpened, useSpeakers, useTranscript, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
+  useDeleteSegment, useMarkOpened, useSpeakers, useTranscript, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
 } from '../../api/queries'
 import { effectiveSpeaker, type Speaker, type Transcript } from '../../api/types'
 import { Button } from '../../components/Button/Button'
@@ -28,6 +28,10 @@ import { useSpeakerChange } from './useSpeakerChange'
 import { TranscriptList, type MenuKey, type TranscriptRows } from './TranscriptList'
 import { useTextSelection } from './useTextSelection'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
+import { useIdentifySpeakersAction } from './identify-speakers'
+import { jobHoldsRecording } from '../Queue/queue'
+import { TranscribeAgain } from './TranscribeAgainDialog'
+import { TranscriptJobNotice } from './TranscriptJobNotice'
 import styles from './TranscriptPanel.module.css'
 
 export interface SpeakerMenuTarget {
@@ -45,11 +49,13 @@ interface TranscriptPanelProps {
   highlight?: KeyStore<string | null>
   // Quote on the selection bar; without it there is none.
   onQuote?: (quotes: NoteQuote[]) => void
+  // Shows a job of the queue in the centre: the job of this recording.
+  onShowJob?: (jobId: string) => void
 }
 
 // Nothing shows until there is a recording and it has loaded: a flash of a spinner
 // on data from this machine says less than a moment of an empty panel.
-export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onDelete, highlight, onQuote }: TranscriptPanelProps) {
+export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onDelete, highlight, onQuote, onShowJob }: TranscriptPanelProps) {
   const transcript = useTranscript(transcriptId)
   const speakers = useSpeakers()
   useMarkOpened(transcriptId, transcript.isSuccess)
@@ -83,6 +89,7 @@ export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onD
       onDelete={onDelete}
       highlight={highlight}
       onQuote={onQuote}
+      onShowJob={onShowJob}
     />
   )
 }
@@ -97,15 +104,22 @@ interface TranscriptViewProps {
   onDelete?: (recording: RecordingToDelete) => void
   highlight?: KeyStore<string | null>
   onQuote?: (quotes: NoteQuote[]) => void
+  onShowJob?: (jobId: string) => void
 }
 
-function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onDelete, highlight: givenHighlight, onQuote }: TranscriptViewProps) {
+function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onDelete, highlight: givenHighlight, onQuote, onShowJob }: TranscriptViewProps) {
   const { id: transcriptId, segments } = transcript
   const listed = useTranscripts().data?.find(item => item.id === transcriptId)
   const { mutate: rename } = useUpdateTranscriptTitle()
   const { mutate: saveText } = useUpdateSegmentText()
   const { mutate: removeSegment } = useDeleteSegment()
   const { change } = useSpeakerChange()
+  // A job in the queue replaces the text and speakers: until then they stay as they are.
+  // A failed job holds nothing, but stays the recording's one job until retried or deleted.
+  const job = useTranscriptJob(transcriptId)
+  const locked = jobHoldsRecording(job)
+  const identify = useIdentifySpeakersAction(transcript)
+  const [againOpen, setAgainOpen] = useState(false)
 
   const playing = useActiveSegment(playback, segments)
   const [editing] = useState(() => createKeyStore<number | null>(null))
@@ -166,11 +180,27 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
       setMenu({ anchor, currentId: effectiveSpeaker(segment), segmentStarts: [segment.start] })
     },
     diarized: transcript.diarized,
-  }), [playing, highlight, editing, menuKey, playback, transcriptId, saveText, removeSegment, keepInPlace, transcript.diarized])
+    locked,
+  }), [playing, highlight, editing, menuKey, playback, transcriptId, saveText, removeSegment, keepInPlace, transcript.diarized, locked])
 
   const closeMenu = () => {
     menuKey.set(null)
     setMenu(null)
+  }
+
+  // A job that starts takes away an edit or a speaker menu left open.
+  useEffect(() => {
+    if (!locked) return
+    editing.set(null)
+    menuKey.set(null)
+    setMenu(null)
+  }, [locked, editing, menuKey])
+
+  const queueActions = {
+    onTranscribeAgain: () => setAgainOpen(true),
+    // A recording without speech has nobody to find.
+    onIdentifySpeakers: !transcript.diarized && segments.length > 0 ? identify.start : undefined,
+    inQueue: job !== null,
   }
 
   // Scrolling
@@ -205,12 +235,14 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
               onCopy={copyTranscript}
               onExport={exportTranscript}
               onExportSettings={openExportSettings}
+              {...queueActions}
               onRename={typed => {
                 const next = titleToSave(typed, title)
                 if (next) rename({ transcriptId, title: next }, { onError: error => toast({ message: `Failed to rename: ${error.message}`, type: 'error' }) })
               }}
             />
           </div>
+          {job && <TranscriptJobNotice job={job} onShowJob={onShowJob && (() => onShowJob(job.id))} />}
           {segments.length === 0 && <div className={styles.noSpeech}>No speech in this recording</div>}
           {segments.length > 0 && <TranscriptList turns={blocks} rows={rows} />}
           {selection && (
@@ -242,7 +274,8 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
           )}
         </div>
       </div>
-      {stuck && <TranscriptHeader sticky title={title} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} className={styles.sticky} />}
+      {stuck && <TranscriptHeader sticky title={title} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
+      <TranscribeAgain transcriptId={transcriptId} title={title} open={againOpen} onClose={() => setAgainOpen(false)} />
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}
       {menu && (

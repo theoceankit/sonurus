@@ -20,3 +20,8 @@ export const LongTitleSticky: Story = { args: { ...LongTitle.args, sticky: true 
 // No speech in the recording: nothing to copy or export.
 export const NothingToCopy: Story = { args: { onCopy: undefined, onExport: undefined } }
 export const NothingToCopySticky: Story = { args: { onCopy: undefined, onExport: undefined, sticky: true } }
+// More holds Transcribe again; for a recording without speakers, Identify speakers too.
+export const WithTranscribeAgain: Story = { args: { onTranscribeAgain: () => {} } }
+export const WithoutSpeakers: Story = { args: { onTranscribeAgain: () => {}, onIdentifySpeakers: () => {} } }
+// The recording has a job in the queue: both are off.
+export const InQueue: Story = { args: { onTranscribeAgain: () => {}, onIdentifySpeakers: () => {}, inQueue: true } }

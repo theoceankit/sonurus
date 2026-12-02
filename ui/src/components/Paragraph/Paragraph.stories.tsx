@@ -75,4 +75,6 @@ export const BarAtTheStart: Story = { args: { playing: true, timing: at(0, true)
 export const BarAtTheEnd: Story = { args: { playing: true, timing: at(8, true) } }
 export const Editing: Story = { args: { editing: true } }
 export const WithoutChangeSpeaker: Story = { args: { showActions: true, onChangeSpeaker: undefined } }
+// A recording in the transcription queue: it can be played and copied, not changed.
+export const ReadOnly: Story = { args: { showActions: true, onEdit: undefined, onChangeSpeaker: undefined, onDelete: undefined } }
 export const LongWord: Story = { args: { text: `A word that does not fit ${'x'.repeat(200)}` } }

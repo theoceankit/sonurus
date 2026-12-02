@@ -263,6 +263,8 @@ export const QUEUE_JOB: QueueJob = {
   whisper_model: 'large-v3',
   language: null,
   diarize: true,
+  kind: 'transcribe',
+  transcript_id: null,
   status: 'waiting',
   error: null,
   error_code: null,

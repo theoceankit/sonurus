@@ -135,3 +135,14 @@ test.each([['empty', ''], ['blank', '   '], ['the same', TEXT]])('%s text saves 
   expect(onSave).not.toHaveBeenCalled()
   expect(onCancel).toHaveBeenCalledOnce()
 })
+
+test('read only: Play and Copy alone, and a double click edits nothing', async () => {
+  const { onEdit } = setup({ showActions: true, onEdit: undefined, onDelete: undefined, onChangeSpeaker: undefined })
+  expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
+  await userEvent.dblClick(screen.getByText(TEXT))
+  expect(onEdit).not.toHaveBeenCalled()
+  expect(screen.queryByRole('textbox')).toBeNull()
+})

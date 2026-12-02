@@ -10,12 +10,15 @@ from app.logger import get_logger
 from app.services.transcript_storage_service import ANY_VERSION, NoteVersionConflict, TranscriptStorageService
 from app.services.speaker_memory_service import PALETTE_SIZE, SpeakerMemoryService
 from app.services.commit_service import CommitService
-from app.api.dependencies import get_memory_service, get_storage_service
+from app.api.dependencies import get_memory_service, get_storage_service, get_transcription_queue
+from app.api.required_models import job_language, require_models
+from app.config import WHISPER_MODEL
+from app.services.transcription_queue import TranscriptBusy, TranscriptionQueue
 from app.api.routers.speakers import HANDLE_ERRORS, handle_refusal
 from app.models.segment import UNASSIGNED
 from app.api.refusals import Refusal
 from app.api.schemas import (
-    TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
+    QueueJob, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
     SegmentTextRequest, SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
     SpeakerAssignmentResponse, SpeakerAssignmentUndoRequest, WaveformResponse, RefusalResponse,
     NoteResponse, NoteRequest, NoteSaved, NoteConflictResponse, NoteWriterKind,
@@ -39,6 +42,26 @@ def _recompute_after_delete(speaker_ids, memory, storage) -> None:
     for spk_id in speaker_ids:
         if spk_id:
             commit_svc.recompute_or_remove(spk_id)
+
+
+_BUSY = {409: {"model": RefusalResponse}}
+
+
+def _refuse_if_busy(queue: TranscriptionQueue, transcript_id: int) -> None:
+    """A recording waiting to be transcribed again or to have its speakers
+    identified keeps its text and speakers until then: the job replaces them.
+    A failed job does not hold it: the recording is as it was until a retry."""
+    job = queue.job_for_transcript(transcript_id)
+    if job is not None and job["status"] != "failed":
+        raise Refusal("transcript_busy", "This recording is in the transcription queue. Wait until it is done.",
+                      status_code=409)
+
+
+def _load(storage: TranscriptStorageService, transcript_id: int):
+    try:
+        return storage.load(transcript_id, with_embeddings=False)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Transcript not found")
 
 
 def _check_new_speaker_color(color_index: int | None, creates_speaker: bool) -> None:
@@ -257,34 +280,37 @@ def get_speaker_candidates(
 
 def _set_confirmed(
     transcript_id: int, speaker_id: str, confirmed: bool,
-    storage: TranscriptStorageService, memory: SpeakerMemoryService,
+    storage: TranscriptStorageService, memory: SpeakerMemoryService, queue: TranscriptionQueue,
 ) -> None:
+    _refuse_if_busy(queue, transcript_id)
     if not CommitService(memory, storage).confirm_match(transcript_id, speaker_id, confirmed):
         raise HTTPException(status_code=404, detail="No recognized speaker to confirm")
 
 
-@router.post("/{transcript_id}/possible-matches/{speaker_id}/confirmed", status_code=204)
+@router.post("/{transcript_id}/possible-matches/{speaker_id}/confirmed", status_code=204, responses=_BUSY)
 def confirm_possible_match(
     transcript_id: int,
     speaker_id: str,
     storage: TranscriptStorageService = Depends(get_storage_service),
     memory: SpeakerMemoryService = Depends(get_memory_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
 ):
     """The user says the speaker recognized here is the right one: they leave the
     review of this transcript, and the recording joins their voice profile."""
-    _set_confirmed(transcript_id, speaker_id, True, storage, memory)
+    _set_confirmed(transcript_id, speaker_id, True, storage, memory, queue)
 
 
-@router.delete("/{transcript_id}/possible-matches/{speaker_id}/confirmed", status_code=204)
+@router.delete("/{transcript_id}/possible-matches/{speaker_id}/confirmed", status_code=204, responses=_BUSY)
 def unconfirm_possible_match(
     transcript_id: int,
     speaker_id: str,
     storage: TranscriptStorageService = Depends(get_storage_service),
     memory: SpeakerMemoryService = Depends(get_memory_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
 ):
     """Undo of a confirmation: the speaker waits for review again, and the
     recording leaves their voice profile."""
-    _set_confirmed(transcript_id, speaker_id, False, storage, memory)
+    _set_confirmed(transcript_id, speaker_id, False, storage, memory, queue)
 
 
 @router.patch("/{transcript_id}", status_code=204)
@@ -382,11 +408,12 @@ def delete_transcript(
     transcript_id: int,
     storage: TranscriptStorageService = Depends(get_storage_service),
     memory: SpeakerMemoryService = Depends(get_memory_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
 ):
-    try:
-        t = storage.load(transcript_id, with_embeddings=False)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Transcript not found")
+    """Its job goes first (a running one is stopped), keeping the audio for the
+    recording, which then takes it along as always."""
+    t = _load(storage, transcript_id)
+    queue.delete_for_transcript(transcript_id)
     storage.delete(transcript_id)
     _recompute_after_delete({effective_speaker(s) for s in t.segments}, memory, storage)
     _delete_owned_recording(t.audio_path, storage)
@@ -401,6 +428,7 @@ def assign_speaker(
     body: SpeakerAssignmentRequest,
     storage: TranscriptStorageService = Depends(get_storage_service),
     memory: SpeakerMemoryService = Depends(get_memory_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
 ):
     """Give the listed segments one speaker, all or none. Nothing is created
     until the request is known to be good."""
@@ -415,6 +443,7 @@ def assign_speaker(
         raise HTTPException(status_code=404, detail="Transcript not found")
     if not t.diarized:
         raise Refusal("transcript_not_diarized", "This recording was transcribed without speakers.", status_code=409)
+    _refuse_if_busy(queue, transcript_id)
     by_start = {seg.start: seg for seg in t.segments}
     if any(start not in by_start for start in body.segment_starts):
         raise HTTPException(status_code=404, detail="Segment not found")
@@ -438,6 +467,7 @@ def undo_speaker_assignment(
     body: SpeakerAssignmentUndoRequest,
     storage: TranscriptStorageService = Depends(get_storage_service),
     memory: SpeakerMemoryService = Depends(get_memory_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
 ):
     """A segment deleted since the assignment has nothing to go back to and is skipped."""
     if body.speaker_id != UNASSIGNED:
@@ -450,6 +480,7 @@ def undo_speaker_assignment(
         raise HTTPException(status_code=404, detail="Transcript not found")
     if not t.diarized:
         raise Refusal("transcript_not_diarized", "This recording was transcribed without speakers.", status_code=409)
+    _refuse_if_busy(queue, transcript_id)
     starts = set(body.segment_starts)
     segments = [seg for seg in t.segments if seg.start in starts]
     CommitService(memory, storage).undo_assignment(
@@ -461,36 +492,88 @@ def undo_speaker_assignment(
     )
 
 
-@router.patch("/{transcript_id}/segments/{start}/text", status_code=204)
+@router.patch("/{transcript_id}/segments/{start}/text", status_code=204, responses=_BUSY)
 def update_segment_text(
     transcript_id: int,
     start: float,
     body: SegmentTextRequest,
     storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
 ):
-    try:
-        t = storage.load(transcript_id, with_embeddings=False)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Transcript not found")
+    t = _load(storage, transcript_id)
+    _refuse_if_busy(queue, transcript_id)
     seg = next((s for s in t.segments if s.start == start), None)
     if seg is None:
         raise HTTPException(status_code=404, detail="Segment not found")
     storage.update_segment_text(transcript_id, start, seg.end, body.text)
 
 
-@router.delete("/{transcript_id}/segments/{start}", status_code=204)
+@router.delete("/{transcript_id}/segments/{start}", status_code=204, responses=_BUSY)
 def delete_segment(
     transcript_id: int,
     start: float,
     storage: TranscriptStorageService = Depends(get_storage_service),
     memory: SpeakerMemoryService = Depends(get_memory_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
 ):
-    try:
-        t = storage.load(transcript_id, with_embeddings=False)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Transcript not found")
+    t = _load(storage, transcript_id)
+    _refuse_if_busy(queue, transcript_id)
     seg = next((s for s in t.segments if s.start == start), None)
     if seg is None:
         raise HTTPException(status_code=404, detail="Segment not found")
     storage.delete_segment(transcript_id, start, seg.end)
     _recompute_after_delete({effective_speaker(seg)}, memory, storage)
+
+
+# ── Transcribe again, identify speakers ──────────────────────────────────────
+
+def _queue_for(queue: TranscriptionQueue, t, transcript_id: int, **job) -> dict:
+    if not os.path.isfile(t.audio_path):
+        raise Refusal("audio_not_found", "The audio of this recording could not be found.")
+    try:
+        return queue.add(audio_path=t.audio_path, title=t.title or Path(t.audio_path).stem,
+                         transcript_id=transcript_id, **job)
+    except TranscriptBusy:
+        raise Refusal("transcript_busy", "This recording is in the transcription queue already.", status_code=409)
+
+
+@router.post("/{transcript_id}/transcribe-again", response_model=QueueJob,
+             responses={400: {"model": RefusalResponse}, 409: {"model": RefusalResponse}})
+def transcribe_again(
+    transcript_id: int,
+    body: TranscribeAgainRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Queue the recording to be transcribed again: when the job is done its
+    segments are replaced (text edits and speaker corrections go), its title,
+    note and id stay."""
+    t = _load(storage, transcript_id)
+    whisper_model = body.whisper_model or WHISPER_MODEL
+    language = job_language(body.language)
+    require_models(whisper_model, language, check_diarize=body.diarize)
+    return _queue_for(queue, t, transcript_id, whisper_model=whisper_model, language=language,
+                      diarize=body.diarize, kind="transcribe_again")
+
+
+@router.post("/{transcript_id}/identify-speakers", response_model=QueueJob,
+             responses={400: {"model": RefusalResponse}, 409: {"model": RefusalResponse}})
+def identify_speakers(
+    transcript_id: int,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Queue a recording transcribed without speakers to have them identified:
+    its own text is aligned again in its language, then diarized; no Whisper
+    runs and the text stays."""
+    t = _load(storage, transcript_id)
+    if t.diarized:
+        raise Refusal("transcript_already_diarized", "Speakers of this recording were identified already.",
+                      status_code=409)
+    language = t.language if t.language and t.language != "unknown" else None
+    if language is None or not t.segments:
+        raise Refusal("transcript_without_language",
+                      "This recording has no speech to identify speakers in.", status_code=409)
+    require_models(None, language, check_diarize=True)
+    return _queue_for(queue, t, transcript_id, whisper_model="", language=language,
+                      diarize=True, kind="identify_speakers")

@@ -3,8 +3,9 @@ import { apiLanguage, AUTO_LANGUAGE } from '../../transcribe/languages'
 
 export type JobForm = { title: string; model: string; language: string; diarize: boolean }
 
-// Every job but the running one: the backend refuses to change that.
-export const canEditJob = (job: QueueJob) => job.status !== 'running'
+// Every job but the running one: the backend refuses to change that. Identifying the
+// speakers of a recording has nothing to choose.
+export const canEditJob = (job: QueueJob) => job.status !== 'running' && job.kind !== 'identify_speakers'
 
 export const jobForm = (job: QueueJob): JobForm => ({ title: job.title, model: job.whisper_model, language: job.language ?? AUTO_LANGUAGE, diarize: job.diarize })
 

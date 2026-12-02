@@ -21,8 +21,9 @@ def _ids(store):
 def test_add_returns_a_waiting_job_with_all_fields(store):
     job = _add(store, "a", language="ru")
     assert set(job) == {"id", "audio_path", "title", "whisper_model", "language", "diarize", "status",
-                        "error", "error_code", "error_language", "created_at"}
+                        "error", "error_code", "error_language", "created_at", "kind", "transcript_id"}
     assert job["status"] == "waiting"
+    assert job["kind"] == "transcribe" and job["transcript_id"] is None
     assert job["audio_path"] == "/rec/a.wav" and job["title"] == "a"
     assert job["whisper_model"] == "small" and job["language"] == "ru"
     assert job["error"] is None and job["error_code"] is None and job["error_language"] is None

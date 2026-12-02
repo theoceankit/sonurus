@@ -916,6 +916,7 @@
         "type": "object"
       },
       "QueueJob": {
+        "description": "kind: transcribe a new recording, transcribe the finished recording\ntranscript_id again (replacing its transcript), or identify the speakers\nof transcript_id, transcribed without them (its text kept; whisper_model\nis empty, no Whisper runs). title: the recording's title when the job was\nmade.",
         "properties": {
           "audio_path": {
             "title": "Audio Path",
@@ -966,6 +967,15 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "transcribe",
+              "transcribe_again",
+              "identify_speakers"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "language": {
             "anyOf": [
               {
@@ -990,6 +1000,17 @@
             "title": "Title",
             "type": "string"
           },
+          "transcript_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transcript Id"
+          },
           "whisper_model": {
             "title": "Whisper Model",
             "type": "string"
@@ -1002,6 +1023,8 @@
           "whisper_model",
           "language",
           "diarize",
+          "kind",
+          "transcript_id",
           "status",
           "error",
           "error_code",
@@ -1321,7 +1344,11 @@
               "photo_needs_name",
               "merge_into_self",
               "transcript_not_diarized",
-              "note_version_conflict"
+              "note_version_conflict",
+              "transcript_busy",
+              "transcript_already_diarized",
+              "transcript_without_language",
+              "job_settings_fixed"
             ],
             "title": "Code",
             "type": "string"
@@ -2063,6 +2090,40 @@
           }
         },
         "title": "SpeakerUpdateRequest",
+        "type": "object"
+      },
+      "TranscribeAgainRequest": {
+        "description": "POST /transcripts/{id}/transcribe-again: as TranscribeRequest, for a\nfinished recording. language null or \"auto\" = auto-detect.",
+        "properties": {
+          "diarize": {
+            "default": true,
+            "title": "Diarize",
+            "type": "boolean"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "whisper_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whisper Model"
+          }
+        },
+        "title": "TranscribeAgainRequest",
         "type": "object"
       },
       "TranscribeRequest": {
@@ -4231,6 +4292,7 @@
     },
     "/transcripts/{transcript_id}": {
       "delete": {
+        "description": "Its job goes first (a running one is stopped), keeping the audio for the\nrecording, which then takes it along as always.",
         "operationId": "delete_transcript_transcripts__transcript_id__delete",
         "parameters": [
           {
@@ -4385,6 +4447,69 @@
           }
         },
         "summary": "Get Transcript Audio",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/{transcript_id}/identify-speakers": {
+      "post": {
+        "description": "Queue a recording transcribed without speakers to have them identified:\nits own text is aligned again in its language, then diarized; no Whisper\nruns and the text stays.",
+        "operationId": "identify_speakers_transcripts__transcript_id__identify_speakers_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Identify Speakers",
         "tags": [
           "transcripts"
         ]
@@ -4686,6 +4811,16 @@
           "204": {
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4728,6 +4863,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -4772,6 +4917,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -4826,6 +4981,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -5015,6 +5180,79 @@
           }
         },
         "summary": "Get Speaker Candidates",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/{transcript_id}/transcribe-again": {
+      "post": {
+        "description": "Queue the recording to be transcribed again: when the job is done its\nsegments are replaced (text edits and speaker corrections go), its title,\nnote and id stay.",
+        "operationId": "transcribe_again_transcripts__transcript_id__transcribe_again_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscribeAgainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transcribe Again",
         "tags": [
           "transcripts"
         ]

@@ -12,6 +12,10 @@ sidebar_position: 10
 
 A job stores `diarize` (`transcription_jobs.diarize`, `1` for jobs from before the column). It stays through a restart and a retry and can be changed, like the model and the language, until the job runs. With `false` the job needs no diarization model.
 
+## Jobs over a finished recording
+
+A job has a `kind`. `transcribe` makes a new recording. `transcribe_again` and `identify_speakers` work on the finished recording `transcript_id`: when done, its segments are replaced and it keeps its id, title and note ([API](../api/endpoints.md#post-transcriptsidtranscribe-again)). A recording has one such job at most (`add()` raises `TranscriptBusy`), found by `job_for_transcript()`. The job's audio is the recording's own file: `delete()` leaves it, and `delete_for_transcript()`, called when the recording is deleted, removes the job alone. An `identify_speakers` job runs no Whisper; its `whisper_model` is empty.
+
 ## Rules
 
 - The queue as a whole is **running** or **paused**. Pausing stops the running job at once; it goes back to `waiting` and later runs again **from the start** (no partial progress is kept).
@@ -20,7 +24,7 @@ A job stores `diarize` (`transcription_jobs.diarize`, `1` for jobs from before t
 - **Live recording** ([Live Recording Service](./LiveRecordingService.md)): `recording_started(state)` pauses a running queue and stops its job (`paused_by_recording`); `recording_updated(state)` changes the phase; `recording_stopped(*events)` — called after the recording is queued — resumes only in `auto` mode and only if the recording paused it, and sends its events (`recording_failed`, `recording_source_lost`) before the snapshot. A pause by the user (before or during the recording) stays. `notify(event)` sends an event that changes nothing in the queue — `mic_app_active` and `call_ended`, from [MicActivityService](./MicActivityService.md) and the live recording — followed by the snapshot. The state is `recording` in the snapshot (`{phase, title, started_at, sources}` or `null`), so a window that connects mid-recording shows it. Jobs can be added while recording.
 - A **failed** job moves to the end of the queue with its error and is skipped until `retry()`, which puts it back at the end as `waiting`. It is never retried by itself: a persistent error would loop.
 - A **finished** job leaves the queue — it is a transcript now (`job_done` event).
-- `delete()` removes a job and its audio (`discard_owned_audio()`: the live recording or the import copy; the user's original is never touched). A running job is stopped first.
+- `delete()` removes a job and its audio (`discard_owned_audio()`: the live recording or the import copy; the user's original is never touched), except the audio of a job over a finished recording, which belongs to the recording. A running job is stopped first.
 - Title, model and language can be edited on every job except the running one.
 
 ---
@@ -54,12 +58,13 @@ The preparation is a lease of `RESTART_LEASE` (30 s), renewed by every call; the
 
 ## Running one job — `make_job_runner(storage, memory_db_path, on_saved, device)`
 
-1. `device()` is asked: the API passes `job_device(get_app_settings())` ([AppSettings](AppSettings.md)), so the choice of Settings → GPU acceleration counts from the next job on and never changes a running one. The job's language and models are checked (`require_job_models()`) and its file probed (`probe_audio()`), so a missing model or an unreadable file fails it with a code before any model loads ([the codes](../api/endpoints.md#job)). Then `Loading models…`, then the pipeline's analysis (`TranscriptionController.analyse()`) — in a child process in production ([Pipeline Process](PipelineProcess.md)), in-process in tests (`create_controller()`, then `_release_models()`).
+1. `device()` is asked: the API passes `job_device(get_app_settings())` ([AppSettings](AppSettings.md)), so the choice of Settings → GPU acceleration counts from the next job on and never changes a running one. The job's language and models are checked (`require_job_models()`) and its file probed (`probe_audio()`), so a missing model or an unreadable file fails it with a code before any model loads ([the codes](../api/endpoints.md#job)). An `identify_speakers` job reads the recording's segments now, to align their text; no Whisper model is checked or loaded for it. Then `Loading models…`, then the pipeline's analysis (`TranscriptionController.analyse()`, or `analyse_segments()` for `identify_speakers`) — in a child process in production ([Pipeline Process](PipelineProcess.md)), in-process in tests (`create_controller()`, then `_release_models()`).
 2. If the job was cancelled meanwhile: `PipelineCancelled`, nothing is saved.
 3. `Building transcript…`: speaker memory is read from the database now, not when the job started, and `build_transcript()` resolves the speakers against it. A speaker named, created or recomputed while the job ran is recognized; one removed meanwhile is not matched.
 4. The job's title is set. The player's waveform levels are worked out (`ensure_levels()`, cached next to the audio, [Player](../ui/electron/player.md)); this takes seconds on a long recording, so it runs before the save. A failure is logged and the levels are worked out when the recording is first played.
 5. `Saving to database…`, `storage.save(transcript, job_id)`: the job is deleted from the queue in the same transaction. From here on the transcript exists and the job does not, so a backend that stops (quit, crash, kill) does not run the job again at the next start. Until the outcome, `running_job_id` still names the job while `jobs` no longer lists it.
-6. `CommitService.commit_recognized_speakers()` with the same memory.
+   A job over a finished recording calls `storage.replace(transcript_id, transcript, job_id)` instead: the recording's segments are replaced and the job deleted in one transaction, its title is not touched. A recording deleted meanwhile gets nothing.
+6. `CommitService.commit_recognized_speakers()` with the same memory; `commit_replaced()` with the speakers of the old version for a job over a finished recording.
 7. `on_saved()` (the API reloads its cached speaker memory); returns the transcript id.
 
 Nothing after the save fails the job: a failure in steps 6 or 7 is logged, the outcome is still the transcript id and `job_done` goes out. A failed job would offer Retry, and a retry would save the recording twice.
@@ -76,7 +81,7 @@ Nothing after the save fails the job: a failure in steps 6 or 7 is logged, the o
 
 Tables in the same database file as transcripts (`DB_PATH`), made by `app/db/migrations.py` like every table ([Database schema](../data-models.md#database-schema)); `JobStore` brings the file to the schema with `ensure_schema()` when it opens it:
 
-- `transcription_jobs` (`id` TEXT PK, `position`, `audio_path`, `title`, `whisper_model`, `language`, `status` `waiting`/`running`/`failed`, `error`, `error_code`, `error_language`, `created_at`, `diarize`) — ordered by `position`.
+- `transcription_jobs` (`id` TEXT PK, `position`, `audio_path`, `title`, `whisper_model`, `language`, `status` `waiting`/`running`/`failed`, `error`, `error_code`, `error_language`, `created_at`, `diarize`, `kind`, `transcript_id`) — ordered by `position`.
 - `transcription_queue_settings` (`key` PK, `value`) — `start_mode`, `resume_after_restart`.
 
 Whether the queue is paused and which job runs are not stored.

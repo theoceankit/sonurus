@@ -14,7 +14,11 @@ from datetime import datetime
 from app.db.migrations import ensure_schema
 
 _FIELDS = ("id", "audio_path", "title", "whisper_model", "language", "diarize", "status",
-           "error", "error_code", "error_language", "created_at")
+           "error", "error_code", "error_language", "created_at", "kind", "transcript_id")
+# What a job does: transcribe a new recording, transcribe a finished one again
+# (transcript_id, replacing its transcript) or identify the speakers of a
+# finished one transcribed without them (its text kept).
+KINDS = ("transcribe", "transcribe_again", "identify_speakers")
 _EDITABLE = {"title", "whisper_model", "language", "diarize", "status", "error", "error_code", "error_language"}
 
 
@@ -35,20 +39,32 @@ class JobStore:
     # ── Jobs ────────────────────────────────────────────────────────────────
 
     def add(self, audio_path: str, title: str, whisper_model: str, language: str | None,
-            diarize: bool = True) -> dict:
+            diarize: bool = True, kind: str = "transcribe", transcript_id: int | None = None) -> dict:
+        if kind not in KINDS:
+            raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+        if (kind == "transcribe") != (transcript_id is None):
+            raise ValueError("a job over a finished recording names it, a new one does not")
         job_id = str(uuid.uuid4())
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO transcription_jobs "
-                "(id, position, audio_path, title, whisper_model, language, diarize, created_at) "
-                "VALUES (?, (SELECT COALESCE(MAX(position), -1) + 1 FROM transcription_jobs), ?, ?, ?, ?, ?, ?)",
-                (job_id, audio_path, title, whisper_model, language, int(diarize), datetime.now().isoformat()),
+                "(id, position, audio_path, title, whisper_model, language, diarize, kind, transcript_id, created_at) "
+                "VALUES (?, (SELECT COALESCE(MAX(position), -1) + 1 FROM transcription_jobs), ?, ?, ?, ?, ?, ?, ?, ?)",
+                (job_id, audio_path, title, whisper_model, language, int(diarize), kind, transcript_id,
+                 datetime.now().isoformat()),
             )
         return self.get(job_id)
 
     def get(self, job_id: str) -> dict | None:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM transcription_jobs WHERE id = ?", (job_id,)).fetchone()
+        return self._job(row) if row else None
+
+    def job_for_transcript(self, transcript_id: int) -> dict | None:
+        """The job over a finished recording, if it has one (it has one at most)."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM transcription_jobs WHERE transcript_id = ?",
+                               (transcript_id,)).fetchone()
         return self._job(row) if row else None
 
     def list(self) -> list[dict]:

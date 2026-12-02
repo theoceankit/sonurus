@@ -4,6 +4,7 @@ from app.config import VOICE_AVERAGING_ID
 from app.logger import get_logger
 from app.models.segment import UNASSIGNED
 from app.services.speaker_candidates import is_possible_match
+from app.services.transcript_text import effective_speaker
 from app.services.voice_vector import voice_vector
 
 log = get_logger("CommitService")
@@ -215,6 +216,19 @@ class CommitService:
         self.memory.set_voice_averaging(VOICE_AVERAGING_ID)
         log.info(f"Voices are averaged as {VOICE_AVERAGING_ID} now: recomputed {updated} profiles")
         return updated
+
+    def commit_replaced(self, transcript, old_speaker_ids):
+        """After a finished transcript was given a new version (transcribed
+        again, or its speakers identified): the speakers of the old version
+        that are not in the new one are recomputed from what remains, as after
+        deleting a recording (a named one keeps their voice, an unnamed one
+        with nothing left goes); those recognized in the new version are
+        recomputed as after any job."""
+        new_ids = {effective_speaker(seg) for seg in transcript.segments}
+        for spk_id in set(old_speaker_ids) - new_ids:
+            if spk_id:
+                self.recompute_or_remove(spk_id)
+        self.commit_recognized_speakers(transcript)
 
     def commit_recognized_speakers(self, transcript):
         """Update embeddings for speakers already in memory (auto-recognized in new session)."""

@@ -50,8 +50,15 @@ test('a click on the time seeks', async () => {
 })
 
 test('open: the name says so', () => {
-  render(<TurnHeader speaker={NAMED} time="00:05" open />)
+  render(<TurnHeader speaker={NAMED} time="00:05" open onOpenMenu={() => {}} />)
   expect(screen.getByRole('button', { name: 'Mark Ellis' }).getAttribute('aria-expanded')).toBe('true')
+})
+
+test('without a menu the name opens nothing and says so', () => {
+  render(<TurnHeader speaker={NAMED} time="00:05" />)
+  const name = screen.getByRole('button', { name: 'Mark Ellis' })
+  expect(name.getAttribute('aria-disabled')).toBe('true')
+  expect(name.getAttribute('aria-haspopup')).toBeNull()
 })
 
 test('its buttons take no stop of Tab', async () => {

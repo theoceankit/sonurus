@@ -230,6 +230,7 @@ RefusalCode = Literal[
     "audio_not_found", "audio_not_readable", "audio_copy_failed", "job_running",
     "handle_invalid", "handle_taken", "handle_needs_name", "photo_needs_name", "merge_into_self",
     "transcript_not_diarized", "note_version_conflict",
+    "transcript_busy", "transcript_already_diarized", "transcript_without_language", "job_settings_fixed",
 ]
 
 HandleFormat = Literal["first.last", "f.last", "first.l"]
@@ -268,13 +269,23 @@ class TranscribeRequest(BaseModel):
     diarize: bool = True
 
 
+JobKind = Literal["transcribe", "transcribe_again", "identify_speakers"]
+
+
 class QueueJob(BaseModel):
+    """kind: transcribe a new recording, transcribe the finished recording
+    transcript_id again (replacing its transcript), or identify the speakers
+    of transcript_id, transcribed without them (its text kept; whisper_model
+    is empty, no Whisper runs). title: the recording's title when the job was
+    made."""
     id: str
     audio_path: str
     title: str
     whisper_model: str
     language: str | None
     diarize: bool
+    kind: JobKind
+    transcript_id: int | None
     status: Literal["waiting", "running", "failed"]
     error: str | None
     error_code: str | None
@@ -393,6 +404,14 @@ class NoteChangedEvent(BaseModel):
     transcript_id: int
     version: int | None
     writer: NoteWriterResponse
+
+
+class TranscribeAgainRequest(BaseModel):
+    """POST /transcripts/{id}/transcribe-again: as TranscribeRequest, for a
+    finished recording. language null or "auto" = auto-detect."""
+    whisper_model: str | None = None
+    language: str | None = None
+    diarize: bool = True
 
 
 class JobUpdateRequest(BaseModel):

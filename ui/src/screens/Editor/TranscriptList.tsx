@@ -32,6 +32,9 @@ export interface TranscriptRows {
   openSegmentMenu: (anchor: HTMLElement, segment: Segment, speaker: TurnSpeaker) => void
   // False for a recording without speakers: paragraphs alone, with nobody to change.
   diarized: boolean
+  // The recording has a job in the queue, which replaces its text and speakers: they
+  // can be played and copied, not changed.
+  locked: boolean
 }
 
 const Rows = createContext<TranscriptRows | null>(null)
@@ -68,16 +71,16 @@ const ParagraphRow = memo(function ParagraphRow({ segment, speaker, color }: Par
       editing={editing}
       showActions={menuOpen}
       onKeyDown={(event: KeyboardEvent) => {
-        if (event.key === 'Enter' && event.target === event.currentTarget) {
+        if (event.key === 'Enter' && event.target === event.currentTarget && !rows.locked) {
           event.preventDefault()
           rows.editing.set(start)
         }
       }}
       onPlay={() => rows.play(start)}
-      onEdit={() => rows.editing.set(start)}
+      onEdit={rows.locked ? undefined : () => rows.editing.set(start)}
       onCopy={() => rows.copy(text)}
-      onChangeSpeaker={rows.diarized ? anchor => rows.openSegmentMenu(anchor, segment, speaker) : undefined}
-      onDelete={() => rows.remove(start)}
+      onChangeSpeaker={rows.diarized && !rows.locked ? anchor => rows.openSegmentMenu(anchor, segment, speaker) : undefined}
+      onDelete={rows.locked ? undefined : () => rows.remove(start)}
       onSave={next => {
         rows.editing.set(null)
         rows.save(start, next)
@@ -107,7 +110,7 @@ const TurnRow = memo(function TurnRow({ turn }: { turn: TranscriptTurn }) {
             speaker={turn.speaker}
             time={formatClock(turn.start)}
             open={open}
-            onOpenMenu={anchor => rows.openTurnMenu(anchor, turn)}
+            onOpenMenu={rows.locked ? undefined : anchor => rows.openTurnMenu(anchor, turn)}
             onSeek={() => rows.seek(turn.start)}
           />
         )}

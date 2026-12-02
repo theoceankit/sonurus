@@ -22,6 +22,7 @@ type ParagraphProps = Omit<ComponentPropsWithRef<'div'>, 'children' | 'color' | 
   // The bar of actions stays, as for the speaker menu it opened; a story shows it this way.
   showActions?: boolean
   onPlay?: () => void
+  // Without it, and without onDelete and onChangeSpeaker, the text cannot be changed.
   onEdit?: () => void
   onCopy?: () => void
   // Gets the button of the menu, for the speaker menu to open at it.
@@ -78,9 +79,9 @@ export function Paragraph({
       {!editing && (hovered || focused || menuOpen || showActions) && (
         <Toolbar label="Paragraph" className={styles.actions}>
           <ToolbarAction icon="play" label="Play" onClick={onPlay} />
-          <ToolbarAction icon="edit" label="Edit" onClick={onEdit} />
+          {onEdit && <ToolbarAction icon="edit" label="Edit" onClick={onEdit} />}
           <ToolbarAction icon="copy" label="Copy" onClick={onCopy} />
-          <Menu
+          {(onChangeSpeaker || onDelete) && <Menu
             align="end"
             open={menuOpen}
             onOpenChange={setMenuOpen}
@@ -96,8 +97,8 @@ export function Paragraph({
                 onChangeSpeaker(more.current!)
               }}>Change speaker</MenuAction>
             )}
-            <MenuAction icon="delete" onSelect={onDelete}>Delete</MenuAction>
-          </Menu>
+            {onDelete && <MenuAction icon="delete" onSelect={onDelete}>Delete</MenuAction>}
+          </Menu>}
         </Toolbar>
       )}
     </div>

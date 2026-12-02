@@ -160,3 +160,27 @@ test.each([false, true])('sticky %s: Pin, Copy transcript, Export and More name 
     await userEvent.unhover(screen.getByRole('button', { name }))
   }
 })
+
+test.each([false, true])('sticky %s: More offers Transcribe again and Identify speakers', async sticky => {
+  const onTranscribeAgain = vi.fn()
+  const onIdentifySpeakers = vi.fn()
+  setup({ sticky, onTranscribeAgain, onIdentifySpeakers })
+  await userEvent.click(screen.getByRole('button', { name: 'More' }))
+  expect(screen.getAllByRole('menuitem').map(row => row.textContent?.trim())).toEqual(['Transcribe again', 'Identify speakers', 'Delete recording'])
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Transcribe again' }))
+  await userEvent.click(screen.getByRole('button', { name: 'More' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Identify speakers' }))
+  expect(onTranscribeAgain).toHaveBeenCalledOnce()
+  expect(onIdentifySpeakers).toHaveBeenCalledOnce()
+})
+
+test('in the queue: neither starts another job', async () => {
+  const onTranscribeAgain = vi.fn()
+  setup({ onTranscribeAgain, inQueue: true })
+  await userEvent.click(screen.getByRole('button', { name: 'More' }))
+  const item = screen.getByRole('menuitem', { name: /Transcribe again/ })
+  expect(item.getAttribute('aria-disabled')).toBe('true')
+  expect(item.textContent).toContain('In the queue')
+  await userEvent.click(item)
+  expect(onTranscribeAgain).not.toHaveBeenCalled()
+})

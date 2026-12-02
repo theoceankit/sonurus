@@ -17,7 +17,9 @@ The components only draw and report. `InspectorPanel` holds the data and the sta
 
 ## Without speakers
 
-For a transcript with `diarized: false` the Speakers tab says "Speakers were not identified": no talk time, rows or review, and candidates are not asked for.
+For a transcript with `diarized: false` the Speakers tab says "Speakers were not identified": no talk time, rows or review, and candidates are not asked for. Under it, for a recording with speech, Identify speakers queues the job that finds them, keeping the text ([Transcript](transcript.md#transcribe-again-identify-speakers)). Without the diarization model or the alignment model of the recording's language the button is off, with what is missing and Download in Settings, which opens Settings on that section.
+
+While the recording has a job waiting or running in the queue, the tab says only "Speakers can be changed once the recording leaves the queue": no rows, review or candidates, since the job replaces the speakers. After the job failed the speakers are shown and changed as always.
 
 ## Speakers
 

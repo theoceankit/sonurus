@@ -43,9 +43,37 @@ export function jobStatusText(job: QueueJob, snapshot: QueueSnapshot): string {
       return failedOn ? `Whisper model "${failedOn}" is not available` : 'Whisper model is not available'
     }
     const reason = job.error_code ? FAILURES[job.error_code] : undefined
-    return reason?.status ?? 'Transcription failed'
+    return reason?.status ?? (job.kind === 'identify_speakers' ? 'Identifying speakers failed' : 'Transcription failed')
   }
-  return snapshot.paused ? 'Waiting, queue paused' : 'Waiting in the queue'
+  if (job.kind === 'transcribe') return snapshot.paused ? 'Waiting, queue paused' : 'Waiting in the queue'
+  const what = job.kind === 'transcribe_again' ? 'Waiting to be transcribed again' : 'Waiting to identify speakers'
+  return snapshot.paused ? `${what}, queue paused` : what
+}
+
+// What a job over a finished recording does, for its card; null for a new recording.
+export function jobKindLabel(job: QueueJob): string | null {
+  if (job.kind === 'transcribe_again') return 'Transcribe again'
+  if (job.kind === 'identify_speakers') return 'Identify speakers'
+  return null
+}
+
+// A job waiting or running over a finished recording holds its text and speakers
+// until it replaces them. A failed one does not: the recording is as it was.
+export function jobHoldsRecording(job: Pick<QueueJob, 'status'> | null): boolean {
+  return job !== null && job.status !== 'failed'
+}
+
+// The recordings with a job in the queue: the list of recordings leaves them out while
+// the queue shows them.
+export function queuedRecordingIds(snapshot: QueueSnapshot | undefined): Set<number> {
+  return new Set((snapshot?.jobs ?? []).flatMap(job => (job.transcript_id === null ? [] : [job.transcript_id])))
+}
+
+// The title a job shows: a job over a finished recording follows the recording's
+// title, which may change while the job waits.
+export function jobTitle(job: QueueJob, recordings: readonly { id: number; title: string }[] | undefined): string {
+  if (job.transcript_id === null) return job.title
+  return recordings?.find(recording => recording.id === job.transcript_id)?.title ?? job.title
 }
 
 // Failures whose way out is the user's to take, not a download: what happened,
@@ -76,6 +104,10 @@ const FAILURES: Record<string, { status: string; advice: string; toast: (title: 
 // What to do about a failed job, shown under its status; null when its status says enough.
 export function jobAdvice(job: QueueJob): string | null {
   if (job.status !== 'failed' || !job.error_code) return null
+  // Deleting the job over a finished recording keeps the recording; importing would make another.
+  if (job.error_code === 'audio_unreadable' && job.transcript_id !== null) {
+    return 'It may be damaged or not an audio file. Delete the job: the recording stays as it is.'
+  }
   return FAILURES[job.error_code]?.advice ?? null
 }
 
@@ -88,9 +120,17 @@ export function failureToastMessage(errorCode: string | null, title: string): st
 // live recording, and deleting it is for good.
 const isImport = (job: QueueJob) => /(^|[\\/])sonorus-import-[^\\/]*$/.test(job.audio_path)
 
-export function deleteJobPrompt(job: QueueJob): { title: string; body: string } {
+export function deleteJobPrompt(job: QueueJob, title = job.title): { title: string; body: string } {
+  if (job.transcript_id !== null) {
+    return {
+      title: `Delete "${title}" from the queue?`,
+      body: job.kind === 'identify_speakers'
+        ? 'The recording stays as it is, without speakers.'
+        : 'The recording stays as it is, with its text and speakers.',
+    }
+  }
   return {
-    title: `Delete "${job.title}"?`,
+    title: `Delete "${title}"?`,
     body: isImport(job)
       ? "The job and the app's copy of the file will be deleted. Your original file is kept."
       : 'The recording will be deleted. This cannot be undone.',
