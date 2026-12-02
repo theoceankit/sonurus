@@ -21,7 +21,7 @@ import styles from './Settings.module.css'
 type TranscriptionModel = Extract<ModelInfo, { kind: 'whisper' | 'diarization' }>
 
 // Why a download failed, with a link to API Keys where the token is the reason.
-export function DownloadFailureText({ failure }: { failure: DownloadFailure }) {
+function DownloadFailureText({ failure }: { failure: DownloadFailure }) {
   const settingsDialog = useSettingsDialog()
   const { text, apiKeys } = downloadFailureText(failure)
   if (!apiKeys) return <>{text}</>

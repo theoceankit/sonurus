@@ -13,7 +13,7 @@ import { Waveform } from '../Waveform/Waveform'
 import { POPUP_OFFSET, VolumeControl } from './VolumeControl'
 import styles from './Player.module.css'
 
-export const PLAYER_SPEEDS = [0.5, 1, 1.2, 1.5, 2]
+const PLAYER_SPEEDS = [0.5, 1, 1.2, 1.5, 2]
 
 const SKIP_SECONDS = 15
 const KEY_SECONDS = 5

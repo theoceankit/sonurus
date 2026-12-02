@@ -10,7 +10,7 @@ export type ModelDownloadEvent =
 
 type Message = ModelDownloadEvent | { type: 'heartbeat' }
 
-export const isFinal = (event: ModelDownloadEvent) => event.type !== 'progress'
+const isFinal = (event: ModelDownloadEvent) => event.type !== 'progress'
 
 // One download's progress until it ends. A connection that drops before the end is
 // an error: the download may go on, but nothing here can follow it any more.

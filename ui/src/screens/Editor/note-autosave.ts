@@ -4,7 +4,7 @@ import { isEmptyNote, rewriteMentions, type MentionChange } from '../../componen
 import { mergeNotes, sameNote } from '../../components/NoteEditor/note-merge'
 
 // About a second after typing stops.
-export const NOTE_SAVE_DELAY_MS = 1000
+const NOTE_SAVE_DELAY_MS = 1000
 
 // A note as the backend has it: its document (null: no note) and version.
 export interface StoredNote {

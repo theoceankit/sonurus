@@ -11,7 +11,7 @@ import { setThemeSource } from '../../platform/theme'
 import { LANGUAGES } from '../../transcribe/languages'
 import styles from './Settings.module.css'
 
-export const SCALE = { min: 50, max: 200, step: 5 }
+const SCALE = { min: 50, max: 200, step: 5 }
 const SCALE_MARKS = [50, 100, 150, 200].map(value => ({ value, label: `${value}%` }))
 
 const INTERFACE_LANGUAGES = LANGUAGES.filter(({ code }) => code !== 'auto').map(({ code, label }) => ({ value: code, label }))
