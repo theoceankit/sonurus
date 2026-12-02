@@ -23,7 +23,7 @@ const MANY: StackSpeaker[] = [...SPEAKERS, { id: 'lena', name: 'Lena Kovacs', co
 
 const STATES = ['Default', 'Hover', 'Focus'] as const
 
-const row = (label: string, props: { isNew?: boolean; selected?: boolean; menuOpen?: boolean }) => ({
+const row = (label: string, props: { isNew?: boolean; current?: boolean; selected?: boolean; menuOpen?: boolean }) => ({
   label,
   render: () => <div className={styles.column}><RecordingRow title="Weekly product sync" speakers={SPEAKERS} {...props} /></div>,
 })
@@ -35,11 +35,15 @@ export const Matrix: Story = {
       states={STATES}
       rows={[
         row('None', {}),
-        row('None Selected', { selected: true }),
+        row('None Selected', { current: true, selected: true }),
+        row('None Open, not selected', { current: true, selected: false }),
+        row('None Selected, not open', { selected: true }),
         row('New', { isNew: true }),
-        row('New Selected', { isNew: true, selected: true }),
+        row('New Selected', { isNew: true, current: true, selected: true }),
+        row('New Open, not selected', { isNew: true, current: true, selected: false }),
+        row('New Selected, not open', { isNew: true, selected: true }),
         row('Menu open', { menuOpen: true }),
-        row('Menu open Selected', { menuOpen: true, selected: true }),
+        row('Menu open Selected', { menuOpen: true, current: true, selected: true }),
       ]}
     />
   ),
@@ -63,7 +67,7 @@ export const Renaming: Story = {
   render: () => (
     <Stack gap="half" align="stretch">
       <RecordingRow title="Renamed in its row" speakers={SPEAKERS} renaming />
-      <RecordingRow title="Selected while renamed" speakers={SPEAKERS} isNew selected renaming />
+      <RecordingRow title="Selected while renamed" speakers={SPEAKERS} isNew current selected renaming />
       <RecordingRow title="A title long enough that it has to scroll inside the field" speakers={MANY} renaming />
     </Stack>
   ),

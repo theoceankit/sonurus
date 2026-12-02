@@ -74,14 +74,31 @@ The right panel is 300 wide until the user drags the gap between it and the cent
 
 `Sidebar` shows the recordings in the sections Pinned, This week and Earlier, worked out on the client in `recordings.ts` rather than taken from `section` of the API: This week is today and the seven calendar days before it, and a section with nothing in it is left out. The API has no pinned recordings yet, so in the app the section does not appear; `EditorScreen` takes them as a prop, and the story Screens / Editor / Board uses it to match the design. A recording the user has not opened yet shows a dot, labelled New (`opened` of the API). A speaker with no name shows as the unknown avatar in the row, not as the dot. Rows show three avatars at most, with no count of the others. The list has no scrollbar: it would narrow the rows, and the fade at the bottom says there is more. Above the recordings stand the live recording ([Live recording](live-recording.md)) and the transcription queue ([Transcription](transcribe.md)).
 
+### Selecting several recordings
+
+The rows are selected as in a file manager, so the menu below can act on several recordings at once. A plain click opens the recording, and then it alone is selected. The open recording is current (`aria-current`); selected rows are pressed (`aria-pressed`) and have the fill of the open row. The open recording taken out of the selection keeps a lighter fill (`--color-fill-hover`), so it is still seen to be open.
+
+| Input | What it does |
+|---|---|
+| Ctrl-click, ⌘-click on macOS | Adds the row to the selection, or takes it away. Opens nothing |
+| Shift-click | Selects from the anchor to the row: the row clicked last, or moved to from the keyboard, else the open one. With Ctrl or ⌘ the range is added to the selection |
+| Up and Down, Home and End on a row | Move the focus between the rows, across the sections. Enter opens the row in focus |
+| Shift with Up or Down | Selects from the anchor to the row the focus moves to |
+| Ctrl+A, ⌘+A on a row | Selects every recording |
+| A plain click, a click beside the rows, Escape | Back to the open recording alone. With a selection, the first Escape only clears it and the next closes the recording ([Home](home.md#closing-with-escape)) |
+
+The rows count in the order of the list, Pinned, This week and Earlier one after another; a section header is not a row. The selection is not a step of Back and Forward, and it does not change what the editor shows: the open recording stays in the centre, the inspector and the player. It lasts until the open recording changes, and a recording gone from the list leaves it. The live recording and the jobs of the queue are not rows of this list, so they are never selected; a recording is in the list only once its job has saved it.
+
+`Sidebar` keeps the anchor and works out each change with the pure functions of `ui/src/components/Sidebar/multi-select.ts`; it takes the open recording as `currentId`, the selection as `selectedIds` and reports a change with `onSelectionChange`, null for the open one alone. `EditorScreen` holds the selection. Without `onSelectionChange` a click with Ctrl or Shift opens as a plain one.
+
 ### Menu of a recording
 
-A right click on a row, or the Menu key or Shift+F10 on a focused one, opens its menu (`ContextMenu`, [Foundations](foundations.md#menu)); it does not open the recording. While the menu is open the row looks as under the pointer. There is no More button in the row: the avatars keep their place. `Sidebar` takes the items as `rowMenu` and the row being renamed as `renamingId`; `EditorScreen` puts in:
+A right click on a row, or the Menu key or Shift+F10 on a focused one, opens its menu (`ContextMenu`, [Foundations](foundations.md#menu)); it does not open the recording. On a selected row, with others selected, the menu is for all of them; on a row outside the selection it is for that row, and the selection goes back to the open recording. While the menu is open the row looks as under the pointer. There is no More button in the row: the avatars keep their place. `Sidebar` takes the items as `rowMenu`, called with the recordings the menu is for, in the order of the list, and the row being renamed as `renamingId`; `EditorScreen` puts in:
 
-- **Rename.** The title becomes a field in the row (`TitleField`, shared with the [transcript header](transcript.md)), with the text selected; the dot and the avatars stay. Enter and leaving the field save, Escape cancels, and the focus goes back to the row. As in the header the title is trimmed, and a blank or unchanged one is not sent; the new title shows at once in the list and in the header of the open recording, and goes back with a toast if the request fails.
-- **Mark as unread**, or **Mark as read** on a recording with the dot. The dot changes at once (`useSetOpened()`: `DELETE` or `POST /transcripts/{id}/opened`) and comes back as it was, with a toast, if the request fails. On the open recording the dot stays until it is opened again: `useMarkOpened` asks once per opening, also for one that was opened before.
+- **Rename.** For one recording only: with several it is there but not available. The title becomes a field in the row (`TitleField`, shared with the [transcript header](transcript.md)), with the text selected; the dot and the avatars stay. Enter and leaving the field save, Escape cancels, and the focus goes back to the row. As in the header the title is trimmed, and a blank or unchanged one is not sent; the new title shows at once in the list and in the header of the open recording, and goes back with a toast if the request fails.
+- **Mark as unread**, or **Mark as read** when any of the recordings has the dot; then all of them are marked read. The dots change at once (`useSetOpened()`: `POST /transcripts/opened`, one request for all) and come back as they were, with one toast, if the request fails. On the open recording the dot stays until it is opened again: `useMarkOpened` asks once per opening, also for one that was opened before.
 - **Pin**, not available yet.
-- **Delete recording**, below a divider. The same `DeleteRecordingDialog` as in the header: deleting the open recording does what it does there ([Home](home.md#which-recording-is-open)); deleting another one leaves the open one.
+- **Delete recording**, below a divider, or **Delete 3 recordings** for several. The same `DeleteRecordingDialog` as in the header: deleting the open recording does what it does there ([Home](home.md#which-recording-is-open)); deleting others leaves the open one. For several it asks once: Delete 3 recordings?, with their notes if any of them has some and that it cannot be undone, without listing their titles. They go in one request (`POST /transcripts/delete`), all or none, and one toast says how it went: Deleted 3 recordings., or the error with every recording still there. The selection goes with them.
 
 ---
 

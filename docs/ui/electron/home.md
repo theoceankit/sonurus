@@ -34,6 +34,7 @@ Escape closes what the centre shows, the open recording or a job of the queue ov
 
 | When | Escape |
 |---|---|
+| Several recordings selected in the sidebar ([Selecting several recordings](overview.md#selecting-several-recordings)) | Clears the selection; the next Escape closes the recording |
 | Nothing in focus, the transcript, a button or a row of the sidebar, also with text selected in the transcript | Closes the recording or the job |
 | A modal window is open (`openModalCount()`), such as New recording, Import files, Settings, Speakers, Delete recording or a speaker dialog | Closes the window, as before |
 | A menu, a select list, a popover or a tooltip is on the screen, wherever the focus is | Closes it, as before; the next Escape closes the recording |

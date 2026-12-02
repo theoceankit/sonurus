@@ -54,9 +54,11 @@ export interface ApiClient {
   updateTranscriptTitle(transcriptId: number, title: string): Promise<void>
   // The recording is no longer new. Loading it does not do this.
   markTranscriptOpened(transcriptId: number): Promise<void>
-  // Mark as unread: listed as not opened until markTranscriptOpened.
-  markTranscriptUnopened(transcriptId: number): Promise<void>
-  deleteTranscript(transcriptId: number): Promise<void>
+  // Mark as read or unread, for one or several: unread ones are listed as not opened
+  // until markTranscriptOpened. Ids that are not there are skipped.
+  setTranscriptsOpened(transcriptIds: number[], opened: boolean): Promise<void>
+  // All or none; one that is not there counts as deleted.
+  deleteTranscripts(transcriptIds: number[]): Promise<void>
   // The note of the recording; content is null when it has none.
   getNote(transcriptId: number): Promise<Note>
   // Replaces the note, as the editor, from version (null: there was none); a 409

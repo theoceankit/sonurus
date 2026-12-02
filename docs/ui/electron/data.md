@@ -51,7 +51,7 @@ The generator is a package of its own in `ui/tools/openapi-types/` because it ne
 
 `undoSpeakerAssignment({ transcriptId, segmentStarts, speakerId, createdSpeakerId })` puts segments back under the speaker they had before an assignment. `createdSpeakerId` names a speaker the assignment made, who goes with nothing left. See `POST /transcripts/{id}/speaker-assignments/undo` in the [API](../../api/endpoints.md).
 
-`markTranscriptOpened(id)` tells the backend the user has opened a recording, so it is no longer new in the sidebar (`opened` in the list). Loading it with `getTranscript` does not. `markTranscriptUnopened(id)` makes it new again, for Mark as unread.
+`markTranscriptOpened(id)` tells the backend the user has opened a recording, so it is no longer new in the sidebar (`opened` in the list). Loading it with `getTranscript` does not. `setTranscriptsOpened(ids, opened)` marks one recording or several as opened or not, for Mark as read and Mark as unread, in one request. `deleteTranscripts(ids)` deletes one recording or several, all or none; one already gone counts as deleted.
 
 `addQueueJob({ audioPath, whisperModel, language, title })` puts a file into the transcription queue: `POST /queue/jobs`. The backend copies the file into `recordings/` and answers the waiting job; with no title it is named after the file. A null model or language is the backend's own: its default model, and the language detected from the audio. A model the job needs that is not installed, or a file it cannot read, is a 400 whose message says what is wrong; for a missing model it ends with "Download it in Settings.".
 
@@ -101,7 +101,7 @@ Reading a query, screens show an error only when there is no data: a refresh tha
 
 `useMarkOpened(id, loaded)` is called by `TranscriptPanel`. Once the recording has loaded and the list says it is not opened, it sets `opened` in the list at once and calls `markTranscriptOpened`, then refreshes the list only, not the recording. A failure says nothing: the next list brings the dot back. It asks once per opening, because after a failure the list says not opened again and it would ask forever; a recording opened before counts as asked, so one marked unread while open keeps its dot.
 
-`useSetOpened()` is Mark as read and Mark as unread in the [menu of a recording](overview.md#menu-of-a-recording): it sets `opened` in the list at once, calls `markTranscriptOpened` or `markTranscriptUnopened`, puts the list back if that fails, and then refreshes the list only.
+`useSetOpened()` is Mark as read and Mark as unread in the [menu of a recording](overview.md#menu-of-a-recording): for one recording or several: it sets `opened` in the list at once for all of them, calls `setTranscriptsOpened`, puts the list back if that fails, and then refreshes the list only.
 
 `useModels()` reads the catalog and asks again every time a screen that uses it mounts, as models are downloaded and deleted elsewhere (Settings, the Alignment model dialog).
 
@@ -109,7 +109,7 @@ Reading a query, screens show an error only when there is no data: a refresh tha
 
 `useQueueControl()` (start or pause) and `useReorderQueue()` put the queue they answer into the cache at once, before its snapshot arrives on the socket. `useRetryQueueJob()` and `useDeleteQueueJob()` ask for the queue again.
 
-`useDeleteTranscript()` counts a recording already gone as deleted. It takes the recording off the list at once and does not ask for its details again, as the panels still show it until `EditorScreen` closes it. Its note leaves the cache with it.
+`useDeleteTranscripts()` deletes one recording or several with `deleteTranscripts`. It takes them off the list at once and does not ask for their details again, as the panels still show the open one until `EditorScreen` closes it. Their notes leave the cache with them.
 
 `useNote(id)` reads the note of a recording once: its key, `queryKeys.note(id)`, is not under the transcripts, so a refresh of the list does not load it again under the text being typed, and it is never stale. `useKeepNote()` puts what the editor has into that cache at once, saved or not; `useWriteNote()` saves a note from the version it was made from, or deletes it for `null`, resolves with the new version and sets `has_note` of the recording in the list (`setHasNote()`, also for a note changed elsewhere). Saving itself is the screen's ([Notes](notes.md#saving)). Delete all data drops every note of the cache (`queryKeys.notes`).
 

@@ -44,6 +44,13 @@ export const deleteRecordingPrompt = (title: string, hasNote = false) => ({
   warning: 'This cannot be undone.',
 })
 
+// Several recordings at once: how many, and the notes if any of them has some.
+export const deleteRecordingsPrompt = (count: number, anyNote = false) => ({
+  title: `Delete ${count} recordings?`,
+  body: `The transcripts${anyNote ? ', their notes' : ''} and their recordings made in Sonorus will be deleted. Imported audio files are kept.`,
+  warning: 'This cannot be undone.',
+})
+
 // Whether the open recording was deleted, by Delete all data or in another window:
 // on the list before and not now. One the list has not had yet, such as a recording
 // opened from the toast of a finished job before the list was read again, is not.

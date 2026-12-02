@@ -22,11 +22,20 @@ test('works from the keyboard', async () => {
   expect(onClick).toHaveBeenCalledTimes(2)
 })
 
-test('says which row is selected', () => {
+test('says which row is open', () => {
   const { rerender } = render(<RecordingRow title="A" />)
   expect(screen.getByRole('button').getAttribute('aria-current')).toBeNull()
-  rerender(<RecordingRow title="A" selected />)
+  rerender(<RecordingRow title="A" current />)
   expect(screen.getByRole('button').getAttribute('aria-current')).toBe('true')
+})
+
+test('says whether a row is selected, once it can be', () => {
+  const { rerender } = render(<RecordingRow title="A" />)
+  expect(screen.getByRole('button').getAttribute('aria-pressed')).toBeNull()
+  rerender(<RecordingRow title="A" selected={false} />)
+  expect(screen.getByRole('button', { pressed: false })).toBeTruthy()
+  rerender(<RecordingRow title="A" current selected />)
+  expect(screen.getByRole('button', { pressed: true })).toBeTruthy()
 })
 
 test('the dot appears only when the recording needs review', () => {

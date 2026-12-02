@@ -50,7 +50,7 @@ test('the toast of a finished job goes once its recording is no longer in the li
   })
   await toasts().findByRole('button', { name: 'Open' })
   // Deleted elsewhere, such as by Delete all data; the list learns of it on its next refresh.
-  await client.deleteTranscript(recording.id)
+  await client.deleteTranscripts([recording.id])
   act(() => client.setConnected(false))
   act(() => client.setConnected(true))
   await waitFor(() => expect(toasts().queryByRole('button', { name: 'Open' })).toBeNull())

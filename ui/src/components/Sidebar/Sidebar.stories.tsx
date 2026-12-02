@@ -42,8 +42,8 @@ const earlier = (count: number): SidebarSection => ({
 })
 
 export const Default: Story = { args: { sections: [WEEK, earlier(4)] } }
-export const WithPinned: Story = { args: { sections: [PINNED, WEEK, earlier(4)], selectedId: 1 } }
-export const Scrolled: Story = { args: { sections: [PINNED, WEEK, earlier(30)], selectedId: 1 } }
+export const WithPinned: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1 } }
+export const Scrolled: Story = { args: { sections: [PINNED, WEEK, earlier(30)], currentId: 1 } }
 export const LongTitles: Story = {
   args: { sections: [{ title: 'This week', recordings: [recording(1, 'A title long enough that it has to be cut at the end of the row', true)] }] },
 }
@@ -53,8 +53,34 @@ export const Failed: Story = { args: { state: 'error' } }
 
 export const Selecting: Story = {
   render: () => {
-    const [selectedId, setSelectedId] = useState<number | null>(null)
-    return <Sidebar sections={[PINNED, WEEK]} selectedId={selectedId} onSelect={setSelectedId} />
+    const [currentId, setCurrentId] = useState<number | null>(null)
+    return <Sidebar sections={[PINNED, WEEK]} currentId={currentId} onOpen={setCurrentId} />
+  },
+}
+
+// Several rows selected across sections; the open recording is one of them.
+export const SeveralSelected: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1, selectedIds: [1, 3, 4] } }
+
+// The open recording taken out of the selection with Ctrl or Cmd: a lighter fill.
+export const OpenNotSelected: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1, selectedIds: [4, 5] } }
+
+// Ctrl or Cmd adds a row, Shift a range, Ctrl/Cmd+A all of them, Shift with an arrow
+// extends from the keyboard; a plain click, a click beside the rows or Escape (in the
+// app) clears. The menu of a selected row is for all of them.
+export const SelectingSeveral: Story = {
+  render: () => {
+    const [currentId, setCurrentId] = useState<number | null>(1)
+    const [selectedIds, setSelectedIds] = useState<number[] | null>(null)
+    return (
+      <Sidebar
+        sections={[PINNED, WEEK, earlier(4)]}
+        currentId={currentId}
+        onOpen={setCurrentId}
+        selectedIds={selectedIds ?? undefined}
+        onSelectionChange={setSelectedIds}
+        rowMenu={rowMenu}
+      />
+    )
   },
 }
 
@@ -97,17 +123,20 @@ export const WithLongQueue: Story = {
   },
 }
 
-const rowMenu = ({ isNew }: SidebarRecording) => (
-  <>
-    <MenuAction icon="edit">Rename</MenuAction>
-    <MenuAction icon="eye">{isNew ? 'Mark as read' : 'Mark as unread'}</MenuAction>
-    <MenuAction icon="pin">Pin</MenuAction>
-    <MenuDivider />
-    <MenuAction icon="delete">Delete recording</MenuAction>
-  </>
-)
+function rowMenu(recordings: SidebarRecording[]) {
+  const several = recordings.length > 1
+  return (
+    <>
+      <MenuAction icon="edit" disabled={several}>Rename</MenuAction>
+      <MenuAction icon="eye">{recordings.some(recording => recording.isNew) ? 'Mark as read' : 'Mark as unread'}</MenuAction>
+      <MenuAction icon="pin">Pin</MenuAction>
+      <MenuDivider />
+      <MenuAction icon="delete">{several ? `Delete ${recordings.length} recordings` : 'Delete recording'}</MenuAction>
+    </>
+  )
+}
 
 // Right click a row, or focus it and press the Menu key or Shift+F10.
-export const WithRowMenu: Story = { args: { sections: [PINNED, WEEK, earlier(4)], selectedId: 1, rowMenu } }
+export const WithRowMenu: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1, rowMenu } }
 
-export const Renaming: Story = { args: { sections: [PINNED, WEEK, earlier(4)], selectedId: 1, renamingId: 4 } }
+export const Renaming: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1, renamingId: 4 } }

@@ -613,16 +613,16 @@ export function createFixtureClient({
       const item = listItem(id)
       if (item) item.opened = true
     }),
-    markTranscriptUnopened: id => answer(() => {
-      transcript(id)
-      const item = listItem(id)
-      if (item) item.opened = false
+    setTranscriptsOpened: (ids, opened) => answer(() => {
+      for (const id of ids) {
+        const item = listItem(id)
+        if (item) item.opened = opened
+      }
     }),
-    deleteTranscript: id => answer(() => {
-      transcript(id)
-      data.details = data.details.filter(t => t.id !== id)
-      data.transcripts = data.transcripts.filter(t => t.id !== id)
-      notes.delete(id)
+    deleteTranscripts: ids => answer(() => {
+      data.details = data.details.filter(t => !ids.includes(t.id))
+      data.transcripts = data.transcripts.filter(t => !ids.includes(t.id))
+      for (const id of ids) notes.delete(id)
     }),
     getNote: id => answer(() => {
       transcript(id)

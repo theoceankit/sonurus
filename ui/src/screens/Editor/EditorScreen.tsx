@@ -5,6 +5,7 @@ import { queryKeys, useQueue, useSetOpened, useSpeakers, useTranscripts, useUpda
 import { MenuAction, MenuDivider } from '../../components/Menu/Menu'
 import { PanelResizer } from '../../components/PanelResizer/PanelResizer'
 import { Sidebar, type SidebarRecording, type SidebarSection } from '../../components/Sidebar/Sidebar'
+import { stillListed } from '../../components/Sidebar/multi-select'
 import { toast } from '../../components/Toast/toast-store'
 import { markNotImplemented } from '../../not-implemented'
 import { Titlebar } from '../../components/Titlebar/Titlebar'
@@ -120,7 +121,12 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const quoted = useCallback(() => setQuoting(null), [])
   // Escape closes the recording or the job in the centre, and the sound stops with it;
   // with the note expanded it puts the transcript back first, typed in or not.
-  useEscapeClose(() => select({ type: 'close' }), (selectedId !== null || jobId !== null) && !notesExpanded)
+  // Recordings selected in the sidebar besides the open one: null is the open one alone,
+  // as after a plain click. Escape clears them before it closes anything.
+  const [picked, setPicked] = useState<number[] | null>(null)
+  useEffect(() => setPicked(null), [shownId])
+  useEscapeClose(() => setPicked(null), picked !== null && !notesExpanded)
+  useEscapeClose(() => select({ type: 'close' }), (selectedId !== null || jobId !== null) && !notesExpanded && picked === null)
   useEscapeClose(toggleNotes, notesExpanded, { fromTextFields: true })
   const recent = useRecentRecordings()
   const newTranscription = useNewTranscription()
@@ -150,7 +156,8 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const ownPlayback = useTranscriptPlayback(givenPlayback ? null : shownId)
   const playback = givenPlayback ?? ownPlayback
   const [speakerRequest, setSpeakerRequest] = useState<SpeakerRequest | null>(null)
-  const [toDelete, setToDelete] = useState<RecordingToDelete | null>(null)
+  const [toDelete, setToDelete] = useState<RecordingToDelete[] | null>(null)
+  const deleteOne = useCallback((recording: RecordingToDelete) => setToDelete([recording]), [])
   const [speakersOpen, setSpeakersOpen] = useState(initialSpeakersOpen)
   // Each opening starts on the list.
   const speakersWindow = useLingering(speakersOpen ? true : null)
@@ -163,23 +170,30 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const { mutate: rename } = useUpdateTranscriptTitle()
   const { mutate: setOpened } = useSetOpened()
 
-  // The menu of a recording in the sidebar. A right click does not open it.
-  const rowMenu = useCallback(({ id, title, isNew }: SidebarRecording) => (
-    <>
-      <MenuAction icon="edit" onSelect={() => setRenamingId(id)}>Rename</MenuAction>
-      <MenuAction
-        icon="eye"
-        onSelect={() => setOpened({ transcriptId: id, opened: isNew }, {
-          onError: error => toast({ message: `Could not mark as ${isNew ? 'read' : 'unread'}: ${error.message}`, type: 'error' }),
-        })}
-      >
-        {isNew ? 'Mark as read' : 'Mark as unread'}
-      </MenuAction>
-      <MenuAction icon="pin" {...markNotImplemented('sidebar.pin')}>Pin</MenuAction>
-      <MenuDivider />
-      <MenuAction icon="delete" onSelect={() => setToDelete({ id, title })}>Delete recording</MenuAction>
-    </>
-  ), [setOpened])
+  // The menu of a recording in the sidebar, or of the recordings selected there. A right
+  // click does not open it. With one new among them, all are marked read.
+  const rowMenu = useCallback((recordings: SidebarRecording[]) => {
+    const several = recordings.length > 1
+    const anyNew = recordings.some(recording => recording.isNew)
+    return (
+      <>
+        <MenuAction icon="edit" disabled={several} onSelect={() => setRenamingId(recordings[0].id)}>Rename</MenuAction>
+        <MenuAction
+          icon="eye"
+          onSelect={() => setOpened({ transcriptIds: recordings.map(recording => recording.id), opened: anyNew }, {
+            onError: error => toast({ message: `Could not mark as ${anyNew ? 'read' : 'unread'}: ${error.message}`, type: 'error' }),
+          })}
+        >
+          {anyNew ? 'Mark as read' : 'Mark as unread'}
+        </MenuAction>
+        <MenuAction icon="pin" {...markNotImplemented('sidebar.pin')}>Pin</MenuAction>
+        <MenuDivider />
+        <MenuAction icon="delete" onSelect={() => setToDelete(recordings.map(({ id, title }) => ({ id, title })))}>
+          {several ? `Delete ${recordings.length} recordings` : 'Delete recording'}
+        </MenuAction>
+      </>
+    )
+  }, [setOpened])
   const renameDone = (id: number, typed: string | null) => {
     setRenamingId(null)
     const current = transcripts.data?.find(item => item.id === id)?.title ?? ''
@@ -316,6 +330,12 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
     else openRecording(recordingId)
   }, [queue.data, showJob, openRecording])
   const selectedQueueRow = jobId ?? queue.data?.jobs.find(job => job.transcript_id !== null && job.transcript_id === selectedId)?.id ?? null
+  const listOrder = useMemo(() => sections.flatMap(section => section.recordings.map(recording => recording.id)), [sections])
+  const selectedIds = picked === null ? undefined : stillListed(listOrder, picked)
+  // Back to the open one alone is no selection of its own: Escape then closes it.
+  const changeSelection = useCallback((ids: number[] | null) => {
+    setPicked(ids !== null && ids.length === 1 && ids[0] === shownId ? null : ids)
+  }, [shownId])
 
   const showAllSpeakers = useCallback(({ currentId, segmentStarts }: SpeakerMenuTarget) => {
     if (selectedId === null) return
@@ -341,8 +361,8 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
         ? <EmptyState onOpenSettings={() => settingsDialog.open('models')} />
         : notesExpanded && selectedId !== null
           ? <EditorNotes transcriptId={selectedId} mode="expanded" title={shownTitle} saver={notesSaver} playback={playback} onToggleExpanded={toggleNotes} />
-          : <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={setToDelete} onQuote={onQuote} onShowJob={showJob} />),
-    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, notesExpanded, shownTitle, notesSaver, toggleNotes, showJob],
+          : <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onShowJob={showJob} />),
+    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, notesExpanded, shownTitle, notesSaver, toggleNotes, deleteOne, showJob],
   )
   const notesTab = shownId === null
     ? null
@@ -390,8 +410,10 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
             <Sidebar
               state={failed ? 'error' : ready ? 'ready' : 'loading'}
               sections={sections}
-              selectedId={shownId}
-              onSelect={openRecording}
+              currentId={shownId}
+              onOpen={openRecording}
+              selectedIds={selectedIds}
+              onSelectionChange={changeSelection}
               rowMenu={rowMenu}
               renamingId={renamingId}
               onRenameDone={renameDone}
@@ -458,10 +480,13 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
       {deleteDialog.value && (
         <DeleteRecordingDialog
           key={deleteDialog.key}
-          recording={deleteDialog.value}
+          recordings={deleteDialog.value}
           open={deleteDialog.open}
-          // Another recording than the open one leaves it open.
-          onDeleted={() => select({ type: 'gone', id: deleteDialog.value!.id })}
+          // Others than the open one leave it open; the selection goes with them.
+          onDeleted={ids => {
+            for (const id of ids) select({ type: 'gone', id })
+            setPicked(null)
+          }}
           onClose={() => setToDelete(null)}
           onExited={deleteDialog.exited}
         />

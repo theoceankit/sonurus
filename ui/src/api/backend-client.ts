@@ -91,8 +91,8 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     ).levels,
     updateTranscriptTitle: (id, title) => send(http.PATCH('/transcripts/{transcript_id}', { ...transcript(id), body: { title } })),
     markTranscriptOpened: id => send(http.POST('/transcripts/{transcript_id}/opened', transcript(id))),
-    markTranscriptUnopened: id => send(http.DELETE('/transcripts/{transcript_id}/opened', transcript(id))),
-    deleteTranscript: id => send(http.DELETE('/transcripts/{transcript_id}', transcript(id))),
+    setTranscriptsOpened: (ids, opened) => send(http.POST('/transcripts/opened', { body: { ids, opened } })),
+    deleteTranscripts: ids => send(http.POST('/transcripts/delete', { body: { ids } })),
     getNote: id => send(http.GET('/transcripts/{transcript_id}/note', transcript(id))),
     saveNote: (id, content, version) => send(http.PUT('/transcripts/{transcript_id}/note', {
       ...transcript(id), body: { content, version, writer: EDITOR },
