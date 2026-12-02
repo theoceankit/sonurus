@@ -157,3 +157,15 @@ describe('the caret', () => {
     expect(panelField().value).toBe('zeppelin')
   })
 })
+
+describe('the clear button of the panel', () => {
+  test('clears the query and keeps the panel open on the hint', async () => {
+    setup()
+    await typeQuery('release')
+    await screen.findByRole('group', { name: 'Weekly product sync' })
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Clear search' }))
+    expect(panelField().value).toBe('')
+    expect(document.activeElement).toBe(panelField())
+    expect(within(panel()).getByText('Search transcripts, titles and notes')).toBeTruthy()
+  })
+})

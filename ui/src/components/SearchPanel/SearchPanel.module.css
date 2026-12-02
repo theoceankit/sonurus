@@ -13,6 +13,10 @@
   box-shadow: var(--shadow-md);
   outline: var(--border-width-default) solid var(--color-border-default);
   outline-offset: calc(var(--border-width-default) * -1);
+  /* It lies over the title bar, which drags the window, wider than the field there:
+     without this the pointer would drag the window under its far ends, as on the
+     field's clear button. */
+  -webkit-app-region: no-drag;
 }
 
 /* The field of the title bar, grown: it stands where that one was, a step of the
@@ -107,28 +111,9 @@
   margin-top: calc(var(--space-1) * -1);
 }
 
-.examples {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
-}
 
-.example {
-  display: contents;
-}
 
-.example dd {
-  margin: 0;
-}
 
-.code {
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-muted);
-  color: var(--color-text-primary);
-  font: var(--font-body);
-}
 
 .problem {
   display: flex;
