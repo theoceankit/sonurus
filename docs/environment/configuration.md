@@ -34,6 +34,7 @@ These are the paths of the installed app. Dev mode (`npm start`) uses `sonorus-d
 | Export: speakers | `exportSpeakers` | Speaker labels in an export, on by default |
 | Export: speakers by | `exportSpeakerLabel` | `"name"` (default) or `"handle"`; a speaker without a handle keeps their label |
 | Export: notes | `exportNotes` | The note of the recording in an export, off by default |
+| Export: highlights | `exportHighlights` | Highlighted words and their comments in an export, on by default |
 
 ---
 

@@ -908,6 +908,25 @@ describe('Export', () => {
     expect(sentJson(saveExport).note).toBe('Not saved yet')
   })
 
+  test('highlights go in as the editor shows them, or not with Highlights off', async () => {
+    const retry = { id: 5, comment: 'Ask Mark', pieces: [{ segment_start: 8, first_word: 0, last_word: 3 }] }
+    const saveExport = await prepare({})
+    setup({ highlights: { [WEEKLY_SYNC_ID]: [retry] } })
+    await press('md')
+    await waitFor(() => expect(saveExport).toHaveBeenCalled())
+    expect(sent(saveExport).text).toContain('==Retry for failed jobs==[^1] works too')
+    expect(sent(saveExport).text).toMatch(/^\[\^1\]: Ask Mark$/m)
+  })
+
+  test('with Highlights off the export has none', async () => {
+    const retry = { id: 5, comment: 'Ask Mark', pieces: [{ segment_start: 8, first_word: 0, last_word: 3 }] }
+    const saveExport = await prepare({ exportHighlights: false })
+    setup({ highlights: { [WEEKLY_SYNC_ID]: [retry] } })
+    await press()
+    await waitFor(() => expect(saveExport).toHaveBeenCalled())
+    expect(sentJson(saveExport)).not.toHaveProperty('highlights')
+  })
+
   test('a note that cannot be read stops the export', async () => {
     const saveExport = await prepare({ exportNotes: true })
     const { client } = setup()
@@ -1006,7 +1025,7 @@ describe('transcribe again', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Transcribe again' }))
     const dialog = await screen.findByRole('dialog', { name: /Transcribe ".*" again/ })
-    expect(within(dialog).getByText(/replaces the text and speakers/)).toBeTruthy()
+    expect(within(dialog).getByText(/replaces the text and speakers.*highlights and comments/)).toBeTruthy()
     const confirm = within(dialog).getByRole('button', { name: 'Transcribe again' })
     await waitFor(() => expect(confirm.hasAttribute('disabled')).toBe(false))
     await userEvent.click(confirm)

@@ -84,7 +84,7 @@ The switch is a setting of the backend, not of `settings.json`, so it holds for 
 
 ## Export
 
-What goes into [Export in the transcript header](transcript.md#export), which picks the format each time: Timestamps, Speaker labels and Notes (`exportTimestamps`, `exportSpeakers`, `exportNotes`), the first two on and Notes off by default, as an export is often passed on and a note may be private. Show speakers by (`exportSpeakerLabel`) picks Name or Handle and is off while Speaker labels is. The rows of this card have no lines between them (`undivided` of `SectionCard`). Export settings, in the menu of Export, opens this section. Bookmarks and Original audio file are marked with `markNotImplemented()`. Reset preferences puts all of them back.
+What goes into [Export in the transcript header](transcript.md#export), which picks the format each time: Timestamps, Speaker labels, Notes and Highlights (`exportTimestamps`, `exportSpeakers`, `exportNotes`, `exportHighlights`), all on but Notes by default, as an export is often passed on and a note may be private. Show speakers by (`exportSpeakerLabel`) picks Name or Handle and is off while Speaker labels is. The rows of this card have no lines between them (`undivided` of `SectionCard`). Export settings, in the menu of Export, opens this section. Original audio file is marked with `markNotImplemented()`. Reset preferences puts all of them back.
 
 ## Data
 

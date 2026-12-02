@@ -414,6 +414,16 @@ export function useHighlights(transcriptId: number | null) {
   })
 }
 
+// The highlights as the editor shows them, asked for only when not loaded yet.
+export function useReadHighlights() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useCallback((id: number) => queries.ensureQueryData({
+    queryKey: queryKeys.highlights(id),
+    queryFn: () => api.listHighlights(id),
+  }), [api, queries])
+}
+
 type HighlightWords = { transcriptId: number; from: HighlightPoint; to: HighlightPoint }
 
 // Each answers with the highlights as they are now, which replace the ones shown.

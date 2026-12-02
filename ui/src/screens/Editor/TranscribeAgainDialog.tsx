@@ -34,7 +34,7 @@ export interface TranscribeAgainDialogProps {
 }
 
 // The model, language and speakers of a recording transcribed again, as for a new one,
-// and what goes: the text and its corrections. The title and the note stay.
+// and what goes: the text with its corrections and highlights. The title and the note stay.
 export function TranscribeAgainDialog({
   open, title, choice, onModelChange, onLanguageChange, onDiarizeChange, failure, sending, onConfirm, onClose, onOpenSettings, onExited, preview,
 }: TranscribeAgainDialogProps) {
@@ -46,7 +46,7 @@ export function TranscribeAgainDialog({
         <Stack gap={3}>
           <TranscribeFields choice={choice} onModelChange={onModelChange} onLanguageChange={onLanguageChange} onDiarizeChange={onDiarizeChange} onOpenSettings={onOpenSettings} disabled={sending} />
           <p className={styles.warning}>
-            The new transcript replaces the text and speakers of this recording, with your edits and speaker changes. The title and the note stay.
+            The new transcript replaces the text and speakers of this recording, with your edits, speaker changes, highlights and comments. The title and the note stay.
           </p>
           <MissingModelNotice choice={choice} onOpenSettings={onOpenSettings} />
           {failure && <RefusalNote refusal={failure} onOpenSettings={onOpenSettings} />}
