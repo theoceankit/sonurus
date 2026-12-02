@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
 import { Paragraph } from './Paragraph'
 
@@ -145,4 +145,27 @@ test('read only: Play and Copy alone, and a double click edits nothing', async (
   await userEvent.dblClick(screen.getByText(TEXT))
   expect(onEdit).not.toHaveBeenCalled()
   expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+describe('highlighted words', () => {
+  const TEXT = 'We meet on Monday at ten.'
+
+  test('are marks in the text, with the comment icon on the last piece of one with a comment', () => {
+    const onMarkClick = vi.fn()
+    render(<Paragraph text={TEXT} color={1} marks={[{ id: 4, from: 8, to: 17, comment: true, last: true }]} openMark={4} onMarkClick={onMarkClick} />)
+    const mark = document.querySelector('mark')!
+    expect(mark.textContent).toBe('on Monday')
+    expect(mark.dataset.highlightId).toBe('4')
+    expect(mark.hasAttribute('data-open')).toBe(true)
+    expect(document.querySelector('[data-transcript-text]')!.textContent).toBe(TEXT)
+    expect(mark.querySelector('[aria-label="Comment"]')).toBeTruthy()
+    fireEvent.click(mark)
+    expect(onMarkClick).toHaveBeenCalledWith(4, mark)
+  })
+
+  test('a piece that goes on, or one without a comment, has no icon', () => {
+    render(<Paragraph text={TEXT} color={1} marks={[{ id: 1, from: 0, to: 2, comment: true, last: false }, { id: 2, from: 21, to: 25, comment: false, last: true }]} />)
+    expect([...document.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['We', 'ten.'])
+    expect(document.querySelector('[aria-label="Comment"]')).toBeNull()
+  })
 })

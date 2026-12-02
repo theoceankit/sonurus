@@ -3,6 +3,7 @@ import { usePlayingBar, type SegmentTiming } from '../../media/playing-bar'
 import { cx } from '../../styles/cx'
 import type { SpeakerColor } from '../../styles/speaker-colors'
 import { Button } from '../Button/Button'
+import { Icon } from '../Icon/Icon'
 import { IconButton } from '../IconButton/IconButton'
 import { Menu, MenuAction } from '../Menu/Menu'
 import { Toolbar, ToolbarAction, ToolbarItem } from '../Toolbar/Toolbar'
@@ -11,8 +12,23 @@ import styles from './Paragraph.module.css'
 
 const SAVE_KEY = /mac/i.test(navigator.platform) ? '⌘↵' : 'Ctrl+Enter'
 
+// Highlighted words of the text: characters from..to, the highlight they belong to,
+// whether it has a comment and whether this is its last piece, which shows that.
+export interface ParagraphMark {
+  id: number
+  from: number
+  to: number
+  comment: boolean
+  last: boolean
+}
+
 type ParagraphProps = Omit<ComponentPropsWithRef<'div'>, 'children' | 'color' | 'onCopy'> & {
   text: string
+  marks?: readonly ParagraphMark[]
+  // The highlight whose card is open, drawn stronger.
+  openMark?: number | null
+  // A click on highlighted words, with no text selected: the piece clicked.
+  onMarkClick?: (id: number, piece: HTMLElement) => void
   // The speaker's colour, for the bar of the one playing.
   color: SpeakerColor
   playing?: boolean
@@ -32,6 +48,34 @@ type ParagraphProps = Omit<ComponentPropsWithRef<'div'>, 'children' | 'color' | 
   onCancel?: () => void
 }
 
+// The text with its highlighted words in marks. The comment's icon draws no text, so
+// a selection or a copy of the text has nothing more than the words.
+function MarkedText({ text, marks, openMark, onMarkClick }: Pick<ParagraphProps, 'text' | 'openMark' | 'onMarkClick'> & { marks: readonly ParagraphMark[] }) {
+  const parts = []
+  let at = 0
+  for (const mark of [...marks].sort((a, b) => a.from - b.from)) {
+    if (mark.from > at) parts.push(text.slice(at, mark.from))
+    parts.push(
+      <mark
+        key={mark.from}
+        className={styles.mark}
+        data-highlight-id={mark.id}
+        data-open={mark.id === openMark ? '' : undefined}
+        onClick={event => {
+          if (window.getSelection()?.isCollapsed === false) return
+          onMarkClick?.(mark.id, event.currentTarget)
+        }}
+      >
+        {text.slice(mark.from, mark.to)}
+        {mark.last && mark.comment && <Icon name="comment" size={14} className={styles.commentIcon} label="Comment" />}
+      </mark>,
+    )
+    at = mark.to
+  }
+  if (at < text.length) parts.push(text.slice(at))
+  return <>{parts}</>
+}
+
 function PlayingBar({ color, timing }: { color: SpeakerColor; timing?: SegmentTiming }) {
   const fill = usePlayingBar<HTMLSpanElement>(timing)
   return (
@@ -45,7 +89,7 @@ function PlayingBar({ color, timing }: { color: SpeakerColor; timing?: SegmentTi
 // One segment of a turn. The bar of actions and the field exist only on the paragraph
 // that needs them, or a long recording would hold thousands of them.
 export function Paragraph({
-  text, color, playing, timing, editing, showActions, onPlay, onEdit, onCopy, onChangeSpeaker, onDelete, onSave, onCancel, className, ...props
+  text, marks, openMark, onMarkClick, color, playing, timing, editing, showActions, onPlay, onEdit, onCopy, onChangeSpeaker, onDelete, onSave, onCancel, className, ...props
 }: ParagraphProps) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -75,7 +119,11 @@ export function Paragraph({
       {playing && !editing && <PlayingBar color={color} timing={timing} />}
       {editing
         ? <ParagraphField text={text} onSave={onSave} onCancel={onCancel} />
-        : <p className={styles.text} data-transcript-text="" onDoubleClick={onEdit}>{text}</p>}
+        : (
+            <p className={styles.text} data-transcript-text="" onDoubleClick={onEdit}>
+              {marks?.length ? <MarkedText text={text} marks={marks} openMark={openMark} onMarkClick={onMarkClick} /> : text}
+            </p>
+          )}
       {!editing && (hovered || focused || menuOpen || showActions) && (
         <Toolbar label="Paragraph" className={styles.actions}>
           <ToolbarAction icon="play" label="Play" onClick={onPlay} />

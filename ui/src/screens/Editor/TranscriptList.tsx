@@ -1,5 +1,6 @@
 import {
-  createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type RefObject,
+  createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent, type KeyboardEvent,
+  type RefObject,
 } from 'react'
 import type { Segment } from '../../api/types'
 import { Paragraph } from '../../components/Paragraph/Paragraph'
@@ -9,6 +10,7 @@ import type { Playback } from '../../media/playback'
 import { formatClock } from '../../media/timeline'
 import { cx } from '../../styles/cx'
 import type { SpeakerColor } from '../../styles/speaker-colors'
+import { useMarks, type MarksStore } from './highlight-selection'
 import type { TranscriptTurn, TurnSpeaker } from './transcript'
 import styles from './TranscriptPanel.module.css'
 
@@ -35,6 +37,11 @@ export interface TranscriptRows {
   // The recording has a job in the queue, which replaces its text and speakers: they
   // can be played and copied, not changed.
   locked: boolean
+  // The highlighted words of each paragraph, and the highlight whose card is open.
+  marks: MarksStore
+  openHighlight: KeyStore<number | null>
+  // A click on highlighted words: the highlight and the piece clicked.
+  openHighlightCard: (id: number, piece: HTMLElement) => void
 }
 
 const Rows = createContext<TranscriptRows | null>(null)
@@ -51,6 +58,12 @@ const ParagraphRow = memo(function ParagraphRow({ segment, speaker, color }: Par
   const playing = useIsKey(rows.playing, start)
   const editing = useIsKey(rows.editing, start)
   const menuOpen = useIsKey(rows.menu, `segment:${start}`)
+  const marks = useMarks(rows.marks, start)
+  // Only a row with a piece of the open highlight hears of it.
+  const openId = useSyncExternalStore(rows.openHighlight.subscribe, () => {
+    const id = rows.openHighlight.get()
+    return marks.some(mark => mark.id === id) ? id : null
+  })
   const root = useRef<HTMLDivElement>(null)
   const wasEditing = useRef(false)
 
@@ -65,6 +78,9 @@ const ParagraphRow = memo(function ParagraphRow({ segment, speaker, color }: Par
       ref={root}
       data-segment-start={start}
       text={text}
+      marks={marks}
+      openMark={openId}
+      onMarkClick={rows.openHighlightCard}
       color={color}
       playing={playing}
       timing={playing ? { playback: rows.playback, start, end } : undefined}

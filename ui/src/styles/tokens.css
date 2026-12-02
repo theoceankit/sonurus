@@ -83,7 +83,10 @@
   --amber-900: #382100;
   --amber-a14: rgba(225,160,53,0.14);
   --amber-a34: rgba(225,160,53,0.34);
+  --amber-a50: rgba(225,160,53,0.5);
   --amber-dark-a16: rgba(225,160,53,0.16);
+  --amber-dark-a28: rgba(225,160,53,0.28);
+  --amber-dark-a44: rgba(225,160,53,0.44);
 
   --green-100: #E7F6ED;
   --green-200: #CCEAD8;
@@ -212,6 +215,9 @@
   --size-avatar-xlg: 96px;
 
   --size-menu: 240px;
+  /* The card of a highlight's comment, and how tall its field grows before it scrolls. */
+  --size-highlight-card: 320px;
+  --size-highlight-comment: 200px;
   --size-menu-compact: 176px;
   --size-menu-narrow: 96px;
   --size-speaker-menu: 288px;
@@ -345,6 +351,12 @@
 
   --color-focus: var(--iris-600);
 
+  /* The marker of words highlighted in the transcript, and of the one whose card is open.
+     Amber: apart from the speaker's tint of a turn and from the outline of a search result. */
+  --color-highlight: var(--amber-a34);
+  --color-highlight-active: var(--amber-a50);
+  --color-highlight-icon: var(--amber-700);
+
   --color-identify-bg: var(--iris-a08);
   --color-identify-border: var(--iris-a24);
   --color-identify-fg: var(--iris-600);
@@ -445,6 +457,10 @@
   --color-fill-pressed: var(--white-a10);
 
   --color-focus: var(--iris-400);
+
+  --color-highlight: var(--amber-dark-a28);
+  --color-highlight-active: var(--amber-dark-a44);
+  --color-highlight-icon: var(--amber-400);
 
   --color-identify-bg: var(--iris-dark-a16);
   --color-identify-border: var(--iris-dark-a34);

@@ -22,7 +22,6 @@ export const NOT_IMPLEMENTED = [
   'sidebar.pin',
   'speakers.recently-added',
   'transcript.folder',
-  'transcript.highlight',
   'transcript.pin',
 ] as const satisfies readonly string[]
 

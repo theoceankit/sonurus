@@ -4,7 +4,7 @@ A word is a run of characters other than white space; words are numbered
 through the whole transcript in reading order (segments by start), and a
 highlight is the run of words first..last with an optional comment. The
 highlights of a transcript never overlap and never touch: two with no word
-between them are one. ui/src/screens/Editor/highlight-selection.ts splits
+between them are one. ui/src/api/highlight-words.ts splits
 words the same way; tests/fixtures/highlights keeps the two alike.
 
 Pure: TranscriptStorageService reads and writes the spans.

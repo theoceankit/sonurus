@@ -80,3 +80,13 @@ export const WithoutChangeSpeaker: Story = { args: { showActions: true, onChange
 // A recording in the transcription queue: it can be played and copied, not changed.
 export const ReadOnly: Story = { args: { showActions: true, onEdit: undefined, onChangeSpeaker: undefined, onDelete: undefined } }
 export const LongWord: Story = { args: { text: `A word that does not fit ${'x'.repeat(200)}` } }
+// "The queue work landed" highlighted, and "nobody has reported a crash." with a comment.
+const MARKS = [
+  { id: 1, from: 7, to: 28, comment: false, last: true },
+  { id: 2, from: 41, to: 70, comment: true, last: true },
+]
+export const Highlighted: Story = { args: { marks: MARKS } }
+// The card of the second one is open.
+export const HighlightOpen: Story = { args: { marks: MARKS, openMark: 2 } }
+// A highlight that goes on into the next paragraph: no icon here.
+export const HighlightGoesOn: Story = { args: { marks: [{ id: 3, from: 41, to: 70, comment: true, last: false }] } }

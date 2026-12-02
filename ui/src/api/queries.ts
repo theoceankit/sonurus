@@ -4,7 +4,7 @@ import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
 import { useApi } from './ApiProvider'
 import { ApiError, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
-import type { HandleFormat, Note, NoteDocument, QueueJob, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
+import type { HandleFormat, Highlight, HighlightPoint, Note, NoteDocument, QueueJob, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
 import { announceMentionChange } from './note-mentions'
 
 // Everything below a transcript starts with its key, so invalidating
@@ -13,6 +13,8 @@ export const queryKeys = {
   transcripts: ['transcripts'],
   transcript: (id: number) => ['transcripts', id],
   candidates: (id: number) => ['transcripts', id, 'candidates'],
+  // Under the transcript: what changes its text or replaces it changes them too.
+  highlights: (id: number) => ['transcripts', id, 'highlights'],
   // Not under the transcript: a refresh of the list must not load the note again
   // under the text being typed.
   notes: ['note'],
@@ -374,10 +376,20 @@ export function useUpdateSegmentText() {
           segments: before.segments.map(segment => (segment.start === segmentStart ? { ...segment, text } : segment)),
         })
       }
-      return { before }
+      // Its words are counted anew, so its highlights wait for the backend's answer
+      // rather than land on other words for a moment.
+      await queries.cancelQueries({ queryKey: queryKeys.highlights(transcriptId) })
+      const highlights = queries.getQueryData<Highlight[]>(queryKeys.highlights(transcriptId))
+      if (highlights) {
+        queries.setQueryData(queryKeys.highlights(transcriptId), highlights.map(highlight => ({
+          ...highlight, pieces: highlight.pieces.filter(piece => piece.segment_start !== segmentStart),
+        })).filter(highlight => highlight.pieces.length > 0))
+      }
+      return { before, highlights }
     },
     onError: (_error, { transcriptId }, context) => {
       if (context?.before) queries.setQueryData(queryKeys.transcript(transcriptId), context.before)
+      if (context?.highlights) queries.setQueryData(queryKeys.highlights(transcriptId), context.highlights)
     },
     onSettled: () => refreshTranscripts(queries),
   })
@@ -391,6 +403,77 @@ export function useDeleteSegment() {
       api.deleteSegment(transcriptId, segmentStart),
     onSuccess: () => refreshTranscriptsAndSpeakers(queries),
   })
+}
+
+export function useHighlights(transcriptId: number | null) {
+  const api = useApi()
+  return useQuery({
+    queryKey: queryKeys.highlights(transcriptId ?? -1),
+    queryFn: () => api.listHighlights(transcriptId!),
+    enabled: transcriptId !== null,
+  })
+}
+
+type HighlightWords = { transcriptId: number; from: HighlightPoint; to: HighlightPoint }
+
+// Each answers with the highlights as they are now, which replace the ones shown.
+export function useAddHighlight() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: ({ transcriptId, from, to }: HighlightWords) => api.addHighlight(transcriptId, from, to),
+    onSuccess: ({ highlights }, { transcriptId }) => queries.setQueryData(queryKeys.highlights(transcriptId), highlights),
+  })
+}
+
+export function useRemoveHighlightWords() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: ({ transcriptId, from, to }: HighlightWords) => api.removeHighlightWords(transcriptId, from, to),
+    onSuccess: (highlights, { transcriptId }) => queries.setQueryData(queryKeys.highlights(transcriptId), highlights),
+  })
+}
+
+// The comment and the deletion show at once and go back if the request fails.
+function useHighlightChange<T extends { transcriptId: number; highlightId: number }>(
+  send: (change: T) => Promise<void>,
+  apply: (highlights: Highlight[], change: T) => Highlight[],
+) {
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: send,
+    onMutate: async change => {
+      const key = queryKeys.highlights(change.transcriptId)
+      await queries.cancelQueries({ queryKey: key })
+      const before = queries.getQueryData<Highlight[]>(key)
+      if (before) queries.setQueryData(key, apply(before, change))
+      return { before }
+    },
+    onError: (_error, change, context) => {
+      if (context?.before) queries.setQueryData(queryKeys.highlights(change.transcriptId), context.before)
+    },
+    onSettled: (_data, _error, change) => queries.invalidateQueries({ queryKey: queryKeys.highlights(change.transcriptId) }),
+  })
+}
+
+export function useHighlightComment() {
+  const api = useApi()
+  return useHighlightChange(
+    ({ transcriptId, highlightId, comment }: { transcriptId: number; highlightId: number; comment: string | null }) =>
+      api.setHighlightComment(transcriptId, highlightId, comment),
+    (highlights, { highlightId, comment }) => highlights.map(highlight => (
+      highlight.id === highlightId ? { ...highlight, comment: comment?.trim() ? comment : null } : highlight
+    )),
+  )
+}
+
+export function useDeleteHighlight() {
+  const api = useApi()
+  return useHighlightChange(
+    ({ transcriptId, highlightId }: { transcriptId: number; highlightId: number }) => api.deleteHighlight(transcriptId, highlightId),
+    (highlights, { highlightId }) => highlights.filter(highlight => highlight.id !== highlightId),
+  )
 }
 
 export function useAssignSpeaker() {

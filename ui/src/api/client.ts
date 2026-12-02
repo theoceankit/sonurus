@@ -1,5 +1,5 @@
 import type {
-  AudioSource, DataResetSummary, GpuStatus, HandleFormat, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
+  AudioSource, DataResetSummary, GpuStatus, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
 } from './types'
 import type { GpuDownloadEvent, GpuRestartAnswer } from './gpu-events'
 import type { ModelDownloadEvent } from './model-download-events'
@@ -72,6 +72,15 @@ export interface ApiClient {
   deleteNote(transcriptId: number, version: number | null): Promise<void>
   updateSegmentText(transcriptId: number, segmentStart: number, text: string): Promise<void>
   deleteSegment(transcriptId: number, segmentStart: number): Promise<void>
+  // The highlights of the recording in reading order. Adding and removing take the
+  // words from one point to another, ends included, in either order; adding merges
+  // what they touch and answers with the id of the highlight that covers them.
+  listHighlights(transcriptId: number): Promise<Highlight[]>
+  addHighlight(transcriptId: number, from: HighlightPoint, to: HighlightPoint): Promise<HighlightAdded>
+  removeHighlightWords(transcriptId: number, from: HighlightPoint, to: HighlightPoint): Promise<Highlight[]>
+  // Plain text; null or blank clears it.
+  setHighlightComment(transcriptId: number, highlightId: number, comment: string | null): Promise<void>
+  deleteHighlight(transcriptId: number, highlightId: number): Promise<void>
   assignSpeaker(assignment: SpeakerAssignment): Promise<{ speakerId: string }>
   undoSpeakerAssignment(undo: SpeakerUndo): Promise<void>
   // Each speaker with no name, and each possible match: a speaker recognized with a
