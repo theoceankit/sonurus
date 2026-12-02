@@ -49,8 +49,10 @@ _BUSY = {409: {"model": RefusalResponse}}
 
 def _refuse_if_busy(queue: TranscriptionQueue, transcript_id: int) -> None:
     """A recording waiting to be transcribed again or to have its speakers
-    identified keeps its text and speakers until then: the job replaces them."""
-    if queue.job_for_transcript(transcript_id) is not None:
+    identified keeps its text and speakers until then: the job replaces them.
+    A failed job does not hold it: the recording is as it was until a retry."""
+    job = queue.job_for_transcript(transcript_id)
+    if job is not None and job["status"] != "failed":
         raise Refusal("transcript_busy", "This recording is in the transcription queue. Wait until it is done.",
                       status_code=409)
 

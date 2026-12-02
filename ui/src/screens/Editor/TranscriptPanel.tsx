@@ -29,6 +29,7 @@ import { TranscriptList, type MenuKey, type TranscriptRows } from './TranscriptL
 import { useTextSelection } from './useTextSelection'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { useIdentifySpeakersAction } from './identify-speakers'
+import { jobHoldsRecording } from '../Queue/queue'
 import { TranscribeAgain } from './TranscribeAgainDialog'
 import { TranscriptJobNotice } from './TranscriptJobNotice'
 import styles from './TranscriptPanel.module.css'
@@ -114,8 +115,9 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const { mutate: removeSegment } = useDeleteSegment()
   const { change } = useSpeakerChange()
   // A job in the queue replaces the text and speakers: until then they stay as they are.
+  // A failed job holds nothing, but stays the recording's one job until retried or deleted.
   const job = useTranscriptJob(transcriptId)
-  const locked = job !== null
+  const locked = jobHoldsRecording(job)
   const identify = useIdentifySpeakersAction(transcript)
   const [againOpen, setAgainOpen] = useState(false)
 
@@ -198,7 +200,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
     onTranscribeAgain: () => setAgainOpen(true),
     // A recording without speech has nobody to find.
     onIdentifySpeakers: !transcript.diarized && segments.length > 0 ? identify.start : undefined,
-    inQueue: locked,
+    inQueue: job !== null,
   }
 
   // Scrolling

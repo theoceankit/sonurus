@@ -611,7 +611,7 @@ Deletes the recording's job first, if it has one (a running one is stopped), kee
 
 ### Editing a recording in the queue
 
-While a recording has a job (`transcribe_again` or `identify_speakers`, waiting, running or failed), its text and speakers stay as they are, since the job replaces them: editing or deleting a segment, a speaker assignment or its undo, and confirming a possible match or taking that back answer `409 transcript_busy` (`"This recording is in the transcription queue. Wait until it is done."`). Its title and note can be changed.
+While a recording has a job (`transcribe_again` or `identify_speakers`) that waits or runs, its text and speakers stay as they are, since the job replaces them: editing or deleting a segment, a speaker assignment or its undo, and confirming a possible match or taking that back answer `409 transcript_busy` (`"This recording is in the transcription queue. Wait until it is done."`). Its title and note can be changed. A failed job holds nothing: the recording is as it was and can be edited, while the job stays its one job until it is retried (and holds it again) or deleted.
 
 ### `POST /transcripts/{id}/transcribe-again`
 

@@ -283,6 +283,19 @@ def test_a_recording_in_the_queue_keeps_its_text_and_speakers(api):
     assert client.patch(f"/transcripts/{other}/segments/0.0/text", json={"text": "Changed."}).status_code == 204
 
 
+def test_a_failed_job_leaves_the_recording_editable(api):
+    client, queue, weekly, _ = api
+    job = client.post(f"/transcripts/{weekly}/transcribe-again", json={"whisper_model": "small"}).json()
+    queue._store.update(job["id"], status="failed", error="boom")
+    assert client.patch(f"/transcripts/{weekly}/segments/0.0/text", json={"text": "Changed."}).status_code == 204
+    # Still its one job: another is refused until it is retried or deleted.
+    r = client.post(f"/transcripts/{weekly}/transcribe-again", json={"whisper_model": "small"})
+    assert r.status_code == 409 and r.json()["code"] == "transcript_busy"
+    client.post(f"/queue/jobs/{job['id']}/retry")
+    r = client.patch(f"/transcripts/{weekly}/segments/0.0/text", json={"text": "Again."})
+    assert r.status_code == 409 and r.json()["code"] == "transcript_busy"
+
+
 def test_deleting_the_recording_deletes_its_job(api):
     client, queue, weekly, _ = api
     client.post(f"/transcripts/{weekly}/transcribe-again", json={"whisper_model": "small"})

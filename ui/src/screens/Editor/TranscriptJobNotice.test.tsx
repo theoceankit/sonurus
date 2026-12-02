@@ -17,3 +17,8 @@ test('shows the job in the queue', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Show in queue' }))
   expect(onShowJob).toHaveBeenCalledOnce()
 })
+
+test('a failed job says the recording is as it was', () => {
+  render(<TranscriptJobNotice job={{ kind: 'identify_speakers', status: 'failed' }} />)
+  expect(screen.getByRole('status').textContent).toMatch(/recording is as it was\. Retry or delete the job in the queue/)
+})

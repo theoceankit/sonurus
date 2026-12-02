@@ -937,4 +937,16 @@ describe('transcribe again', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     expect((await screen.findByRole('menuitem', { name: /Transcribe again/ })).getAttribute('aria-disabled')).toBe('true')
   })
+  test('a failed job leaves the text editable and the recording keeps its one job', async () => {
+    const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID, status: 'failed' as const }
+    setup({ overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
+    await text(FIRST)
+    expect(await screen.findByText('Transcribing again failed')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toMatch(/recording is as it was/)
+    await userEvent.dblClick(screen.getByText(FIRST))
+    expect(await screen.findByRole('textbox', { name: 'Paragraph text' })).toBeTruthy()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
+    expect((await screen.findByRole('menuitem', { name: /Transcribe again/ })).getAttribute('aria-disabled')).toBe('true')
+  })
 })

@@ -772,3 +772,10 @@ test('a recording in the queue keeps its speakers as they are', async () => {
   expect(await screen.findByText('Speakers can be changed once the recording leaves the queue')).toBeTruthy()
   expect(screen.queryByText('Talk time')).toBeNull()
 })
+
+test('a recording whose job failed keeps its speakers editable', async () => {
+  const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: DESIGN_REVIEW_ID, status: 'failed' as const }
+  setup(DESIGN_REVIEW_ID, { overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
+  expect(await screen.findByText('Talk time')).toBeTruthy()
+  expect(screen.queryByText('Speakers can be changed once the recording leaves the queue')).toBeNull()
+})

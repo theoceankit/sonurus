@@ -57,6 +57,12 @@ export function jobKindLabel(job: QueueJob): string | null {
   return null
 }
 
+// A job waiting or running over a finished recording holds its text and speakers
+// until it replaces them. A failed one does not: the recording is as it was.
+export function jobHoldsRecording(job: Pick<QueueJob, 'status'> | null): boolean {
+  return job !== null && job.status !== 'failed'
+}
+
 // The recordings with a job in the queue: the list of recordings leaves them out while
 // the queue shows them.
 export function queuedRecordingIds(snapshot: QueueSnapshot | undefined): Set<number> {

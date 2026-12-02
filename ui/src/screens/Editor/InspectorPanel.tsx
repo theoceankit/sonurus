@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { useApi } from '../../api/ApiProvider'
 import type { SpeakerTarget } from '../../api/client'
 import { useBackendConnected, useConfirmPossibleMatch, useSpeakerCandidates, useSpeakers, useTranscript, useTranscriptJob, useWaveform } from '../../api/queries'
+import { jobHoldsRecording } from '../Queue/queue'
 import { effectiveSpeaker, type Speaker, type SpeakerCandidates, type Transcript } from '../../api/types'
 import { avatarOf } from '../../components/Avatar/Avatar'
 import { AvatarStack } from '../../components/AvatarStack/AvatarStack'
@@ -52,12 +53,12 @@ export function InspectorPanel({ transcriptId, playback, open = true, onClose, o
   const transcript = useTranscript(transcriptId)
   const speakers = useSpeakers()
   const diarized = transcript.data?.diarized !== false
-  const job = useTranscriptJob(transcriptId)
-  const candidates = useSpeakerCandidates(diarized && !job ? transcriptId : null)
+  const held = jobHoldsRecording(useTranscriptJob(transcriptId))
+  const candidates = useSpeakerCandidates(diarized && !held ? transcriptId : null)
 
   if (transcriptId === null) return <Inspector onClose={onClose} {...tabs} />
   // The job replaces the speakers: until it is done they stay as they are.
-  if (job) {
+  if (held) {
     return <Inspector onClose={onClose} {...tabs}><span className={styles.message}>Speakers can be changed once the recording leaves the queue</span></Inspector>
   }
   if (!diarized) {

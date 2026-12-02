@@ -537,7 +537,7 @@ export function useAddToQueue() {
 
 // The job of a finished recording (to transcribe it again, or to identify its
 // speakers), waiting, running or failed; null when it has none. Its text and speakers
-// cannot be changed while it has one.
+// cannot be changed while the job waits or runs (jobHoldsRecording).
 export function useTranscriptJob(transcriptId: number | null): QueueJob | null {
   const { data } = useQueue()
   if (transcriptId === null) return null

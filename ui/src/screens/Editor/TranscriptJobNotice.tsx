@@ -18,13 +18,17 @@ interface TranscriptJobNoticeProps {
 }
 
 // Over the transcript of a recording with a job in the queue: its text and speakers
-// stay as they are until the job replaces them.
+// stay as they are until the job replaces them. After a failure they can be changed.
 export function TranscriptJobNotice({ job, onShowJob }: TranscriptJobNoticeProps) {
   return (
     <Inline gap={3} justify="between" role="status" className={styles.notice}>
       <div className={styles.text}>
         <p className={cx(styles.what, job.status === 'failed' && styles.failed)}>{jobNoticeText(job)}</p>
-        <p className={styles.why}>The text and speakers can be changed once the recording leaves the queue.</p>
+        <p className={styles.why}>
+          {job.status === 'failed'
+            ? 'The recording is as it was. Retry or delete the job in the queue.'
+            : 'The text and speakers can be changed once the recording leaves the queue.'}
+        </p>
       </div>
       {onShowJob && <Button variant="ghost" size="small" onClick={onShowJob}>Show in queue</Button>}
     </Inline>
