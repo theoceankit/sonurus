@@ -227,3 +227,28 @@ def test_identify_speakers_only_for_a_recording_with_speech_and_without_speakers
     r = client.post(f"/transcripts/{silent}/identify-speakers")
     assert r.status_code == 409 and r.json()["code"] == "transcript_without_language"
     assert client.post("/transcripts/999/identify-speakers").status_code == 404
+
+
+def test_diarization_loads_its_module_itself_when_no_whisper_was_loaded():
+    """whisperx imports its diarize module only when Whisper loads: without
+    Whisper, whisperx.diarize is no attribute of the package until imported."""
+    import types
+    from app.services import transcription_service as module
+    service = module.TranscriptionService.__new__(module.TranscriptionService)
+    service.device, service.models_dir, service.model = "cpu", config.MODELS_DIR, None
+    pipeline = MagicMock()
+    bare = types.SimpleNamespace(assign_word_speakers=lambda regular, result: result)
+
+    def import_module(name):
+        # What importing a submodule does: it becomes an attribute of its package.
+        assert name == "whisperx.diarize"
+        bare.diarize = types.SimpleNamespace(DiarizationPipeline=pipeline)
+        return bare.diarize
+
+    with patch.object(module, "whisperx", bare), \
+         patch.object(module, "importlib", types.SimpleNamespace(import_module=import_module), create=True), \
+         patch.object(module, "diarize", return_value=(MagicMock(), "exclusive")), \
+         patch.object(module, "assign_gap_sentences", return_value=0):
+        _, diarization = service._assign_speakers({"segments": []}, "audio")
+    pipeline.assert_called_once()
+    assert diarization == "exclusive"

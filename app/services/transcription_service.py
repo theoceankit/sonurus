@@ -1,3 +1,5 @@
+import importlib
+
 import whisperx
 import torch
 from pathlib import Path
@@ -142,6 +144,9 @@ class TranscriptionService:
     def _assign_speakers(self, result: dict, audio):
         """Diarizes the audio and gives the aligned result its speakers."""
         log.info("Diarizing...")
+        # whisperx imports its diarize module only when Whisper loads, and a
+        # recording whose speakers are identified loads none.
+        importlib.import_module("whisperx.diarize")
         diarize_model = whisperx.diarize.DiarizationPipeline(
             device=self.device,
             cache_dir=str(self.models_dir / "hf"),
