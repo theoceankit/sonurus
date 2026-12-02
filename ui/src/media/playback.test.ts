@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
-import { createPlayback, useAudioPlayback, usePlayback } from './playback'
+import { createPlayback, seekOnceLoaded, useAudioPlayback, usePlayback } from './playback'
 
 // jsdom does not play media, so this is the part of the element that the store uses.
 class FakeAudio extends EventTarget {
@@ -207,6 +207,66 @@ describe('reload', () => {
     playback.load('blob:b.wav')
     audio.currentTime = 0
     audio.dispatchEvent(new Event('loadedmetadata'))
+    expect(audio.currentTime).toBe(0)
+  })
+})
+
+test('a seek while the source loads lands once it is ready, and plays nothing', () => {
+  const { audio, playback } = setup()
+  playback.load('blob:a')
+  playback.seek(12)
+  expect(audio.currentTime).toBe(0)
+  ready(audio)
+  expect(playback.getState()).toMatchObject({ status: 'ready', currentTime: 12, paused: true })
+  expect(audio.play).not.toHaveBeenCalled()
+})
+
+test('a seek after a failed load is where a reload goes back to', () => {
+  const { audio, playback } = setup()
+  playback.load('blob:a')
+  audio.fire('error')
+  playback.seek(7)
+  playback.reload()
+  ready(audio)
+  expect(audio.currentTime).toBe(7)
+})
+
+test('a seek with nothing loaded does nothing, and a new source forgets one that waited', () => {
+  const { audio, playback } = setup()
+  playback.seek(5)
+  playback.load('blob:a')
+  ready(audio)
+  expect(audio.currentTime).toBe(0)
+  playback.load('blob:b')
+  playback.seek(9)
+  playback.load('blob:c')
+  ready(audio)
+  expect(audio.currentTime).toBe(0)
+})
+
+describe('seekOnceLoaded', () => {
+  test('seeks at once when a source is there', () => {
+    const { audio, playback } = setup()
+    playback.load('blob:a')
+    ready(audio)
+    seekOnceLoaded(playback, 4)
+    expect(audio.currentTime).toBe(4)
+  })
+
+  test('waits for the source of a recording just opened', () => {
+    const { audio, playback } = setup()
+    seekOnceLoaded(playback, 30)
+    playback.load('blob:a')
+    ready(audio)
+    expect(audio.currentTime).toBe(30)
+  })
+
+  test('can be called off before the source comes', () => {
+    const { audio, playback } = setup()
+    const cancel = seekOnceLoaded(playback, 30)
+    cancel()
+    playback.load('blob:a')
+    ready(audio)
     expect(audio.currentTime).toBe(0)
   })
 })

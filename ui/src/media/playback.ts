@@ -93,8 +93,14 @@ export function createPlayback(audio: HTMLAudioElement = new Audio()): Playback 
       if (audio.paused) audio.play().catch(() => {})
       else audio.pause()
     },
+    // While the source loads, or after it failed, the seek waits for the metadata, as
+    // the place to go back to does. With nothing loaded there is nowhere to go.
     seek(seconds) {
-      if (status !== 'ready') return
+      if (status === 'empty') return
+      if (status !== 'ready') {
+        resumeAt = seconds
+        return
+      }
       audio.currentTime = seconds
       update()
     },
@@ -110,6 +116,21 @@ export function createPlayback(audio: HTMLAudioElement = new Audio()): Playback 
       update()
     },
   }
+}
+
+// Seeks once a source is there: a recording just opened gets its audio only after
+// its transcript has loaded. Returns a way to call it off.
+export function seekOnceLoaded(playback: Playback, seconds: number): () => void {
+  if (playback.getState().status !== 'empty') {
+    playback.seek(seconds)
+    return () => {}
+  }
+  const stop = playback.subscribe(() => {
+    if (playback.getState().status === 'empty') return
+    stop()
+    playback.seek(seconds)
+  })
+  return stop
 }
 
 const whole = (state: PlaybackState) => state
