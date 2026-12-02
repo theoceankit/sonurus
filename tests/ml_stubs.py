@@ -46,3 +46,6 @@ def install_ml_stubs() -> None:
     sys.modules["torch.nn.functional"] = MagicMock()
     for name in _STUBBED:
         sys.modules[name] = MagicMock()
+    # whisperx.diarize is a submodule that the app imports by name; the stub's
+    # attribute must be what that import returns, as it is for the real package.
+    sys.modules["whisperx.diarize"] = sys.modules["whisperx"].diarize
