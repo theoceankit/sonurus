@@ -58,7 +58,7 @@ A click on a row picks the job: `EditorScreen` shows `QueueJobPanel` in the cent
 | `whisper_model_unknown` | Whisper model "large-v0" is not available | Choose another model in Transcription settings. |
 | `out_of_memory` | Not enough video memory | Close apps that use the graphics card, such as games, then retry. Or turn off the GPU in Settings. |
 | `out_of_ram` | Not enough memory | Close other apps, then retry. |
-| `audio_unreadable` | The file could not be read | It may be damaged or not an audio file. Delete the job and import the file again. |
+| `audio_unreadable` | The file could not be read | It may be damaged or not an audio file. Delete the job and import the file again. For a job over a finished recording: Delete the job: the recording stays as it is. |
  Delete from queue is in the More menu at the top right. A failed job's whole error, as the backend gave it, is folded under Show log, as the text of a review card is (`Reveal`), and scrolls past `--size-queue-log`. This is where the error stays once its toast is gone.
 
 In Storybook, `Screens/Editor` shows the whole app on the fixtures' queue: With queue (a job of each kind, every button working, a file that could not be read and a job out of video memory among them), With queue paused, Queue transcribing (a job that finishes, with its toast), Queue failed, With long queue (more jobs than the slot holds) and Recording with long queue; `Screens/Queue/Job view` shows the centre in each state.

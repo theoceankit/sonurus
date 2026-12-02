@@ -104,6 +104,10 @@ const FAILURES: Record<string, { status: string; advice: string; toast: (title: 
 // What to do about a failed job, shown under its status; null when its status says enough.
 export function jobAdvice(job: QueueJob): string | null {
   if (job.status !== 'failed' || !job.error_code) return null
+  // Deleting the job over a finished recording keeps the recording; importing would make another.
+  if (job.error_code === 'audio_unreadable' && job.transcript_id !== null) {
+    return 'It may be damaged or not an audio file. Delete the job: the recording stays as it is.'
+  }
   return FAILURES[job.error_code]?.advice ?? null
 }
 

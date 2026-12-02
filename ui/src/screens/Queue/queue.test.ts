@@ -75,6 +75,11 @@ describe('job card', () => {
     expect(advice('out_of_memory', 'waiting')).toBeNull()  // a retried job waits again: its code is gone in the backend too
   })
 
+  test('jobAdvice: a job over a finished recording is not imported again', () => {
+    const over = job({ status: 'failed', error_code: 'audio_unreadable', kind: 'transcribe_again', transcript_id: 7 })
+    expect(jobAdvice(over)).toBe('It may be damaged or not an audio file. Delete the job: the recording stays as it is.')
+  })
+
   test('deleteJobPrompt: an import keeps the original file', () => {
     const prompt = deleteJobPrompt(job())
     expect(prompt.title).toBe('Delete "Weekly sync"?')
