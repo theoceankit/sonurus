@@ -175,6 +175,8 @@
   --delay-tooltip: 300ms;
   --delay-tooltip-skip: 300ms;
   --delay-busy: 300ms;
+  /* How long typing in the search rests before the query is sent. */
+  --delay-search: 250ms;
   /* How long the place a search result leads to stays marked before it fades. */
   --duration-located: 1200ms;
 

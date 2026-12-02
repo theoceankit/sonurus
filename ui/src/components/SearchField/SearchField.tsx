@@ -16,9 +16,12 @@ interface SearchFieldProps extends Omit<ComponentPropsWithoutRef<'input'>, 'valu
   // Without a box of its own, for a field that stands in a surface that is its box,
   // as at the top of the search panel.
   bare?: boolean
+  // False leaves Escape to what is around the field, such as the panel it stands in,
+  // which closes first.
+  clearOnEscape?: boolean
 }
 
-export function SearchField({ value, onValueChange, shortcut, error, bare, disabled, className, ...props }: SearchFieldProps) {
+export function SearchField({ value, onValueChange, shortcut, error, bare, clearOnEscape = true, disabled, className, ...props }: SearchFieldProps) {
   const input = useRef<HTMLInputElement>(null)
   const filled = value !== ''
 
@@ -26,7 +29,7 @@ export function SearchField({ value, onValueChange, shortcut, error, bare, disab
   // event goes down, before any handler on this field. Only the window comes
   // earlier, and a filled field must take the first Escape for itself.
   useEffect(() => {
-    if (!filled || disabled) return
+    if (!filled || disabled || !clearOnEscape) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.target !== input.current) return
       event.preventDefault()
@@ -35,7 +38,7 @@ export function SearchField({ value, onValueChange, shortcut, error, bare, disab
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [filled, disabled, onValueChange])
+  }, [filled, disabled, clearOnEscape, onValueChange])
 
   return (
     <Stack gap={1} align="stretch" className={cx(styles.searchField, disabled && styles.disabled, className)}>

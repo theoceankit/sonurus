@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
-import { NOT_IMPLEMENTED_TOAST } from '../../not-implemented'
 import { Titlebar } from './Titlebar'
 
 const setup = (props = {}) => render(<OverlayProvider><Titlebar {...props} /></OverlayProvider>)
@@ -126,13 +125,10 @@ test.each([
   expect(document.activeElement).toBe(screen.getByRole('button', { name: next }))
 })
 
-test('search says it is not available yet and takes no text', async () => {
-  setup()
-  const field = screen.getByRole('searchbox', { name: 'Search transcripts' }) as HTMLInputElement
-  await userEvent.click(field)
-  expect((await screen.findAllByText(NOT_IMPLEMENTED_TOAST)).length).toBeGreaterThan(0)
-  await userEvent.type(field, 'hello')
-  expect(field.value).toBe('')
+test('the search stands in the middle, as the screen gives it, and is not marked', () => {
+  setup({ search: <input type="search" aria-label="Search transcripts" /> })
+  const field = screen.getByRole('searchbox', { name: 'Search transcripts' })
+  expect(field.closest('[data-not-implemented]')).toBeNull()
 })
 
 test('the working controls are not marked', () => {

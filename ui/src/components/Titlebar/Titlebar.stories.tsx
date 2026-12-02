@@ -1,13 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RecordingControl } from '../RecordingControl/RecordingControl'
+import { SearchField } from '../SearchField/SearchField'
 import { RecordingPlayground } from '../RecordingControl/recording-playground'
 import { Titlebar } from './Titlebar'
 import styles from './Titlebar.stories.module.css'
 
 const frame = (...classes: string[]): Story['decorators'] => [Story => <div className={[styles.window, ...classes].join(' ')}><Story /></div>]
 
+// The field as it stands closed; the search itself is in the SearchPanel stories.
+const search = <SearchField value="" onValueChange={() => {}} placeholder="Search transcripts" aria-label="Search transcripts" shortcut={['mod', 'K']} />
+
 const meta: Meta<typeof Titlebar> = {
   component: Titlebar,
+  args: { search },
 }
 export default meta
 

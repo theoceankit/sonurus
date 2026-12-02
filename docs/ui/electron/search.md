@@ -1,0 +1,58 @@
+---
+sidebar_position: 14
+---
+
+# Search
+
+The search of the title bar (`ui/src/search/`): recordings found by the text of their transcript, their title and their note, filtered by speaker and date, and the place of a match opened in the editor. The backend side, the index and the query language are in [Search Service](../../services/SearchService.md); the route in [API endpoints](../../api/endpoints.md#get-search).
+
+## The field and the panel
+
+The field in the middle of the title bar is `TitlebarSearch`, which `EditorScreen` gives to `Titlebar` as its `search`. A click in it, the focus coming to it, typing in it, or Ctrl K (⌘K on macOS) from anywhere in the main window opens the panel. The shortcut goes by the key's place, so it works on any layout (`isSearchShortcut()` in `search-keys.ts`); it is heard on the window on the way down, a text field in focus included, and not while a modal window is open.
+
+The panel (`SearchPanel`, a Radix Popover) opens over the field and grows out of it, as in Slack: its own field is at its top and stands exactly where the field of the title bar was, wider (`--size-search-panel`) and centred on it, with the focus in it and the caret at the end of the query. Under it come the filters, the speakers the query names, and the results, which scroll under the filters up to `--size-search-results`. The editor stays where it is under the panel.
+
+The panel closes on Escape, on a press outside it, and when a match is opened. A press in the field of the title bar, which is under the panel, is not outside. Escape closes the panel and gives the focus back to the field of the title bar without opening it again; a second Escape there clears the query, as in any filled search field. The panel's own field leaves Escape to the panel (`clearOnEscape={false}`), and a filter's menu open in the panel takes the first Escape for itself. The query and the filters stay after the panel closes, until they are cleared: opening the panel again shows the same search.
+
+## The query
+
+What is typed is sent after typing rests for `--delay-search` (250 ms), from two characters, as the backend takes it. Under two characters the panel says what the query language does, with an example of each: words found by their beginning, a phrase in quotes, `OR`, `NOT`; nothing is asked for. While a new query is on its way, the results of the last one stay.
+
+`useSearch()` in `ui/src/api/queries.ts` reads `GET /search` a page of 20 recordings at a time (`useInfiniteQuery`). It asks only while the panel is open, and its answers are stale at once, so opening the panel again asks again, after whatever was edited meanwhile; no edit in the app has to tell the search.
+
+## Results
+
+Recordings with matches, newest first, each with its title, the number of its matches, its date and its length (`SearchResult`), over its first three matches (`SearchHit`), then how many more it has. A match shows the text around it, up to two lines, the matched words in the text's own colour and weight, stronger than the rest: no colour of their own, so they do not look like a highlight in the transcript or a speaker's colour. A segment shows its speaker's avatar and name, as the transcript does (Unknown speaker, Unassigned), and when it starts; a match in the title or in the note says Title or Note.
+
+The next recordings are asked for as the list scrolls near its end (a scroll handler: neither jsdom nor a hidden window has an IntersectionObserver). Loading more says so at the end of the list; a failure there is a line with Retry, and the recordings already shown stay.
+
+The panel also says, in place of the results: that it is searching, for the first answer; that nothing was found, with the filters in force and Clear filters; the backend's own words when it refuses the query or a filter (`400`); that the backend does not answer, with Retry.
+
+`search-state.ts` works out all of this from the query and the answers, so it is tested without a screen: `panelState()`, `panelRecording()` (dates and times written as the app writes them), `dateRange()`, `moveActive()`.
+
+## Filters
+
+Two chips (`FilterChip`) under the field. A chip with nothing chosen says what it filters by; with a choice it shows the choice, and a button with a cross takes it off. Filters go with the query: without one there is no search, as in the API.
+
+- **Speaker.** Its menu (`SpeakerFilterMenu`) lists the speakers with a name, found by a word of the name or by the handle, the focus staying in its own field. One speaker at a time, sent as their handle. The speakers the answer names, those whose name or handle starts with a word of the query, show under the chips after With, while no speaker is chosen: one click makes them the filter.
+- **Date.** Its menu (`DateFilterMenu`) has a range of one's own at the top: From and To (`DateField`), each opening a calendar under them (`Calendar`). The first click on the calendar sets From and goes on to To, the second sets To and closes it; a day before From starts the range again from that day. The ends are filled circles and a band joins them; while To is picked, the band follows the pointer to the day under it, which is ringed and filled with the band, its number still regular until it is clicked. Either end may stay open. Apply, at the bottom, takes the range once it has a day. Under the range, Today, Last 7 days, Last 30 days and This year are taken at once. All are local days, both ends included, up to today as the client says it is. A range with From after To, as one kept from before could be, cannot be applied and says why.
+
+Dates are written as the app writes them everywhere, 4 Oct 2026, whatever the system's locale; only the first day of the week comes from it (`firstDayOfWeek()`), Monday when it says nothing. The browser's own date input is not used: its picker and format are the system's.
+
+## The keyboard
+
+The panel's field is a combobox over the results' listbox. Up and down move the active match, which scrolls into view and is read through `aria-activedescendant`; from none, down goes to the first and up to the last, and neither goes past the ends. Enter opens the active match, or the first. Tab goes from the field to the chips. The pointer over a match makes it the active one.
+
+## Opening a match
+
+`TitlebarSearch` hands the match to `EditorScreen` as a `SearchTarget`: its recording, and a segment's start or a note block's place (`block` of the answer). The recording opens as from the sidebar, so Back and Forward go through it; the same recording adds no step. `useSearchJump()` (`screens/Editor/search-jump.ts`) then waits for the place, up to five seconds, as the transcript loads and as the note's editor loads the first time:
+
+- **A segment.** Its paragraph scrolls to the middle of the transcript and takes the focus, so the arrows and Space go on from there. A turn off screen counts with an estimated height until it is drawn, so the scroll is taken again two frames later. The player goes to the segment's start and does not play: `seekOnceLoaded()` waits for the audio of a recording just opened ([Player](player.md#playback)).
+- **A block of the note.** The Notes tab opens, with the right panel shown if it was closed or gave way to the sidebar, as for a quote; if the note is open in place of the transcript, it stays there. The block is the one at that place among the note's non-empty text blocks (paragraphs, headings, code blocks, those of lists and quotes), as the index counts them.
+- **The title.** The recording opens, and nothing more.
+
+The place found is marked for `--duration-located` (1.2 s) with a ring and a tint of the accent, then the mark fades as hover does. It is not the highlight of a speaker, which tints a turn in the speaker's colour, nor a mark in the text. A jump is taken once: coming back to the recording later with Back shows it as it was left.
+
+## What is not found
+
+The index holds saved transcripts: a recording in progress and a job of the queue are not found until their transcript is saved. Settings are not searched, and the open recording has no find of its own.

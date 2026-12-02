@@ -8,6 +8,7 @@ import { Sidebar, type SidebarRecording, type SidebarSection } from '../../compo
 import { stillListed } from '../../components/Sidebar/multi-select'
 import { toast } from '../../components/Toast/toast-store'
 import { markNotImplemented } from '../../not-implemented'
+import { TitlebarSearch, type SearchTarget } from '../../search/TitlebarSearch'
 import { Titlebar } from '../../components/Titlebar/Titlebar'
 import { returnFocus } from '../../components/Tooltip/Tooltip'
 import { prefersReducedMotion, useLingering } from '../../presence'
@@ -38,6 +39,7 @@ import { InspectorPanel } from './InspectorPanel'
 import { INITIAL_PANELS, shownInspectorWidth, togglePanel, visiblePanels, type Panel } from './panels'
 import { goneFromList, groupRecordings, leftList, stackSpeakers } from './recordings'
 import { useEscapeClose } from './escape-close'
+import { useSearchJump, type SearchJump } from './search-jump'
 import { useHistoryKeys } from './history-keys'
 import { canGoBack, canGoForward, initialSelection, needsPick, selectionReducer, shownRecording } from './selection'
 import { SpeakerDialogs, type SpeakerRequest } from './SpeakerDialogs'
@@ -284,6 +286,22 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
     setNotesState({ id: shownId, tab: 'notes', expanded: false })
     if (!visible.inspector) toggle('inspector')
   }
+  // A hit of the search: its recording opens as any other, so Back comes back here,
+  // and the place in it shows once it is there. A note's hit shows in the Notes tab,
+  // with the right panel shown as for a quote, or in the expanded note if it is open.
+  const [searchJump, setSearchJump] = useState<SearchJump | null>(null)
+  const openSearchHit = (target: SearchTarget) => {
+    openRecording(target.recordingId)
+    setSearchJump({ ...target, at: performance.now() })
+    if (target.kind !== 'note') return
+    if (notesExpanded && shownId === target.recordingId) return
+    setNotesState({ id: target.recordingId, tab: 'notes', expanded: false })
+    if (!visible.inspector) toggle('inspector')
+  }
+  const latestSearchHit = useRef(openSearchHit)
+  latestSearchHit.current = openSearchHit
+  const onSearchHit = useCallback((target: SearchTarget) => latestSearchHit.current(target), [])
+  useSearchJump(searchJump, shownId, element, playback)
   const latestQuote = useRef(quote)
   latestQuote.current = quote
   const onQuote = useCallback((quotes: NoteQuote[]) => latestQuote.current(quotes), [])
@@ -399,6 +417,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
         onOpenSettings={() => settingsDialog.open()}
         onOpenSpeakers={() => setSpeakersOpen(true)}
         status={<LiveRecordingControl />}
+        search={<TitlebarSearch onOpenHit={onSearchHit} />}
       />
       <div
         ref={panelsArea}

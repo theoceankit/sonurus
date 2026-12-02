@@ -155,3 +155,12 @@
 .popup {
   position: fixed;
 }
+
+/* The block a search result led to, for a moment (--duration-located): marked as the
+   transcript marks a paragraph. */
+.editor :global([data-located]) {
+  border-radius: var(--radius-md);
+  background: var(--color-accent-bg);
+  box-shadow: 0 0 0 var(--space-1) var(--color-accent-bg), 0 0 0 calc(var(--space-1) + var(--border-width-default)) var(--color-accent-border);
+  transition: background-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+}

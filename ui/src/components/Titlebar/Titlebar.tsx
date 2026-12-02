@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { markNotImplemented } from '../../not-implemented'
 import { cx } from '../../styles/cx'
 import { IconButton, type IconButtonProps } from '../IconButton/IconButton'
-import { SearchField } from '../SearchField/SearchField'
 import { Tooltip, TooltipGroup } from '../Tooltip/Tooltip'
 import styles from './Titlebar.module.css'
 
@@ -28,8 +26,6 @@ interface TitlebarProps {
   search?: ReactNode
   className?: string
 }
-
-const ignore = () => {}
 
 const Tool = ({ label, ...props }: IconButtonProps) => (
   <Tooltip text={label} placement="below">
@@ -87,13 +83,7 @@ export function Titlebar({ sidebarOpen = true, onToggleSidebar, canGoBack = fals
         <span className={styles.spacer} />
         <Tool icon="add" label="New recording" onClick={onNewTranscription} />
       </div>
-      {search
-        ? <div className={styles.search}>{search}</div>
-        : (
-          <div className={styles.search} {...markNotImplemented('titlebar.search')}>
-            <SearchField value="" onValueChange={ignore} readOnly placeholder="Search transcripts" aria-label="Search transcripts" shortcut={['mod', 'K']} />
-          </div>
-        )}
+      <div className={styles.search}>{search}</div>
       <div className={styles.actions}>
         {status}
         <TooltipGroup>

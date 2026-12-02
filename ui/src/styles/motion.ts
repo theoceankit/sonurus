@@ -15,3 +15,8 @@ export const HOVER_SKIP = scaleValue('--delay-hover-skip')
 // after a tooltip the next one shows at once.
 export const TOOLTIP_DELAY = scaleValue('--delay-tooltip')
 export const TOOLTIP_SKIP = scaleValue('--delay-tooltip-skip')
+
+// How long typing in the search rests before the query is sent, and how long the place
+// a search result leads to stays marked.
+export const SEARCH_DELAY = scaleValue('--delay-search')
+export const LOCATED_DURATION = scaleValue('--duration-located')
