@@ -5,6 +5,7 @@ answer with app/mcp/read_format.py; speakers are named by @handle, never by id.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
@@ -13,6 +14,7 @@ from pydantic import Field
 
 from app.mcp.read_format import format_recordings, format_search, format_speakers, read_range, whole_or_contents
 from app.mcp.tools import Refused, parse_clock
+from app.services.highlight_ranges import marked_texts
 from app.services.note_markdown import NoteSpeaker
 from app.services.search_query import SearchQueryError
 from app.services.search_service import RecordingNotFound, SearchRefused, SearchService, handle_of
@@ -93,7 +95,9 @@ def transcript(storage, memory, recording_id: int, start=None, end=None) -> str:
     high = parse_clock(end) if end not in (None, "") else None
     loaded = storage.load(recording_id, with_embeddings=False)
     ids = dict.fromkeys(effective_speaker(segment) for segment in loaded.segments)
-    turns = build_turns(loaded.segments, _speakers_of(memory, ids))
+    texts = marked_texts({segment.start: segment.text for segment in loaded.segments}, storage.highlights(recording_id))
+    segments = [replace(segment, text=texts[segment.start]) for segment in loaded.segments]
+    turns = build_turns(segments, _speakers_of(memory, ids))
     if low is None and high is None:
         return whole_or_contents(meta, turns, loaded.diarized)
     return read_range(meta, turns, loaded.diarized, low, high)
@@ -151,7 +155,9 @@ def register_read_tools(server: MCPServer, storage: Callable[[], TranscriptStora
         """Read the transcript of a recording as the user copies it from Sonorus: a header (title, recording_id,
         date, length, speakers), then each turn as "Name mm:ss" over its text. Without start and end: the whole
         transcript, or, when it is too long, contents in parts of about 5 minutes. With start and/or end: the
-        segments that start in [start, end); a part too long is cut at a turn and says where to read on."""
+        segments that start in [start, end); a part too long is cut at a turn and says where to read on.
+        Words the user highlighted stand between == and ==; a highlight's comment follows its last piece as
+        [comment: text]."""
         return run(lambda: transcript(storage(), memory(), recording_id, start, end))
 
     @server.tool()

@@ -7,7 +7,9 @@ from fastapi.responses import FileResponse
 
 import app.config as config
 from app.logger import get_logger
-from app.services.transcript_storage_service import ANY_VERSION, NoteVersionConflict, TranscriptStorageService
+from app.services.transcript_storage_service import (
+    ANY_VERSION, HighlightRefused, NoteVersionConflict, TranscriptStorageService,
+)
 from app.services.speaker_memory_service import PALETTE_SIZE, SpeakerMemoryService
 from app.services.commit_service import CommitService
 from app.api.dependencies import get_memory_service, get_storage_service, get_transcription_queue
@@ -20,7 +22,8 @@ from app.api.refusals import Refusal
 from app.api.schemas import (
     QueueJob, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
     TranscriptIdsRequest, TranscriptsOpenedRequest,
-    SegmentTextRequest, SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
+    SegmentTextRequest, HighlightAdded, HighlightCommentRequest, HighlightRangeRequest, HighlightResponse,
+    SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
     SpeakerAssignmentResponse, SpeakerAssignmentUndoRequest, WaveformResponse, RefusalResponse,
     NoteResponse, NoteRequest, NoteSaved, NoteConflictResponse, NoteWriterKind,
 )
@@ -562,6 +565,86 @@ def delete_segment(
         raise HTTPException(status_code=404, detail="Segment not found")
     storage.delete_segment(transcript_id, start, seg.end)
     _recompute_after_delete({effective_speaker(seg)}, memory, storage)
+
+
+# ── Highlights ───────────────────────────────────────────────────────────────
+
+def _require_transcript(storage: TranscriptStorageService, transcript_id: int) -> None:
+    if not storage.exists(transcript_id):
+        raise HTTPException(status_code=404, detail="Transcript not found")
+
+
+def _ends(body: HighlightRangeRequest):
+    return (body.from_.segment_start, body.from_.word), (body.to.segment_start, body.to.word)
+
+
+@router.get("/{transcript_id}/highlights", response_model=list[HighlightResponse])
+def list_highlights(transcript_id: int, storage: TranscriptStorageService = Depends(get_storage_service)):
+    """The highlights of the transcript in reading order."""
+    _require_transcript(storage, transcript_id)
+    return storage.highlights(transcript_id)
+
+
+@router.post("/{transcript_id}/highlights", response_model=HighlightAdded, responses=_BUSY)
+def add_highlight(
+    transcript_id: int,
+    body: HighlightRangeRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Highlight the words, merging the highlights they touch or overlap."""
+    _require_transcript(storage, transcript_id)
+    _refuse_if_busy(queue, transcript_id)
+    try:
+        highlights, kept = storage.add_highlight(transcript_id, *_ends(body))
+    except HighlightRefused as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return {"id": kept, "highlights": highlights}
+
+
+@router.post("/{transcript_id}/highlights/remove", response_model=list[HighlightResponse], responses=_BUSY)
+def remove_highlight_words(
+    transcript_id: int,
+    body: HighlightRangeRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Take the words out of the highlights: what is left of one keeps its
+    comment in its first part."""
+    _require_transcript(storage, transcript_id)
+    _refuse_if_busy(queue, transcript_id)
+    try:
+        return storage.remove_highlight_words(transcript_id, *_ends(body))
+    except HighlightRefused as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.patch("/{transcript_id}/highlights/{highlight_id}", status_code=204, responses=_BUSY)
+def set_highlight_comment(
+    transcript_id: int,
+    highlight_id: int,
+    body: HighlightCommentRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    _require_transcript(storage, transcript_id)
+    _refuse_if_busy(queue, transcript_id)
+    if not storage.set_highlight_comment(transcript_id, highlight_id, body.comment):
+        raise HTTPException(status_code=404, detail="Highlight not found")
+
+
+@router.delete("/{transcript_id}/highlights/{highlight_id}", status_code=204, responses=_BUSY)
+def delete_highlight(
+    transcript_id: int,
+    highlight_id: int,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """The highlight and its comment."""
+    _require_transcript(storage, transcript_id)
+    _refuse_if_busy(queue, transcript_id)
+    if not storage.delete_highlight(transcript_id, highlight_id):
+        raise HTTPException(status_code=404, detail="Highlight not found")
 
 
 # ── Transcribe again, identify speakers ──────────────────────────────────────

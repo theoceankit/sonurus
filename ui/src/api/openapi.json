@@ -399,6 +399,144 @@
         "title": "HeartbeatEvent",
         "type": "object"
       },
+      "HighlightAdded": {
+        "description": "The highlights of the transcript after one was added, and the id of the\nhighlight that covers the words.",
+        "properties": {
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/HighlightResponse"
+            },
+            "title": "Highlights",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "highlights"
+        ],
+        "title": "HighlightAdded",
+        "type": "object"
+      },
+      "HighlightCommentRequest": {
+        "description": "Plain text, several lines allowed; null or blank clears it.",
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "required": [
+          "comment"
+        ],
+        "title": "HighlightCommentRequest",
+        "type": "object"
+      },
+      "HighlightPiece": {
+        "description": "The words of a highlight in one segment.",
+        "properties": {
+          "first_word": {
+            "title": "First Word",
+            "type": "integer"
+          },
+          "last_word": {
+            "title": "Last Word",
+            "type": "integer"
+          },
+          "segment_start": {
+            "title": "Segment Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "segment_start",
+          "first_word",
+          "last_word"
+        ],
+        "title": "HighlightPiece",
+        "type": "object"
+      },
+      "HighlightPoint": {
+        "description": "A word of a segment: the segment by its start, the word by its place\nin the segment's text (from 0; a word is a run of characters other than\nwhite space).",
+        "properties": {
+          "segment_start": {
+            "title": "Segment Start",
+            "type": "number"
+          },
+          "word": {
+            "minimum": 0.0,
+            "title": "Word",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "segment_start",
+          "word"
+        ],
+        "title": "HighlightPoint",
+        "type": "object"
+      },
+      "HighlightRangeRequest": {
+        "description": "The words from one point to another, ends included, in either order.",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/HighlightPoint"
+          },
+          "to": {
+            "$ref": "#/components/schemas/HighlightPoint"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "HighlightRangeRequest",
+        "type": "object"
+      },
+      "HighlightResponse": {
+        "description": "A highlight: a run of words in reading order, in pieces by segment, and\nits comment (plain text, null without one).",
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pieces": {
+            "items": {
+              "$ref": "#/components/schemas/HighlightPiece"
+            },
+            "title": "Pieces",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "comment",
+          "pieces"
+        ],
+        "title": "HighlightResponse",
+        "type": "object"
+      },
       "JobDeleted": {
         "properties": {
           "deleted": {
@@ -4571,6 +4709,298 @@
           }
         },
         "summary": "Get Transcript Audio",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/{transcript_id}/highlights": {
+      "get": {
+        "description": "The highlights of the transcript in reading order.",
+        "operationId": "list_highlights_transcripts__transcript_id__highlights_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HighlightResponse"
+                  },
+                  "title": "Response List Highlights Transcripts  Transcript Id  Highlights Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Highlights",
+        "tags": [
+          "transcripts"
+        ]
+      },
+      "post": {
+        "description": "Highlight the words, merging the highlights they touch or overlap.",
+        "operationId": "add_highlight_transcripts__transcript_id__highlights_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HighlightRangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HighlightAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Highlight",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/{transcript_id}/highlights/remove": {
+      "post": {
+        "description": "Take the words out of the highlights: what is left of one keeps its\ncomment in its first part.",
+        "operationId": "remove_highlight_words_transcripts__transcript_id__highlights_remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HighlightRangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HighlightResponse"
+                  },
+                  "title": "Response Remove Highlight Words Transcripts  Transcript Id  Highlights Remove Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Highlight Words",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/{transcript_id}/highlights/{highlight_id}": {
+      "delete": {
+        "description": "The highlight and its comment.",
+        "operationId": "delete_highlight_transcripts__transcript_id__highlights__highlight_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "highlight_id",
+            "required": true,
+            "schema": {
+              "title": "Highlight Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Highlight",
+        "tags": [
+          "transcripts"
+        ]
+      },
+      "patch": {
+        "operationId": "set_highlight_comment_transcripts__transcript_id__highlights__highlight_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "highlight_id",
+            "required": true,
+            "schema": {
+              "title": "Highlight Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HighlightCommentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Highlight Comment",
         "tags": [
           "transcripts"
         ]

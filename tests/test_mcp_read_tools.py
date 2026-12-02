@@ -219,6 +219,22 @@ async def test_get_transcript_of_a_recording_without_speakers(base):
 
 
 @pytest.mark.anyio
+async def test_get_transcript_marks_highlights_and_their_comments(base):
+    storage = base["storage"]
+    # "release on Friday." through "The build", with a comment of two lines; "notes?" alone.
+    _, kept = storage.add_highlight(base["sync"], (0, 5), (9.4, 1))
+    storage.set_highlight_comment(base["sync"], kept, "Check the date\nwith Ivan")
+    storage.add_highlight(base["sync"], (20, 5), (20, 5))
+    text = await _ok("get_transcript", {"recording_id": base["sync"]})
+    assert "Anna Petrova 00:00\nGood morning, we ship the ==release on Friday.==\n\n" in text
+    assert "Ivan Sidorov 00:09\n==The build== [comment: Check the date with Ivan] is green.\n\n" in text
+    assert "Who is driving the release ==notes?==\n\n" in text
+    # A range reads the marks of its own segments.
+    ranged = await _ok("get_transcript", {"recording_id": base["sync"], "start": 9, "end": 15})
+    assert ranged.endswith("Ivan Sidorov 00:09\n==The build== [comment: Check the date with Ivan] is green.")
+
+
+@pytest.mark.anyio
 async def test_the_labels_of_a_range_are_those_of_the_whole_recording(base):
     text = await _ok("get_transcript", {"recording_id": base["sync"], "start": "00:25", "end": 35})
     assert text.endswith("Part 00:25–00:35\n\nUnknown speaker 2 00:30\nA voice diarization found and memory did not.")

@@ -103,7 +103,7 @@ def test_jobs_queued_before_the_kinds_transcribe_a_new_recording(tmp_path):
         conn.execute("PRAGMA user_version = 1")
     job = JobStore(db).get("old")
     assert job["kind"] == "transcribe" and job["transcript_id"] is None
-    assert user_version(db) == LATEST == 2
+    assert user_version(db) == LATEST
 
 
 def test_a_job_over_a_recording_names_it_and_a_new_one_does_not(tmp_path):
