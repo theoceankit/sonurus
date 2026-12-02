@@ -9,6 +9,9 @@ interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title
   speakers?: StackSpeaker[]
   // Not opened yet.
   isNew?: boolean
+  // The recording open in the editor.
+  current?: boolean
+  // Among the rows selected in the list; the open one is, unless the user took it out.
   selected?: boolean
   // A menu of the row is open: it looks as under the pointer.
   menuOpen?: boolean
@@ -20,7 +23,7 @@ interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title
 
 const MAX_AVATARS = 3
 
-export function RecordingRow({ title, speakers = [], isNew, selected, menuOpen, renaming, onRenameDone, type = 'button', className, ...props }: RecordingRowProps) {
+export function RecordingRow({ title, speakers = [], isNew, current, selected, menuOpen, renaming, onRenameDone, type = 'button', className, ...props }: RecordingRowProps) {
   const content = (title: ReactNode) => (
     <>
       <span className={styles.status}>
@@ -33,7 +36,7 @@ export function RecordingRow({ title, speakers = [], isNew, selected, menuOpen, 
   // A field cannot stand inside a button, so the row is a box while it is there.
   if (renaming) {
     return (
-      <div className={cx(styles.recordingRow, styles.renaming, selected && styles.selected, className)}>
+      <div className={cx(styles.recordingRow, styles.renaming, current && styles.current, selected && styles.selected, className)}>
         {content(<TitleField title={title} label="Recording title" className={styles.input} onDone={next => onRenameDone?.(next)} />)}
       </div>
     )
@@ -41,8 +44,9 @@ export function RecordingRow({ title, speakers = [], isNew, selected, menuOpen, 
   return (
     <button
       type={type}
-      aria-current={selected ? 'true' : undefined}
-      className={cx(styles.recordingRow, selected && styles.selected, menuOpen && styles.menuOpen, className)}
+      aria-current={current ? 'true' : undefined}
+      aria-pressed={selected === undefined ? undefined : selected}
+      className={cx(styles.recordingRow, current && styles.current, selected && styles.selected, menuOpen && styles.menuOpen, className)}
       {...props}
     >
       {content(<span className={styles.title}>{title}</span>)}

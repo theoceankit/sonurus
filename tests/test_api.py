@@ -147,6 +147,40 @@ def test_delete_transcript_not_found(client):
     assert r.status_code == 404
 
 
+def test_delete_several_transcripts_deletes_only_those(client):
+    a, b, keep = _saved_id(client), _saved_id(client), _saved_id(client)
+    r = client.post("/transcripts/delete", json={"ids": [a, b]})
+    assert r.status_code == 204
+    assert [row["id"] for row in client.get("/transcripts").json()] == [keep]
+
+
+def test_delete_several_transcripts_counts_unknown_ids_as_gone(client):
+    a = _saved_id(client)
+    assert client.post("/transcripts/delete", json={"ids": [a, 999, a]}).status_code == 204
+    assert client.get("/transcripts").json() == []
+
+
+def test_delete_several_transcripts_needs_ids(client):
+    assert client.post("/transcripts/delete", json={"ids": []}).status_code == 422
+    assert client.post("/transcripts/delete", json={}).status_code == 422
+
+
+def test_delete_several_transcripts_is_all_or_nothing(client, monkeypatch):
+    from app.db import search_index
+    a, b = _saved_id(client), _saved_id(client)
+    real = search_index.index_note
+
+    def fail_on_second(conn, db_id, text):
+        if db_id == b:
+            raise RuntimeError("disk full")
+        return real(conn, db_id, text)
+    monkeypatch.setattr(search_index, "index_note", fail_on_second)
+
+    with pytest.raises(RuntimeError):
+        client.post("/transcripts/delete", json={"ids": [a, b]})
+    assert sorted(row["id"] for row in client.get("/transcripts").json()) == sorted([a, b])
+
+
 # ── Segment text ──────────────────────────────────────────────────────────────
 
 def test_update_segment_text(client):
@@ -375,6 +409,29 @@ def test_delete_transcript_removes_unnamed_speaker_with_no_segments_left(client)
     assert _BOB not in _fresh_memory().known_speakers
 
 
+def test_delete_several_transcripts_recomputes_each_speaker_once_from_what_remains(client, monkeypatch):
+    id1, id2 = _setup_two_transcripts()
+    keep = app.dependency_overrides[get_storage_service]().save(Transcript(audio_path="c.wav", segments=[
+        Segment(0.0, 2.0, "hm", "SPEAKER_00", speaker_resolved=_ALICE, embedding=_emb(0.0, 0.3, 1.0)),
+    ]))
+    recomputed = []
+    real = CommitService.recompute_or_remove
+
+    def counting(self, speaker_id):
+        recomputed.append(speaker_id)
+        return real(self, speaker_id)
+    monkeypatch.setattr(CommitService, "recompute_or_remove", counting)
+
+    assert client.post("/transcripts/delete", json={"ids": [id1, id2]}).status_code == 204
+
+    assert sorted(recomputed) == sorted([_ALICE, _BOB])
+    memory = _fresh_memory()
+    assert _BOB not in memory.known_speakers
+    only_kept = _emb(0.0, 0.3, 1.0) / np.linalg.norm(_emb(0.0, 0.3, 1.0))
+    assert np.allclose(memory.known_speakers[_ALICE], only_kept, atol=1e-5)
+    assert [row["id"] for row in client.get("/transcripts").json()] == [keep]
+
+
 def test_delete_segment_removes_unnamed_speaker_with_no_segments_left(client):
     id1, id2 = _setup_two_transcripts()
 
@@ -555,6 +612,26 @@ def test_delete_transcript_removes_its_live_recording(client, recordings_dir):
     assert client.delete(f"/transcripts/{tid}").status_code == 204
 
     assert not rec.exists()
+
+
+def test_delete_several_transcripts_removes_a_recording_they_shared(client, recordings_dir):
+    rec = recordings_dir / "sonorus-rec-1.wav"
+    rec.write_bytes(b"x")
+    first, second = _save(rec), _save(rec)
+
+    assert client.post("/transcripts/delete", json={"ids": [first, second]}).status_code == 204
+
+    assert not rec.exists()
+
+
+def test_delete_several_transcripts_keeps_a_recording_another_still_uses(client, recordings_dir):
+    rec = recordings_dir / "sonorus-rec-1.wav"
+    rec.write_bytes(b"x")
+    first, _kept = _save(rec), _save(rec)
+
+    assert client.post("/transcripts/delete", json={"ids": [first]}).status_code == 204
+
+    assert rec.exists()
 
 
 def test_delete_transcript_removes_the_waveform_levels_of_its_recording(client, recordings_dir):
@@ -1684,3 +1761,29 @@ def test_waveform_audio_that_cannot_be_read_is_500(client, recordings_dir):
 
     assert res.status_code == 500
     assert res.json()["detail"] == "Could not read the audio"
+
+
+def test_post_opened_marks_several_transcripts(client):
+    a, b, other = _saved_id(client), _saved_id(client), _saved_id(client)
+
+    assert client.post("/transcripts/opened", json={"ids": [a, b, 999], "opened": True}).status_code == 204
+
+    listed = {row["id"]: row["opened"] for row in client.get("/transcripts").json()}
+    assert listed == {a: True, b: True, other: False}
+
+
+def test_post_opened_false_marks_several_transcripts_not_opened(client):
+    a, b, other = _saved_id(client), _saved_id(client), _saved_id(client)
+    for db_id in (a, b, other):
+        client.post(f"/transcripts/{db_id}/opened")
+
+    assert client.post("/transcripts/opened", json={"ids": [a, b], "opened": False}).status_code == 204
+
+    listed = {row["id"]: row["opened"] for row in client.get("/transcripts").json()}
+    assert listed == {a: False, b: False, other: True}
+
+
+def test_post_opened_for_several_needs_ids_and_a_value(client):
+    a = _saved_id(client)
+    assert client.post("/transcripts/opened", json={"ids": [], "opened": True}).status_code == 422
+    assert client.post("/transcripts/opened", json={"ids": [a]}).status_code == 422

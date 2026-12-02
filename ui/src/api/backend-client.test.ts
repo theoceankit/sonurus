@@ -119,9 +119,15 @@ describe('requests', () => {
     const { client, sent } = setup()
     await client.markTranscriptOpened(7)
     expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/7/opened', method: 'POST' }])
+  })
+
+  test('several recordings: POST their ids to mark them or delete them', async () => {
+    const { client, sent } = setup()
+    await client.setTranscriptsOpened([7, 9], false)
+    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/opened', method: 'POST', body: { ids: [7, 9], opened: false } }])
     sent.length = 0
-    await client.markTranscriptUnopened(7)
-    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/7/opened', method: 'DELETE' }])
+    await client.deleteTranscripts([7, 9])
+    expect(sent).toEqual([{ url: 'http://localhost:8000/transcripts/delete', method: 'POST', body: { ids: [7, 9] } }])
   })
 
   test('the note: GET, PUT and DELETE, each from its version and as the editor', async () => {

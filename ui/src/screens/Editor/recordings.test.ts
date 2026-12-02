@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { TRANSCRIPTS, SPEAKERS, SPEAKER_IDS, FIXTURE_NOW, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
 import type { Speaker, TranscriptListItem } from '../../api/types'
-import { deleteRecordingPrompt, goneFromList, groupRecordings, leftList, stackSpeakers } from './recordings'
+import { deleteRecordingPrompt, deleteRecordingsPrompt, goneFromList, groupRecordings, leftList, stackSpeakers } from './recordings'
 
 const item = (id: number, created_at: string, speakers: string[] = []): TranscriptListItem => ({
   id, created_at, speakers, title: `Recording ${id}`, status: 'done', opened: true, has_note: false, section: '', duration: '',
@@ -84,6 +84,19 @@ test('delete prompt: names the notes when the recording has them', () => {
 
 test('delete prompt: falls back for an empty title', () => {
   expect(deleteRecordingPrompt('').title).toBe('Delete this transcript?')
+})
+
+describe('the prompt to delete several recordings', () => {
+  test('counts them and says it cannot be undone', () => {
+    const prompt = deleteRecordingsPrompt(3)
+    expect(prompt.title).toBe('Delete 3 recordings?')
+    expect(prompt.body).toBe('The transcripts and their recordings made in Sonorus will be deleted. Imported audio files are kept.')
+    expect(prompt.warning).toBe('This cannot be undone.')
+  })
+
+  test('names the notes when any of them has some', () => {
+    expect(deleteRecordingsPrompt(2, true).body).toBe('The transcripts, their notes and their recordings made in Sonorus will be deleted. Imported audio files are kept.')
+  })
 })
 
 describe('goneFromList', () => {

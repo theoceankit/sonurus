@@ -20,6 +20,11 @@
   outline-offset: calc(var(--border-width-strong) * -1);
 }
 
+/* The open recording, when the user took it out of the selection: lighter than a selected row. */
+.current {
+  background: var(--color-fill-hover);
+}
+
 .selected {
   background: var(--color-fill-pressed);
 }

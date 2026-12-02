@@ -344,7 +344,7 @@ describe('deleting the open recording', () => {
   })
 
   test('a failure says so and the recording stays open', async () => {
-    await open({ overrides: { deleteTranscript: () => Promise.reject(new ApiError(500, 'Server error 500')) } })
+    await open({ overrides: { deleteTranscripts: () => Promise.reject(new ApiError(500, 'Server error 500')) } })
     const dialog = await askToDelete()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('Could not delete: Server error 500')).toBeTruthy()
@@ -377,25 +377,25 @@ describe('the menu of a recording in the sidebar', () => {
 
   test('a recording not opened yet offers Mark as read, which takes the dot away', async () => {
     const client = createFixtureClient()
-    const opened = vi.spyOn(client, 'markTranscriptOpened')
+    const opened = vi.spyOn(client, 'setTranscriptsOpened')
     atWidth(1200)
     render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
     await screen.findByRole('heading', { level: 1 })
     await choose(/Design review/, 'Mark as read')
     await waitFor(() => expect(newDot(/Design review/)).toBeNull())
-    expect(opened).toHaveBeenCalledWith(DESIGN_REVIEW_ID)
+    expect(opened).toHaveBeenCalledWith([DESIGN_REVIEW_ID], true)
     expect(panelTitle()).toBe('Weekly product sync')
   })
 
   test('Mark as unread brings the dot back, also on the open recording until it opens again', async () => {
     const client = createFixtureClient()
-    const unopened = vi.spyOn(client, 'markTranscriptUnopened')
+    const unopened = vi.spyOn(client, 'setTranscriptsOpened')
     atWidth(1200)
     render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
     await screen.findByRole('heading', { level: 1 })
     await choose(/Weekly product sync/, 'Mark as unread')
     await waitFor(() => expect(newDot(/Weekly product sync/)).toBeTruthy())
-    expect(unopened).toHaveBeenCalledWith(WEEKLY_SYNC_ID)
+    expect(unopened).toHaveBeenCalledWith([WEEKLY_SYNC_ID], false)
     // The list is read again and the open recording is not marked opened by itself.
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(newDot(/Weekly product sync/)).toBeTruthy()
@@ -405,7 +405,7 @@ describe('the menu of a recording in the sidebar', () => {
   })
 
   test('a failed mark puts the dot back as it was and says so', async () => {
-    await open({ overrides: { markTranscriptUnopened: () => Promise.reject(new ApiError(500, 'Server error 500')) } })
+    await open({ overrides: { setTranscriptsOpened: () => Promise.reject(new ApiError(500, 'Server error 500')) } })
     await choose(/Call with Mark/, 'Mark as unread')
     expect(await screen.findByText('Could not mark as unread: Server error 500')).toBeTruthy()
     expect(newDot(/Call with Mark/)).toBeNull()
@@ -508,7 +508,7 @@ describe('the open recording gone from the list', () => {
     await within(panel()).findByRole('heading', { level: 1 })
     await userEvent.click(sidebarRow(/Design review/))
     await waitFor(() => expect(within(panel()).getByRole('heading', { level: 1 }).textContent).toBe('Design review'))
-    await client.deleteTranscript(DESIGN_REVIEW_ID)
+    await client.deleteTranscripts([DESIGN_REVIEW_ID])
     await refresh()
     await waitFor(() => expect(within(panel()).getByRole('heading', { level: 1 }).textContent).toBe('Weekly product sync'))
   })
@@ -774,7 +774,7 @@ describe('closing the open recording with Escape', () => {
     await within(panel()).findByRole('heading', { level: 1 })
     await escape()
     await waitFor(() => expect(emptyShown()).toBe(true))
-    await client.deleteTranscript(DESIGN_REVIEW_ID)
+    await client.deleteTranscripts([DESIGN_REVIEW_ID])
     await act(async () => { await queries!.invalidateQueries({ queryKey: ['transcripts'] }) })
     await waitFor(() => expect(within(screen.getByLabelText('Recordings')).queryByText('Design review')).toBeNull())
     await new Promise(resolve => setTimeout(resolve, 50))
@@ -911,13 +911,13 @@ describe('Back and Forward', () => {
     await waitFor(() => expect(title()).toMatch(/Weekly product sync/))
     await opened(/Design review/)
     await opened(/Call with Mark/)
-    await client.deleteTranscript(DESIGN_REVIEW_ID)
+    await client.deleteTranscripts([DESIGN_REVIEW_ID])
     await act(async () => { await queries!.invalidateQueries({ queryKey: ['transcripts'] }) })
     await waitFor(() => expect(within(screen.getByLabelText('Recordings')).queryByText('Design review')).toBeNull())
     await go('Back')
     await waitFor(() => expect(title()).toMatch(/Weekly product sync/))
     expect(off('Back')).toBe(true)
-    await client.deleteTranscript(WEEKLY_SYNC_ID)
+    await client.deleteTranscripts([WEEKLY_SYNC_ID])
     await act(async () => { await queries!.invalidateQueries({ queryKey: ['transcripts'] }) })
     await waitFor(() => expect(title()).toMatch(/Call with Mark/))
     expect(off('Back')).toBe(true)
@@ -995,5 +995,103 @@ describe('a recording with a job in the queue', () => {
     expect(await within(panel).findByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy()
     expect(within(panel).getByText('Waiting in the queue to be transcribed again')).toBeTruthy()
     await waitFor(() => expect(row.getAttribute('aria-current')).toBe('true'))
+  })
+})
+
+describe('several recordings selected in the sidebar', () => {
+  const ctrl = navigator.platform.match(/mac/i) ? 'Meta' : 'Control'
+  const panelTitle = () => within(screen.getByRole('main', { name: 'Transcript' })).queryByRole('heading', { level: 1 })?.textContent ?? null
+  const pressed = () => within(screen.getByLabelText('Recordings')).queryAllByRole('button', { pressed: true }).map(row => row.querySelector('span:nth-child(2)')!.textContent)
+  const open = async (options: FixtureOptions = {}) => {
+    atWidth(1200)
+    const user = userEvent.setup()
+    setup({ initialSelectedId: WEEKLY_SYNC_ID }, options)
+    await waitFor(() => expect(panelTitle()).toBe('Weekly product sync'))
+    return user
+  }
+  const ctrlClick = async (user: ReturnType<typeof userEvent.setup>, ...names: RegExp[]) => {
+    await user.keyboard(`{${ctrl}>}`)
+    for (const name of names) await user.click(sidebarRow(name))
+    await user.keyboard(`{/${ctrl}}`)
+  }
+  const menuOf = async (name: RegExp) => {
+    fireEvent.contextMenu(sidebarRow(name))
+    return screen.findByRole('menu')
+  }
+
+  test('Ctrl or Cmd with a click adds rows and leaves the open recording in the editor', async () => {
+    const user = await open()
+    await ctrlClick(user, /Call with Mark/, /Customer call/)
+    expect(pressed()).toEqual(['Weekly product sync', 'Call with Mark', 'Customer call, Acme'])
+    expect(panelTitle()).toBe('Weekly product sync')
+  })
+
+  test('the menu of the selection counts them, and Rename is for one only', async () => {
+    const user = await open()
+    await ctrlClick(user, /Call with Mark/)
+    const menu = await menuOf(/Call with Mark/)
+    const items = within(menu).getAllByRole('menuitem')
+    expect(items.map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Delete 2 recordings'])
+    expect(items[0].getAttribute('aria-disabled')).toBe('true')
+  })
+
+  test('with one new among them, Mark as read marks all of them in one request', async () => {
+    const client = createFixtureClient()
+    const marked = vi.spyOn(client, 'setTranscriptsOpened')
+    atWidth(1200)
+    const user = userEvent.setup()
+    render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
+    await waitFor(() => expect(panelTitle()).toBe('Weekly product sync'))
+    await ctrlClick(user, /Weekly product sync/, /Interview/, /Call with Mark/)
+    await user.click(within(await menuOf(/Interview/)).getByRole('menuitem', { name: 'Mark as read' }))
+    await waitFor(() => expect(newDot(/Interview/)).toBeNull())
+    expect(marked).toHaveBeenCalledExactlyOnceWith([3, 4], true)
+  })
+
+  test('Delete asks once with how many, deletes them together and leaves the open one', async () => {
+    const user = await open()
+    await ctrlClick(user, /Weekly product sync/, /Call with Mark/, /Customer call/)
+    await user.click(within(await menuOf(/Customer call/)).getByRole('menuitem', { name: 'Delete 2 recordings' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByRole('heading').textContent).toBe('Delete 2 recordings?')
+    expect(within(dialog).queryByRole('list')).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Deleted 2 recordings.')).toBeTruthy()
+    const list = screen.getByLabelText('Recordings')
+    expect(within(list).queryByText('Call with Mark')).toBeNull()
+    expect(within(list).queryByText('Customer call, Acme')).toBeNull()
+    expect(panelTitle()).toBe('Weekly product sync')
+    expect(pressed()).toEqual(['Weekly product sync'])
+  })
+
+  test('with the open recording among them, the one opened before opens', async () => {
+    const user = await open()
+    await user.click(sidebarRow(/Design review/))
+    await waitFor(() => expect(panelTitle()).toBe('Design review'))
+    await ctrlClick(user, /Call with Mark/)
+    await user.click(within(await menuOf(/Call with Mark/)).getByRole('menuitem', { name: 'Delete 2 recordings' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(panelTitle()).toBe('Weekly product sync'))
+    expect(within(screen.getByLabelText('Recordings')).queryByText('Design review')).toBeNull()
+  })
+
+  test('a failed delete says so once and every recording stays', async () => {
+    const user = await open({ overrides: { deleteTranscripts: () => Promise.reject(new ApiError(500, 'Server error 500')) } })
+    await ctrlClick(user, /Call with Mark/)
+    await user.click(within(await menuOf(/Call with Mark/)).getByRole('menuitem', { name: 'Delete 2 recordings' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Could not delete: Server error 500')).toBeTruthy()
+    expect(sidebarRow(/Call with Mark/)).toBeTruthy()
+    expect(panelTitle()).toBe('Weekly product sync')
+  })
+
+  test('the first Escape clears the selection, the next closes the recording', async () => {
+    const user = await open()
+    await ctrlClick(user, /Call with Mark/)
+    await user.keyboard('{Escape}')
+    expect(pressed()).toEqual(['Weekly product sync'])
+    expect(panelTitle()).toBe('Weekly product sync')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(panelTitle()).toBeNull())
   })
 })

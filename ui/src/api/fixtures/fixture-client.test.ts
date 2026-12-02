@@ -215,13 +215,13 @@ describe('changes', () => {
     const client = createFixtureClient()
     expect((await client.getNote(WEEKLY_SYNC_ID)).content).toMatchObject({ type: 'doc' })
     expect((await client.listTranscripts()).find(t => t.id === WEEKLY_SYNC_ID)?.has_note).toBe(true)
-    await client.deleteTranscript(WEEKLY_SYNC_ID)
+    await client.deleteTranscripts([WEEKLY_SYNC_ID])
     await expect(client.getNote(WEEKLY_SYNC_ID)).rejects.toMatchObject({ status: 404 })
   })
 
   test('deleting a recording', async () => {
     const client = createFixtureClient()
-    await client.deleteTranscript(WEEKLY_SYNC_ID)
+    await client.deleteTranscripts([WEEKLY_SYNC_ID])
     expect(await client.listTranscripts()).toHaveLength(15)
     await expect(client.getTranscript(WEEKLY_SYNC_ID)).rejects.toMatchObject({ status: 404 })
   })

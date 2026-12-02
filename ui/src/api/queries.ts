@@ -236,18 +236,17 @@ export function useMarkOpened(transcriptId: number | null, loaded: boolean) {
   }, [transcriptId])
 }
 
-// Mark as read or unread from the menu of a recording: the dot changes at once and
-// comes back as it was if the request fails.
+// Mark as read or unread, for one recording or several: all change at once and all go
+// back if the request fails.
 export function useSetOpened() {
   const api = useApi()
   const queries = useQueryClient()
   return useMutation({
-    mutationFn: ({ transcriptId, opened }: { transcriptId: number; opened: boolean }) =>
-      (opened ? api.markTranscriptOpened(transcriptId) : api.markTranscriptUnopened(transcriptId)),
-    onMutate: async ({ transcriptId, opened }) => {
+    mutationFn: ({ transcriptIds, opened }: { transcriptIds: number[]; opened: boolean }) => api.setTranscriptsOpened(transcriptIds, opened),
+    onMutate: async ({ transcriptIds, opened }) => {
       await queries.cancelQueries({ queryKey: queryKeys.transcripts, exact: true })
       const listBefore = queries.getQueryData<TranscriptListItem[]>(queryKeys.transcripts)
-      if (listBefore) queries.setQueryData(queryKeys.transcripts, listBefore.map(item => (item.id === transcriptId ? { ...item, opened } : item)))
+      if (listBefore) queries.setQueryData(queryKeys.transcripts, listBefore.map(item => (transcriptIds.includes(item.id) ? { ...item, opened } : item)))
       return { listBefore }
     },
     onError: (_error, _variables, context) => {
@@ -258,24 +257,18 @@ export function useSetOpened() {
   })
 }
 
-export function useDeleteTranscript() {
+// One recording or several, all or none. One already gone counts as deleted.
+export function useDeleteTranscripts() {
   const api = useApi()
   const queries = useQueryClient()
   return useMutation({
-    mutationFn: async (transcriptId: number) => {
-      try {
-        await api.deleteTranscript(transcriptId)
-      } catch (error) {
-        // Already gone is what was asked for.
-        if (!(error instanceof ApiError && error.status === 404)) throw error
-      }
-    },
-    // Not waiting for the refresh, and not asking for the deleted recording again:
-    // it is still open until the caller closes it, and would only answer 404.
-    onSuccess: (_result, transcriptId) => {
-      queries.setQueryData<TranscriptListItem[]>(queryKeys.transcripts, items => items?.filter(item => item.id !== transcriptId))
-      queries.removeQueries({ queryKey: queryKeys.note(transcriptId) })
-      void queries.invalidateQueries({ queryKey: queryKeys.transcripts, predicate: query => query.queryKey[1] !== transcriptId })
+    mutationFn: (transcriptIds: number[]) => api.deleteTranscripts(transcriptIds),
+    // Not waiting for the refresh, and not asking for the deleted recordings again:
+    // the open one is still open until the caller closes it, and would only answer 404.
+    onSuccess: (_result, transcriptIds) => {
+      queries.setQueryData<TranscriptListItem[]>(queryKeys.transcripts, items => items?.filter(item => !transcriptIds.includes(item.id)))
+      for (const id of transcriptIds) queries.removeQueries({ queryKey: queryKeys.note(id) })
+      void queries.invalidateQueries({ queryKey: queryKeys.transcripts, predicate: query => !transcriptIds.includes(query.queryKey[1] as number) })
       void queries.invalidateQueries({ queryKey: queryKeys.speakers })
     },
   })

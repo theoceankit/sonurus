@@ -20,17 +20,18 @@ test('shows the sections in order with their recordings', () => {
   expect(within(earlier).getByRole('button', { name: /Quarterly numbers/ })).toBeTruthy()
 })
 
-test('a click selects the recording', async () => {
-  const onSelect = vi.fn()
-  render(<Sidebar sections={SECTIONS} onSelect={onSelect} />)
+test('a click opens the recording', async () => {
+  const onOpen = vi.fn()
+  render(<Sidebar sections={SECTIONS} onOpen={onOpen} />)
   await userEvent.click(screen.getByRole('button', { name: /Call with Mark/ }))
-  expect(onSelect).toHaveBeenCalledWith(2)
+  expect(onOpen).toHaveBeenCalledWith(2)
 })
 
-test('marks the selected recording only', () => {
-  render(<Sidebar sections={SECTIONS} selectedId={3} />)
+test('marks the open recording only, and it alone is selected', () => {
+  render(<Sidebar sections={SECTIONS} currentId={3} />)
   const current = screen.getAllByRole('button').filter(b => b.getAttribute('aria-current'))
   expect(current.map(b => b.textContent)).toEqual(['Quarterly numbers'])
+  expect(screen.getAllByRole('button', { pressed: true }).map(b => b.textContent)).toEqual(['Quarterly numbers'])
 })
 
 test('loading shows nothing at all', () => {
@@ -63,17 +64,19 @@ test('shows what it is given above the list; nothing given takes no room', () =>
 
 // ── Menu of a row ─────────────────────────────────────────────────────────────
 
-const rowMenu = (onRename: (id: number) => void = vi.fn()) => (recording: SidebarRecording) => (
-  <MenuAction onSelect={() => onRename(recording.id)}>{`Rename ${recording.title}`}</MenuAction>
+const rowMenu = (onRename: (id: number) => void = vi.fn()) => ([recording, ...rest]: SidebarRecording[]) => (
+  rest.length === 0
+    ? <MenuAction onSelect={() => onRename(recording.id)}>{`Rename ${recording.title}`}</MenuAction>
+    : <MenuAction>{`Delete ${[recording, ...rest].map(item => item.title).join(', ')}`}</MenuAction>
 )
 const row = (name: string) => screen.getByRole('button', { name: new RegExp(name) })
 
-test('the contextmenu event of a row opens its menu and does not select it', () => {
-  const onSelect = vi.fn()
-  render(<OverlayProvider><Sidebar sections={SECTIONS} onSelect={onSelect} rowMenu={rowMenu()} /></OverlayProvider>)
+test('the contextmenu event of a row opens its menu and does not open the recording', () => {
+  const onOpen = vi.fn()
+  render(<OverlayProvider><Sidebar sections={SECTIONS} onOpen={onOpen} rowMenu={rowMenu()} /></OverlayProvider>)
   fireEvent.contextMenu(row('Call with Mark'))
   expect(screen.getByRole('menuitem', { name: 'Rename Call with Mark' })).toBeTruthy()
-  expect(onSelect).not.toHaveBeenCalled()
+  expect(onOpen).not.toHaveBeenCalled()
 })
 
 test('the row of an open menu looks as under the pointer until it closes', async () => {
@@ -130,4 +133,142 @@ test('a menu opened from the keyboard gives the focus back to its row', async ()
   fireEvent.contextMenu(row('Call with Mark'))
   await userEvent.keyboard('{ArrowDown}{Enter}')
   expect(document.activeElement).toBe(row('Call with Mark'))
+})
+
+
+// ── Several rows ──────────────────────────────────────────────────────────────
+
+const ctrl = navigator.platform.match(/mac/i) ? 'Meta' : 'Control'
+
+// The selection as EditorScreen keeps it: null is the open recording alone.
+function Selectable({ currentId = 1, initial = null, onOpen = vi.fn(), withMenu = false }: { currentId?: number; initial?: number[] | null; onOpen?: (id: number) => void; withMenu?: boolean }) {
+  const [selected, setSelected] = useState<number[] | null>(initial)
+  return (
+    <OverlayProvider>
+      <Sidebar
+        sections={SECTIONS}
+        currentId={currentId}
+        onOpen={onOpen}
+        selectedIds={selected ?? undefined}
+        onSelectionChange={setSelected}
+        rowMenu={withMenu ? rowMenu() : undefined}
+      />
+    </OverlayProvider>
+  )
+}
+const selectedTitles = () => screen.queryAllByRole('button', { pressed: true }).map(b => b.textContent)
+
+test('Ctrl or Cmd with a click adds a row or takes it away, and opens nothing', async () => {
+  const user = userEvent.setup()
+  const onOpen = vi.fn()
+  render(<Selectable onOpen={onOpen} />)
+  await user.keyboard(`{${ctrl}>}`)
+  await user.click(row('Quarterly numbers'))
+  expect(selectedTitles()).toEqual(['Design review', 'Quarterly numbers'])
+  await user.click(row('Design review'))
+  await user.keyboard(`{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Quarterly numbers'])
+  expect(onOpen).not.toHaveBeenCalled()
+  // The open recording out of the selection stays current, with its own look.
+  expect(row('Design review').getAttribute('aria-current')).toBe('true')
+  expect(row('Design review').className).toMatch(/current/)
+})
+
+test('Shift with a click selects a range across sections, from the row clicked last', async () => {
+  const user = userEvent.setup()
+  render(<Selectable />)
+  await user.keyboard('{Shift>}')
+  await user.click(row('Quarterly numbers'))
+  await user.keyboard('{/Shift}')
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
+})
+
+test('a plain click opens the recording and leaves only it selected', async () => {
+  const onOpen = vi.fn()
+  render(<Selectable onOpen={onOpen} initial={[2, 3]} />)
+  await userEvent.click(row('Call with Mark'))
+  expect(onOpen).toHaveBeenCalledWith(2)
+  expect(selectedTitles()).toEqual(['Design review'])
+})
+
+test('a click beside the rows clears the selection', async () => {
+  render(<Selectable initial={[2, 3]} />)
+  await userEvent.click(screen.getByText('Earlier'))
+  expect(selectedTitles()).toEqual(['Design review'])
+})
+
+test('the arrows, Home and End move between rows across sections, and Shift selects on the way', async () => {
+  render(<Selectable />)
+  row('Design review').focus()
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}')
+  expect(document.activeElement).toBe(row('Quarterly numbers'))
+  await userEvent.keyboard('{Home}')
+  expect(document.activeElement).toBe(row('Design review'))
+  expect(selectedTitles()).toEqual(['Design review'])
+  await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}')
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
+  await userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}')
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark'])
+  await userEvent.keyboard('{End}')
+  expect(document.activeElement).toBe(row('Quarterly numbers'))
+})
+
+test('Ctrl or Cmd with A selects every row', async () => {
+  render(<Selectable />)
+  row('Call with Mark').focus()
+  await userEvent.keyboard(`{${ctrl}>}a{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
+})
+
+test('without onSelectionChange a click with Ctrl or Shift opens as a plain one', async () => {
+  const user = userEvent.setup()
+  const onOpen = vi.fn()
+  render(<Sidebar sections={SECTIONS} currentId={1} onOpen={onOpen} />)
+  await user.keyboard(`{${ctrl}>}`)
+  await user.click(row('Call with Mark'))
+  await user.keyboard(`{/${ctrl}}`)
+  expect(onOpen).toHaveBeenCalledWith(2)
+})
+
+test('the menu of a selected row is for every selected row, in the order of the list', () => {
+  render(<Selectable withMenu initial={[3, 2]} />)
+  fireEvent.contextMenu(row('Quarterly numbers'))
+  expect(screen.getByRole('menuitem', { name: 'Delete Call with Mark, Quarterly numbers' })).toBeTruthy()
+  expect(selectedTitles()).toEqual(['Call with Mark', 'Quarterly numbers'])
+})
+
+test('the menu of a row outside the selection is for that row, and the selection goes', () => {
+  render(<Selectable withMenu initial={[1, 3]} />)
+  fireEvent.contextMenu(row('Call with Mark'))
+  expect(screen.getByRole('menuitem', { name: 'Rename Call with Mark' })).toBeTruthy()
+  expect(selectedTitles()).toEqual(['Design review'])
+})
+
+test('choosing in the menu of the selection keeps the selection', async () => {
+  render(<Selectable withMenu initial={[2, 3]} />)
+  fireEvent.contextMenu(row('Quarterly numbers'))
+  await userEvent.click(screen.getByRole('menuitem', { name: /Delete/ }))
+  expect(selectedTitles()).toEqual(['Call with Mark', 'Quarterly numbers'])
+})
+
+test('with only the open recording selected, Shift starts from the open row on a click and from the focused row on a key', async () => {
+  const user = userEvent.setup()
+  render(<Selectable />)
+  // An anchor left from before: the selection was cleared since (Escape, in the app).
+  await user.keyboard(`{${ctrl}>}`)
+  await user.click(row('Quarterly numbers'))
+  await user.keyboard(`{/${ctrl}}`)
+  await user.click(screen.getByText('Earlier'))
+  expect(selectedTitles()).toEqual(['Design review'])
+  row('Call with Mark').focus()
+  await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
+  expect(selectedTitles()).toEqual(['Call with Mark', 'Quarterly numbers'])
+  await user.click(screen.getByText('Earlier'))
+  await user.keyboard('{Shift>}')
+  await user.click(row('Call with Mark'))
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark'])
+  // The next range starts from the open row too.
+  await user.click(row('Quarterly numbers'))
+  await user.keyboard('{/Shift}')
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
 })

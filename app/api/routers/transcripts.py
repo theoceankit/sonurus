@@ -19,6 +19,7 @@ from app.models.segment import UNASSIGNED
 from app.api.refusals import Refusal
 from app.api.schemas import (
     QueueJob, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
+    TranscriptIdsRequest, TranscriptsOpenedRequest,
     SegmentTextRequest, SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
     SpeakerAssignmentResponse, SpeakerAssignmentUndoRequest, WaveformResponse, RefusalResponse,
     NoteResponse, NoteRequest, NoteSaved, NoteConflictResponse, NoteWriterKind,
@@ -335,6 +336,16 @@ def mark_transcript_opened(
         raise HTTPException(status_code=404, detail="Transcript not found")
 
 
+@router.post("/opened", status_code=204)
+def set_transcripts_opened(
+    body: TranscriptsOpenedRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+):
+    """Mark several transcripts as opened or not, as Mark as read and Mark as
+    unread do for one. Ids that are not there are skipped. Only this flag changes."""
+    storage.set_opened_many(list(dict.fromkeys(body.ids)), body.opened)
+
+
 @router.delete("/{transcript_id}/opened", status_code=204)
 def mark_transcript_unopened(
     transcript_id: int,
@@ -403,6 +414,15 @@ def delete_note(
         raise _note_conflict(conflict)
 
 
+def _delete_transcripts(transcripts, storage: TranscriptStorageService, memory: SpeakerMemoryService) -> None:
+    """Delete loaded transcripts in one transaction, then recompute each speaker
+    they had once (I4) and delete recordings of the app no transcript uses now."""
+    storage.delete_many([t.db_id for t in transcripts])
+    _recompute_after_delete({effective_speaker(s) for t in transcripts for s in t.segments}, memory, storage)
+    for audio_path in dict.fromkeys(t.audio_path for t in transcripts):
+        _delete_owned_recording(audio_path, storage)
+
+
 @router.delete("/{transcript_id}", status_code=204)
 def delete_transcript(
     transcript_id: int,
@@ -414,9 +434,28 @@ def delete_transcript(
     recording, which then takes it along as always."""
     t = _load(storage, transcript_id)
     queue.delete_for_transcript(transcript_id)
-    storage.delete(transcript_id)
-    _recompute_after_delete({effective_speaker(s) for s in t.segments}, memory, storage)
-    _delete_owned_recording(t.audio_path, storage)
+    _delete_transcripts([t], storage, memory)
+
+
+@router.post("/delete", status_code=204)
+def delete_transcripts(
+    body: TranscriptIdsRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    memory: SpeakerMemoryService = Depends(get_memory_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Delete several transcripts at once, all or none. An id that is not there
+    counts as already deleted. Their jobs go first, as for one."""
+    transcripts = []
+    for transcript_id in dict.fromkeys(body.ids):
+        try:
+            transcripts.append(storage.load(transcript_id, with_embeddings=False))
+        except ValueError:
+            pass
+    for t in transcripts:
+        queue.delete_for_transcript(t.db_id)
+    if transcripts:
+        _delete_transcripts(transcripts, storage, memory)
 
 
 @router.post(

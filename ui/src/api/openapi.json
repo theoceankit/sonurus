@@ -2178,6 +2178,25 @@
         "title": "TranscribeRequest",
         "type": "object"
       },
+      "TranscriptIdsRequest": {
+        "description": "Several recordings at once, such as those selected in the sidebar.",
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "TranscriptIdsRequest",
+        "type": "object"
+      },
       "TranscriptListItem": {
         "properties": {
           "created_at": {
@@ -2343,6 +2362,29 @@
           "kind"
         ],
         "title": "TranscriptionModelInfo",
+        "type": "object"
+      },
+      "TranscriptsOpenedRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "opened": {
+            "title": "Opened",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ids",
+          "opened"
+        ],
+        "title": "TranscriptsOpenedRequest",
         "type": "object"
       },
       "UnknownSpeakerCandidates": {
@@ -4285,6 +4327,76 @@
           }
         },
         "summary": "List Transcripts",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/delete": {
+      "post": {
+        "description": "Delete several transcripts at once, all or none. An id that is not there\ncounts as already deleted. Their jobs go first, as for one.",
+        "operationId": "delete_transcripts_transcripts_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Transcripts",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/opened": {
+      "post": {
+        "description": "Mark several transcripts as opened or not, as Mark as read and Mark as\nunread do for one. Ids that are not there are skipped. Only this flag changes.",
+        "operationId": "set_transcripts_opened_transcripts_opened_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptsOpenedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Transcripts Opened",
         "tags": [
           "transcripts"
         ]

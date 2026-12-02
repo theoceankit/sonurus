@@ -713,6 +713,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transcripts/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Transcripts
+         * @description Delete several transcripts at once, all or none. An id that is not there
+         *     counts as already deleted. Their jobs go first, as for one.
+         */
+        post: operations["delete_transcripts_transcripts_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transcripts/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Transcripts Opened
+         * @description Mark several transcripts as opened or not, as Mark as read and Mark as
+         *     unread do for one. Ids that are not there are skipped. Only this flag changes.
+         */
+        post: operations["set_transcripts_opened_transcripts_opened_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transcripts/{transcript_id}": {
         parameters: {
             query?: never;
@@ -1872,6 +1914,14 @@ export interface components {
             /** Whisper Model */
             whisper_model?: string | null;
         };
+        /**
+         * TranscriptIdsRequest
+         * @description Several recordings at once, such as those selected in the sidebar.
+         */
+        TranscriptIdsRequest: {
+            /** Ids */
+            ids: number[];
+        };
         /** TranscriptListItem */
         TranscriptListItem: {
             /** Created At */
@@ -1935,6 +1985,13 @@ export interface components {
             size: string;
             /** Speed */
             speed: string;
+        };
+        /** TranscriptsOpenedRequest */
+        TranscriptsOpenedRequest: {
+            /** Ids */
+            ids: number[];
+            /** Opened */
+            opened: boolean;
         };
         /**
          * UnknownSpeakerCandidates
@@ -3383,6 +3440,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranscriptListItem"][];
+                };
+            };
+        };
+    };
+    delete_transcripts_transcripts_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_transcripts_opened_transcripts_opened_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptsOpenedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

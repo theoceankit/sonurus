@@ -8,7 +8,7 @@ import { QUEUE_JOB, SPEAKER_IDS, WEEKLY_SYNC_ID, queueSnapshot } from './fixture
 import { EVENT_SCRIPTS } from './fixtures/event-scripts'
 import { createFixtureClient, type FixtureClient, type FixtureOptions } from './fixtures/fixture-client'
 import {
-  AddToQueueError, useAddToQueue, useAssignSpeaker, useBackendConnected, useHandleSuggestion, useDeleteQueueJob, useDeleteSpeaker, useMergeSpeaker, useDeleteTranscript, useKeepNote, useModels, useNote, useReadNote, useWriteNote, useQueue, useQueueControl, useQueueEventsSync,
+  AddToQueueError, useAddToQueue, useAssignSpeaker, useBackendConnected, useHandleSuggestion, useDeleteQueueJob, useDeleteSpeaker, useMergeSpeaker, useDeleteTranscripts, useSetOpened, useKeepNote, useModels, useNote, useReadNote, useWriteNote, useQueue, useQueueControl, useQueueEventsSync,
   useReorderQueue, useRetryQueueJob, useSpeakerCandidates, useSpeakers, useSpeakerTranscripts, useTranscript, useTranscripts,
   useUndoSpeakerAssignment, useUpdateSegmentText, useUpdateTranscriptTitle, useWaveform,
 } from './queries'
@@ -220,7 +220,7 @@ describe('the note of a recording', () => {
       note: useNote(WEEKLY_SYNC_ID),
       keep: useKeepNote(),
       write: useWriteNote(),
-      remove: useDeleteTranscript(),
+      remove: useDeleteTranscripts(),
     }), { wrapper: wrapperFor(client) })
     return { client, getNote, ...view }
   }
@@ -259,7 +259,7 @@ describe('the note of a recording', () => {
   test('deleting the recording drops its note', async () => {
     const { result } = setup()
     await waitFor(() => expect(result.current.note.data).toBeTruthy())
-    await act(() => result.current.remove.mutateAsync(WEEKLY_SYNC_ID))
+    await act(() => result.current.remove.mutateAsync([WEEKLY_SYNC_ID]))
     await waitFor(() => expect(result.current.note.data).toBeUndefined())
   })
 })
@@ -271,7 +271,7 @@ describe('deleting a recording', () => {
     const view = renderHook(() => ({
       list: useTranscripts(),
       open: useTranscript(WEEKLY_SYNC_ID),
-      remove: useDeleteTranscript(),
+      remove: useDeleteTranscripts(),
     }), { wrapper: wrapperFor(client) })
     return { ...view, getTranscript }
   }
@@ -282,23 +282,53 @@ describe('deleting a recording', () => {
     await waitFor(() => expect(has(result.current.list.data)).toBe(true))
     await waitFor(() => expect(result.current.open.data).toBeTruthy())
     getTranscript.mockClear()
-    await act(() => result.current.remove.mutateAsync(WEEKLY_SYNC_ID))
+    await act(() => result.current.remove.mutateAsync([WEEKLY_SYNC_ID]))
     await waitFor(() => expect(has(result.current.list.data)).toBe(false))
     await waitFor(() => expect(result.current.list.isFetching).toBe(false))
     expect(getTranscript).not.toHaveBeenCalled()
   })
 
-  test('a recording already gone counts as deleted', async () => {
-    const { result } = setup({ deleteTranscript: () => Promise.reject(new ApiError(404, 'Transcript not found')) })
-    await waitFor(() => expect(has(result.current.list.data)).toBe(true))
-    await expect(act(() => result.current.remove.mutateAsync(WEEKLY_SYNC_ID))).resolves.toBeUndefined()
+  test('several leave the list together', async () => {
+    const { result } = setup()
+    await waitFor(() => expect(result.current.list.data?.length).toBeGreaterThan(2))
+    const [first, second, ...rest] = result.current.list.data!.map(row => row.id)
+    await act(() => result.current.remove.mutateAsync([first, second]))
+    await waitFor(() => expect(result.current.list.data?.map(row => row.id)).toEqual(rest))
   })
 
-  test('another failure reaches the caller and the list stays', async () => {
-    const { result } = setup({ deleteTranscript: () => Promise.reject(new ApiError(500, 'Server error 500')) })
+  test('a failure reaches the caller and the list stays', async () => {
+    const { result } = setup({ deleteTranscripts: () => Promise.reject(new ApiError(500, 'Server error 500')) })
     await waitFor(() => expect(has(result.current.list.data)).toBe(true))
-    await act(async () => { await expect(result.current.remove.mutateAsync(WEEKLY_SYNC_ID)).rejects.toThrow('Server error 500') })
+    await act(async () => { await expect(result.current.remove.mutateAsync([WEEKLY_SYNC_ID])).rejects.toThrow('Server error 500') })
     expect(has(result.current.list.data)).toBe(true)
+  })
+})
+
+describe('marking recordings read or unread', () => {
+  const setup = (overrides: Partial<ApiClient> = {}) => {
+    const client = createFixtureClient({ overrides })
+    const view = renderHook(() => ({ list: useTranscripts(), mark: useSetOpened() }), { wrapper: wrapperFor(client) })
+    return view
+  }
+  const openedOf = (rows: { id: number; opened: boolean }[] | undefined, ids: number[]) => rows?.filter(row => ids.includes(row.id)).map(row => row.opened)
+
+  test('several change together', async () => {
+    const { result } = setup()
+    await waitFor(() => expect(result.current.list.data?.length).toBeGreaterThan(2))
+    const ids = result.current.list.data!.slice(0, 2).map(row => row.id)
+    await act(() => result.current.mark.mutateAsync({ transcriptIds: ids, opened: false }))
+    await waitFor(() => expect(openedOf(result.current.list.data, ids)).toEqual([false, false]))
+    await act(() => result.current.mark.mutateAsync({ transcriptIds: ids, opened: true }))
+    await waitFor(() => expect(openedOf(result.current.list.data, ids)).toEqual([true, true]))
+  })
+
+  test('all go back when the request fails', async () => {
+    const { result } = setup({ setTranscriptsOpened: () => Promise.reject(new ApiError(500, 'Server error 500')) })
+    await waitFor(() => expect(result.current.list.data?.length).toBeGreaterThan(2))
+    const ids = result.current.list.data!.slice(0, 2).map(row => row.id)
+    const before = openedOf(result.current.list.data, ids)
+    await act(async () => { await expect(result.current.mark.mutateAsync({ transcriptIds: ids, opened: !before![0] })).rejects.toThrow() })
+    await waitFor(() => expect(openedOf(result.current.list.data, ids)).toEqual(before))
   })
 })
 
