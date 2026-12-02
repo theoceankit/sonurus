@@ -17,9 +17,13 @@ log = get_logger("TranscriptionService")
 
 
 class TranscriptionService:
-    def __init__(self, device: str, models_dir: Path = MODELS_DIR, model_name: str = WHISPER_MODEL):
+    def __init__(self, device: str, models_dir: Path = MODELS_DIR, model_name: str | None = WHISPER_MODEL):
+        """model_name None: no Whisper is loaded, for realign() only."""
         self.device = device
         self.models_dir = models_dir
+        self.model = None
+        if model_name is None:
+            return
 
         log.info(f"Loading WhisperX model (device={device})...")
         compute_type = WHISPER_COMPUTE_TYPE_CUDA if device == "cuda" else WHISPER_COMPUTE_TYPE_CPU
@@ -67,55 +71,67 @@ class TranscriptionService:
             log.info("No speech — alignment and diarization skipped")
             return {"segments": [], "word_segments": [], "language": detected_lang}, audio, None
 
-        # The detected language was checked when it was detected; this covers
-        # an explicit one. The same check as Settings and the pre-flight, so
-        # an interrupted download (refs/main already written) counts as
-        # missing, and never WhisperX's "No default align-model" ValueError.
-        self._require_alignment(detected_lang)
-        align_repo = ALIGNMENT_CATALOG[detected_lang]["hf_repo"]
+        # The detected language was checked when it was detected; _align()
+        # checks an explicit one.
+        result = self._align(result["segments"], detected_lang, audio)
 
-        log.info(f"Aligning (language={detected_lang})...")
+        diarization = None
+        if diarize_speakers:
+            result, diarization = self._assign_speakers(result, audio)
+
+        # align() and assign_word_speakers() drop the language — keep the one
+        # Whisper detected (or was given) for the transcript.
+        result["language"] = detected_lang
+        log.info(f"Done — {len(result['segments'])} segments")
+        return result, audio, diarization
+
+    def realign(self, audio_path: str, segments: list[dict], language: str):
+        """(aligned result with speakers, audio, exclusive diarization) for a
+        finished recording's own segments ({start, end, text}): aligned again
+        in its language, without Whisper, then diarized. The text stays as it
+        is; a segment may be cut where its speaker changes later on."""
+        log.info(f"Loading audio: {audio_path}")
+        try:
+            audio = whisperx.load_audio(audio_path)
+        except RuntimeError as exc:
+            raise AudioUnreadableError(str(exc)) from exc
+        if not segments:
+            return {"segments": [], "word_segments": [], "language": language}, audio, None
+        result = self._align(segments, language, audio)
+        result, diarization = self._assign_speakers(result, audio)
+        result["language"] = language
+        log.info(f"Realigned — {len(result['segments'])} segments")
+        return result, audio, diarization
+
+    def _align(self, segments: list[dict], language: str, audio) -> dict:
+        """Word timings for segments ({start, end, text}) in language."""
+        # The same check as Settings and the pre-flight, so an interrupted
+        # download (refs/main already written) counts as missing, and never
+        # WhisperX's "No default align-model" ValueError.
+        self._require_alignment(language)
+        align_repo = ALIGNMENT_CATALOG[language]["hf_repo"]
+        log.info(f"Aligning (language={language})...")
         # The catalog's repo, from the models folder only: WhisperX's own default
         # for en, fr, de, es and it is a torchaudio bundle that torch.hub would
         # download here, in the middle of the job.
         align_model, metadata = whisperx.load_align_model(
-            language_code=detected_lang,
+            language_code=language,
             device=self.device,
             model_name=align_repo,
             model_dir=str(self.models_dir / "alignment"),
             model_cache_only=True,
         )
-
         torch.cuda.empty_cache()
-
-        result = whisperx.align(
-            result["segments"],
-            align_model,
-            metadata,
-            audio,
-            self.device
-        )
-
-        diarization = None
-        if diarize_speakers:
-            result, diarization = self._assign_speakers(result, audio)
-        # align() and assign_word_speakers() drop the language — keep the one
-        # Whisper detected (or was given) for the transcript.
-        result["language"] = detected_lang
-
-        log.info(f"Done — {len(result['segments'])} segments")
-
+        result = whisperx.align(segments, align_model, metadata, audio, self.device)
         # Free the temporary GPU model immediately — align_model is PyTorch-based
         # and holds VRAM. Without explicit deletion here, Python's GC may delay
-        # collection until the next cycle, leaving VRAM occupied when the next
-        # pipeline run tries to load models. The diarization model went with
-        # _assign_speakers().
+        # collection until the next cycle, leaving VRAM occupied when the
+        # diarization model or the next pipeline run loads.
         del align_model
         import gc
         gc.collect()
         torch.cuda.empty_cache()
-
-        return result, audio, diarization
+        return result
 
     def _require_alignment(self, language: str) -> None:
         """LanguageNotSupportedError / AlignmentModelMissingError unless the

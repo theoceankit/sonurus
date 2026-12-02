@@ -129,6 +129,9 @@ Transcription jobs are persisted in the database and run one at a time by the qu
   "title": "Weekly sync",
   "whisper_model": "large-v3",
   "language": null,               // null = auto-detect
+  "diarize": true,                // look for speakers
+  "kind": "transcribe",           // "transcribe" | "transcribe_again" | "identify_speakers"
+  "transcript_id": null,          // the finished recording of a job over one
   "status": "waiting",            // "waiting" | "running" | "failed"
   "error": null,                  // message of the last failure
   "error_code": null,             // see Job error codes below, or null
@@ -138,6 +141,8 @@ Transcription jobs are persisted in the database and run one at a time by the qu
 ```
 
 A finished job leaves the queue (it is a transcript now, see `job_done` below). A failed job moves to the end of the queue and is skipped until it is retried.
+
+`kind` says what the job does. `transcribe` makes a new recording. The other two work on the finished recording `transcript_id` and replace its segments when done, keeping its id, title and note ([`POST /transcripts/{id}/transcribe-again`](#post-transcriptsidtranscribe-again), [`POST /transcripts/{id}/identify-speakers`](#post-transcriptsididentify-speakers)); `job_done` then carries that id. A recording has one such job at most, and its `audio_path` is the recording's own file: deleting the job leaves it. `title` is the recording's title when the job was made. An `identify_speakers` job has an empty `whisper_model`: it runs no Whisper.
 
 **Job error codes** — `error_code` of a failed job (and of its `job_failed` event) says what went wrong, so a client can say what to do; `error` stays the raw message, for a log. A failure without a code has `null`.
 
@@ -208,6 +213,7 @@ Adds a job at the end of the queue and returns it (`status: "waiting"`). In `aut
 | File not readable | `audio_not_readable` | `"\"meeting.mp3\" could not be read."` |
 | Copy failed (e.g. no disk space) | `audio_copy_failed` | `"\"meeting.mp3\" could not be copied."` (the error itself goes to the log) |
 | `PATCH` of the job that is running (status `409`) | `job_running` | `"This job has started and can no longer be changed."` |
+| `PATCH` of the title of a job over a finished recording, or of any setting of an `identify_speakers` job | `job_settings_fixed` | `"These settings of this job cannot be changed."` |
 
 Other errors of the queue routes (`404`, other `409`s, `422`) keep FastAPI's plain `{"detail": …}`.
 
@@ -221,15 +227,17 @@ A job never downloads a model. Before it starts, the worker checks its explicit 
 
 `diarize` can be changed with the other fields. Turning it on is refused with `400 diarization_model_missing` while that model is not installed.
 
+A `transcribe_again` job keeps the recording's title (`400 job_settings_fixed`); an `identify_speakers` job has nothing to change.
+
 Changes `title`, `whisper_model` and/or `language` — only the fields sent (`language: null` or `"auto"` = auto-detect). Allowed for waiting and failed jobs. `404` unknown job, `409` with `code: "job_running"` for the running job, `400` with a `code` as above if the new language has no alignment model or the new Whisper or alignment model is not installed, `422` for a blank title or one over 200 characters.
 
 ### `DELETE /queue/jobs/{id}`
 
-Deletes the job **and its audio** — the live recording, or the copy of an imported file (the user's original stays). A running job is stopped first. `{"deleted": true}`, or `404` for an unknown job.
+Deletes the job **and its audio** — the live recording, or the copy of an imported file (the user's original stays). The audio of a job over a finished recording belongs to the recording and stays. A running job is stopped first. `{"deleted": true}`, or `404` for an unknown job.
 
 ### `POST /queue/jobs/{id}/retry`
 
-A failed job becomes `waiting` again at the end of the queue, its error cleared. `404` unknown job, `409` if the job has not failed, `400` if its explicit language has no alignment model, its Whisper model is not in the catalog, or its Whisper, diarization (when the job looks for speakers) or (explicit-language) alignment model is not installed (same codes and texts as `POST /queue/jobs`; the job stays failed).
+A failed job becomes `waiting` again at the end of the queue, its error cleared. `404` unknown job, `409` if the job has not failed, `400` if its explicit language has no alignment model, its Whisper model is not in the catalog, or its Whisper (not for `identify_speakers`), diarization (when the job looks for speakers) or (explicit-language) alignment model is not installed (same codes and texts as `POST /queue/jobs`; the job stays failed).
 
 ### `WS /ws/queue`
 
@@ -599,7 +607,27 @@ The recording no longer has a note; announced over `WS /ws/events` if it had one
 
 ### `DELETE /transcripts/{id}`
 
-Deletes transcript, all its segments and its note, then calls `CommitService.recompute_or_remove()` for every speaker that appeared in it: the deleted audio no longer contributes to their stored embeddings, and unnamed speakers left without segments are removed from memory. If the transcript's audio file is inside `$SONORUS_DATA_DIR/recordings/` (a live recording or the copy of an imported file) and no other transcript references it, the file is deleted too; the user's original imported file elsewhere on disk is never touched (a symlink is removed as a link). Returns `204`, or `404` for an unknown id.
+Deletes the recording's job first, if it has one (a running one is stopped), keeping the audio for the recording. Then deletes transcript, all its segments and its note, then calls `CommitService.recompute_or_remove()` for every speaker that appeared in it: the deleted audio no longer contributes to their stored embeddings, and unnamed speakers left without segments are removed from memory. If the transcript's audio file is inside `$SONORUS_DATA_DIR/recordings/` (a live recording or the copy of an imported file) and no other transcript references it, the file is deleted too; the user's original imported file elsewhere on disk is never touched (a symlink is removed as a link). Returns `204`, or `404` for an unknown id.
+
+### Editing a recording in the queue
+
+While a recording has a job (`transcribe_again` or `identify_speakers`, waiting, running or failed), its text and speakers stay as they are, since the job replaces them: editing or deleting a segment, a speaker assignment or its undo, and confirming a possible match or taking that back answer `409 transcript_busy` (`"This recording is in the transcription queue. Wait until it is done."`). Its title and note can be changed.
+
+### `POST /transcripts/{id}/transcribe-again`
+
+```json
+{ "whisper_model": "large-v3", "language": "de", "diarize": true }
+```
+
+Queues the recording to be transcribed again, with the fields of `POST /queue/jobs` (all optional, same defaults) and the same model guards (`400`, same codes). Returns the job (`kind: "transcribe_again"`). `404` unknown recording, `409 transcript_busy` if it has a job already, `400 audio_not_found` if its audio is gone.
+
+When the job is done the recording's segments, speaker matches, language and `diarized` are replaced in one transaction with the job's removal; its id, title, note, opened flag and creation time stay. Text edits and speaker corrections of the old version go. Speakers are resolved against memory while the old version still feeds the profiles, so the same voices find the same speakers. Then `CommitService.commit_replaced()`: speakers of the old version missing from the new one are recomputed as after deleting a recording, the recognized ones as after any job. A failed job leaves the recording as it was.
+
+### `POST /transcripts/{id}/identify-speakers`
+
+No body. Queues a recording transcribed without speakers (`diarized: false`) to have them identified (`kind: "identify_speakers"`). The job runs no Whisper: the recording's own text, edits included, is aligned again in its language, then diarized, and the segments are replaced as above, now `diarized: true`. The text stays word for word; a sentence may be cut where its speaker changes.
+
+It needs the diarization model and the alignment model of the recording's language, not a Whisper model: `400 diarization_model_missing` or `alignment_model_missing`. `409 transcript_already_diarized` for a recording with speakers, `409 transcript_without_language` for one without speech, `409 transcript_busy`, `404` unknown recording.
 
 ### `PATCH /transcripts/{id}/segments/{start}/text`
 

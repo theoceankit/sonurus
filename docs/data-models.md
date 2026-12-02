@@ -60,6 +60,10 @@ class Segment:
 
 `Transcript.diarized` (`transcriptions.diarized`, `1` for every transcript from before the flag) is `false` when the job did not look for speakers. Its segments are stored unassigned, with no speaker and no embedding, so it never reaches speaker memory. The flag is what tells it from a recording whose speakers were all deleted.
 
+### A new version of a transcript
+
+A finished recording can get a new version from a queued job: transcribed again with another model or language, or, without speakers, given them (its text aligned again and diarized). `TranscriptStorageService.replace()` swaps its segments and speaker matches and sets `language` and `diarized`; the row in `transcriptions` stays, so its id, title, note, opened flag and creation time do too. Text edits and speaker corrections of the old version go with it. The job's row in `transcription_jobs` has `kind` (`transcribe_again`, `identify_speakers`; `transcribe` for a new recording) and `transcript_id`.
+
 ### Speaker ID priority
 
 Unless the segment is unassigned, the first non-null value wins:
@@ -135,6 +139,7 @@ Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`
 - **One step, one transaction.** Each step runs in a transaction of its own (`BEGIN IMMEDIATE`) together with the new version number. A step cut short (a crash, a full disk) is rolled back whole, CREATE and ALTER TABLE included, and runs again at the next start. A second process opening the database meanwhile waits and then finds the step done.
 - **Adding a step.** A function of the connection under the next number in `STEPS`, and `LATEST` raised to it. A released step is never edited. `tests/test_db_migrations.py` brings the database of every release up and compares it with a new one; a release that changes the schema adds its snapshot to `tests/fixtures/db/` (`tests/fixtures/db/make_snapshots.py`).
 - **Step 1.** A new database gets the whole schema at once. A database of 0.2.0 to 0.3.2 had two counters of its own instead, `_ts_schema_version` (transcript tables, 6 to 12) and `_meta.schema_version` (speaker tables, 3 to 5), and the queue and settings tables had none. Step 1 takes what those releases had not done yet, then drops both counters. Before it changes such a database it copies it to `speaker_memory.db.before-migration` next to it (the SQLite backup API, so the write-ahead log is in the copy). The copy is made once and never overwritten or removed by the app; Delete all data leaves it too. If the copy cannot be made, nothing is changed and the backend does not start.
+- **Step 2.** The queue's jobs get `kind` and `transcript_id`, for jobs over a finished recording; jobs queued before stay `transcribe`.
 - **Refused databases.** The backend does not start on a database it cannot bring up, and leaves the file as it was: one of a newer version of Sonorus (`user_version` above `LATEST`), or one older than 0.2.0 or with counters that do not fit together. It writes `SONORUS_DB_REFUSED newer` or `SONORUS_DB_REFUSED unsupported` to stderr, and the app says why in its start-up dialog instead of a generic backend error ([Electron](ui/electron/overview.md)).
 
 `_meta` keeps values that are not the schema: `embedding_model` (the model that computed the voices; another one resets them, see [SpeakerMemoryService](services/SpeakerMemoryService.md)), `voice_averaging` (how the stored profiles were averaged; another way recomputes them at start-up, see [CommitService](services/CommitService.md) → `recompute_outdated_profiles()`) and `handle_format`.
@@ -156,6 +161,11 @@ TranscriptStorageService.save()
 
 CommitService.commit_recognized_speakers()
     → recomputes the profiles of the recognized speakers from the database
+
+TranscriptStorageService.replace() + CommitService.commit_replaced()
+    → a new version of a finished recording (transcribed again, speakers
+      identified): its segments replaced, the speakers of both versions
+      recomputed from the database
 
 user review (Electron editor)
     → a speaker change writes segments.speaker_id; CommitService.commit_speaker()

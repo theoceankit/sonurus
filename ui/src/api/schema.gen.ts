@@ -724,7 +724,11 @@ export interface paths {
         get: operations["get_transcript_transcripts__transcript_id__get"];
         put?: never;
         post?: never;
-        /** Delete Transcript */
+        /**
+         * Delete Transcript
+         * @description Its job goes first (a running one is stopped), keeping the audio for the
+         *     recording, which then takes it along as always.
+         */
         delete: operations["delete_transcript_transcripts__transcript_id__delete"];
         options?: never;
         head?: never;
@@ -750,6 +754,28 @@ export interface paths {
         get: operations["get_transcript_audio_transcripts__transcript_id__audio_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transcripts/{transcript_id}/identify-speakers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Identify Speakers
+         * @description Queue a recording transcribed without speakers to have them identified:
+         *     its own text is aligned again in its language, then diarized; no Whisper
+         *     runs and the text stays.
+         */
+        post: operations["identify_speakers_transcripts__transcript_id__identify_speakers_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -929,6 +955,28 @@ export interface paths {
         get: operations["get_speaker_candidates_transcripts__transcript_id__speaker_candidates_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transcripts/{transcript_id}/transcribe-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe Again
+         * @description Queue the recording to be transcribed again: when the job is done its
+         *     segments are replaced (text edits and speaker corrections go), its title,
+         *     note and id stay.
+         */
+        post: operations["transcribe_again_transcripts__transcript_id__transcribe_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1322,7 +1370,14 @@ export interface components {
             /** Name */
             name: string | null;
         };
-        /** QueueJob */
+        /**
+         * QueueJob
+         * @description kind: transcribe a new recording, transcribe the finished recording
+         *     transcript_id again (replacing its transcript), or identify the speakers
+         *     of transcript_id, transcribed without them (its text kept; whisper_model
+         *     is empty, no Whisper runs). title: the recording's title when the job was
+         *     made.
+         */
         QueueJob: {
             /** Audio Path */
             audio_path: string;
@@ -1338,6 +1393,11 @@ export interface components {
             error_language: string | null;
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "transcribe" | "transcribe_again" | "identify_speakers";
             /** Language */
             language: string | null;
             /**
@@ -1347,6 +1407,8 @@ export interface components {
             status: "waiting" | "running" | "failed";
             /** Title */
             title: string;
+            /** Transcript Id */
+            transcript_id: number | null;
             /** Whisper Model */
             whisper_model: string;
         };
@@ -1490,7 +1552,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "transcript_not_diarized" | "note_version_conflict";
+            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed";
             /** Detail */
             detail: string;
         };
@@ -1772,6 +1834,22 @@ export interface components {
             handle?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * TranscribeAgainRequest
+         * @description POST /transcripts/{id}/transcribe-again: as TranscribeRequest, for a
+         *     finished recording. language null or "auto" = auto-detect.
+         */
+        TranscribeAgainRequest: {
+            /**
+             * Diarize
+             * @default true
+             */
+            diarize: boolean;
+            /** Language */
+            language?: string | null;
+            /** Whisper Model */
+            whisper_model?: string | null;
         };
         /**
          * TranscribeRequest
@@ -3440,6 +3518,55 @@ export interface operations {
             };
         };
     };
+    identify_speakers_transcripts__transcript_id__identify_speakers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueJob"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_note_transcripts__transcript_id__note_get: {
         parameters: {
             query?: never;
@@ -3635,6 +3762,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3665,6 +3801,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3694,6 +3839,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -3728,6 +3882,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -3855,6 +4018,59 @@ export interface operations {
                     "application/json": {
                         [key: string]: components["schemas"]["UnknownSpeakerCandidates"];
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_again_transcripts__transcript_id__transcribe_again_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscribeAgainRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueJob"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
                 };
             };
             /** @description Validation Error */

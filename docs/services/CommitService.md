@@ -88,6 +88,12 @@ Updates embeddings for speakers that **already exist in memory** (auto-recognize
 
 ---
 
+### `commit_replaced(transcript, old_speaker_ids)`
+
+After a finished recording got a new version (transcribed again, or its speakers identified; `TranscriptStorageService.replace()`). Each speaker of the old version missing from the new one goes through `recompute_or_remove()`, as after deleting a recording: a named speaker keeps their voice, an unnamed one with nothing left goes. Then `commit_recognized_speakers()` for the new version. The new version was resolved while the old one still fed the profiles, so the same voices find the same speakers, unnamed ones included.
+
+---
+
 ### Possible matches stay out until confirmed
 
 Every recompute (`_avg_from_db()`, used by all methods here) leaves out the transcripts where a named speaker is a possible match not confirmed yet: `storage.matches_of_speaker()` gives their `speaker_matches` rows and `is_possible_match()` (`app/services/speaker_candidates.py`) decides, as the candidates route does. So the guess changes no profile whether the recompute comes from the job, an edit in another recording, a merge or the recompute at startup. Rejecting it means assigning its segments to someone else: they leave the speaker, whose profile never had them. A speaker without a name has nothing to confirm, so their low matches count at once; once named, those recordings wait for review like any other.

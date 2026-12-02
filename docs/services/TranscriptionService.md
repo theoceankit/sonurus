@@ -38,7 +38,7 @@ Loads the job's Whisper model at initialisation time, from `models_dir/whisper` 
 - CUDA → `int8_float16` (faster, less VRAM); `float16` on GPUs older than Turing (compute capability below 7.5), which have no `int8_float16`
 - CPU → `int8`
 
-The model is loaded once at object construction — not on every `transcribe()` call.
+The model is loaded once at object construction — not on every `transcribe()` call. With `model_name=None` no Whisper is loaded: such a service only runs `realign()`.
 
 ---
 
@@ -109,6 +109,12 @@ A segment that overlaps no span at all — a short or quiet sentence the diariza
 The segment's label is only used when its words have a single speaker: `TranscriptBuilder` cuts a segment whose words belong to different speakers (see [TranscriptBuilder](TranscriptBuilder.md#splitting-at-a-speaker-change)).
 
 The exclusive diarization is returned for the voice embeddings: its spans hold one voice each, so another person's overlapped speech stays out of a speaker's embedding. On the AMI quality set it lowered the similarity to other people's profiles without changing the similarity to one's own.
+
+---
+
+### `realign(audio_path, segments, language) → (result, audio, diarization)`
+
+For a finished recording transcribed without speakers ([Identify speakers](../api/endpoints.md#post-transcriptsididentify-speakers)). Its stored segments (`{start, end, text}`, the user's edits included) are aligned in its language as in step 3, without Whisper, then diarized and assigned speakers as in steps 4 and 5. The text stays as it is: `TranscriptBuilder` cuts a sentence where its speaker changes, word for word. Text that was never said, or a sentence rewritten whole, does not align; WhisperX keeps it at the segment's own time and the segment takes the speaker it overlaps most. On three 3-minute AMI clips the speakers matched those of the regular pipeline in 98–100% of the time, with digits, letters outside the model's alphabet and corrected or deleted words.
 
 ---
 

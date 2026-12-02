@@ -125,6 +125,12 @@ None if seg.unassigned else seg.speaker_resolved
 
 ---
 
+### `replace(db_id, transcript, job_id=None) → bool`
+
+A new version of a finished recording (transcribed again, or its speakers identified). In one transaction: its segments and speaker matches are deleted and the new ones inserted, `language` and `diarized` set, and the job `job_id` deleted. The row in `transcriptions` stays: id, title, note, opened flag and creation time. The search index follows the segments by its triggers. Sets `transcript.db_id`. `False`, deleting only the job, when the recording is gone.
+
+---
+
 ### `load(db_id, with_embeddings=True) → Transcript`
 
 Loads a `Transcript` from the database by ID. Segments are ordered by ascending `start`.

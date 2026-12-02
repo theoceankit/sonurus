@@ -1,5 +1,8 @@
 """Runs one queued transcription job: the pipeline (in a child process in
-production), then saving the transcript and committing speakers here."""
+production), then saving the transcript and committing speakers here.
+
+A job over a finished recording (kind transcribe_again or identify_speakers)
+replaces that recording's segments instead of saving a new one."""
 import os
 
 import app.config as config
@@ -13,6 +16,7 @@ from app.services.pipeline_process import PipelineCancelled, run_pipeline_proces
 from app.services.service_factory import create_controller
 from app.services.speaker_memory_service import SpeakerMemoryService
 from app.services.transcript_storage_service import TranscriptStorageService
+from app.services.transcript_text import effective_speaker
 from app.services.waveform import ensure_levels
 from app.warnings import suppress_ml_noise
 
@@ -49,22 +53,33 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
         device = lambda: config.DEVICE
 
     def run_job(job: dict, on_progress, cancel_event) -> int:
+        kind = job.get("kind", "transcribe")
+        transcript_id = job.get("transcript_id")
+        # Identifying the speakers of a finished recording runs no Whisper: it
+        # aligns the recording's own text again.
+        whisper_model = None if kind == "identify_speakers" else job["whisper_model"]
         # Before any ML import or child process: a job never runs with (and so
         # never downloads) a model that is not installed.
         require_job_models(
             ModelService(config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR),
-            job["whisper_model"], job["language"], job["diarize"],
+            whisper_model, job["language"], job["diarize"],
         )
         # A file that cannot be read fails now, not after the models loaded.
         probe_audio(job["audio_path"])
+        # The text to align: read once, as the job starts. The recording's text
+        # and speakers cannot be changed while it has a job (the API refuses).
+        segments = None
+        if kind == "identify_speakers":
+            segments = [{"start": s.start, "end": s.end, "text": s.text}
+                        for s in storage.load(transcript_id, with_embeddings=False).segments if s.text.strip()]
         job_device = device()
-        log.info(f"Job {job['id']} runs on {job_device}")
+        log.info(f"Job {job['id']} ({kind}) runs on {job_device}")
         on_progress("Loading models…")
         if pipeline_process.RUN_PIPELINE_IN_SUBPROCESS:
             analysis = run_pipeline_process(
-                {"audio_path": job["audio_path"], "whisper_model": job["whisper_model"],
-                 "language": job["language"], "diarize": job["diarize"], "db_path": memory_db_path,
-                 "device": job_device},
+                {"audio_path": job["audio_path"], "whisper_model": whisper_model,
+                 "language": job["language"], "diarize": job["diarize"], "segments": segments,
+                 "db_path": memory_db_path, "device": job_device},
                 on_progress, cancel_event,
             )
             job_storage = storage
@@ -73,10 +88,14 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
                 suppress_ml_noise("thread")
             controller = None
             try:
-                controller, job_storage = create_controller(device=job_device, whisper_model=job["whisper_model"],
+                controller, job_storage = create_controller(device=job_device, whisper_model=whisper_model,
                                                             diarize=job["diarize"])
-                analysis = controller.analyse(job["audio_path"], on_progress=on_progress,
-                                              language=job["language"], diarize=job["diarize"])
+                if segments is not None:
+                    analysis = controller.analyse_segments(job["audio_path"], segments, job["language"],
+                                                           on_progress=on_progress)
+                else:
+                    analysis = controller.analyse(job["audio_path"], on_progress=on_progress,
+                                                  language=job["language"], diarize=job["diarize"])
             finally:
                 _release_models(controller)
 
@@ -86,6 +105,8 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
         # Speakers are resolved against memory as it is now, not as it was when
         # the job started: the user may have named, created, merged or deleted
         # speakers, and earlier jobs recomputed profiles, while this one ran.
+        # A recording made again is resolved while its old version still feeds
+        # the profiles: the same voices find the same speakers.
         on_progress("Building transcript…")
         memory = SpeakerMemoryService(db_path=memory_db_path)
         transcript = build_transcript(analysis, memory, job["audio_path"])
@@ -98,13 +119,29 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
         except Exception as exc:
             log.warning(f"Waveform failed for job {job['id']}: {exc}")
         on_progress("Saving to database…")
-        # The job leaves the queue in the same transaction: a backend that
-        # stops from here on does not run it again.
-        job_storage.save(transcript, job_id=job["id"])
+        if transcript_id is None:
+            # The job leaves the queue in the same transaction: a backend that
+            # stops from here on does not run it again.
+            job_storage.save(transcript, job_id=job["id"])
+            old_speakers = None
+        else:
+            # The new version replaces the old one's segments; its title, note
+            # and id stay. The job leaves the queue in the same transaction.
+            try:
+                old_speakers = {effective_speaker(s) for s in
+                                job_storage.load(transcript_id, with_embeddings=False).segments}
+            except ValueError:
+                old_speakers = set()
+            if not job_storage.replace(transcript_id, transcript, job_id=job["id"]):
+                return transcript_id  # the recording was deleted meanwhile
         # The transcript exists from here on: nothing after the save may fail
         # the job, or a retry would save it twice.
         try:
-            CommitService(memory, job_storage).commit_recognized_speakers(transcript)
+            commit = CommitService(memory, job_storage)
+            if old_speakers is None:
+                commit.commit_recognized_speakers(transcript)
+            else:
+                commit.commit_replaced(transcript, old_speakers)
         except Exception as exc:
             log.error(f"Speaker commit failed for transcript {transcript.db_id}: {exc}")
         try:

@@ -654,18 +654,20 @@ def require_alignment(service: ModelService, language: str) -> None:
         raise AlignmentModelMissingError(language)
 
 
-def require_job_models(service: ModelService, whisper_model: str, language: str | None = None,
+def require_job_models(service: ModelService, whisper_model: str | None, language: str | None = None,
                        diarize: bool = True) -> None:
     """Raise LanguageNotSupportedError / WhisperModelUnknownError /
     ModelNotInstalledError / AlignmentModelMissingError unless a job can run with installed models.
     Runs before the pipeline, so a job never starts with (or downloads) a
     missing model, nor transcribes only to fail at alignment. The language
     comes first: no download makes a job in it possible. The alignment model
-    is known only for an explicit language."""
+    is known only for an explicit language. whisper_model None: a job that
+    runs no Whisper (identifying the speakers of a finished recording)."""
     require_language(language)
-    require_whisper_model(whisper_model)
-    if not service.is_installed(whisper_model):
-        raise ModelNotInstalledError("whisper_model_missing", whisper_model)
+    if whisper_model is not None:
+        require_whisper_model(whisper_model)
+        if not service.is_installed(whisper_model):
+            raise ModelNotInstalledError("whisper_model_missing", whisper_model)
     if diarize and not service.is_installed("diarize"):
         raise ModelNotInstalledError("diarization_model_missing", "diarize")
     if language is not None:

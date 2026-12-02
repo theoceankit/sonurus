@@ -80,12 +80,14 @@ def _pipeline_worker(args: dict, conn) -> None:
         controller, _ = service_factory.create_controller(
             db_path=args["db_path"], whisper_model=args["whisper_model"], diarize=args["diarize"],
             **({"device": device} if device else {}))
-        analysis = controller.analyse(
-            args["audio_path"],
-            on_progress=lambda step: conn.send(("progress", step)),
-            language=args["language"],
-            diarize=args["diarize"],
-        )
+        on_progress = lambda step: conn.send(("progress", step))
+        if args.get("segments") is not None:
+            # A finished recording's own text, aligned again for its speakers.
+            analysis = controller.analyse_segments(args["audio_path"], args["segments"], args["language"],
+                                                   on_progress=on_progress)
+        else:
+            analysis = controller.analyse(args["audio_path"], on_progress=on_progress,
+                                          language=args["language"], diarize=args["diarize"])
         conn.send(("done", analysis))
     except BaseException as exc:
         # job_errors imports nothing heavy: the ML imports above are what may
@@ -138,7 +140,8 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
     """Run the pipeline in a child process and return its analysis
     (TranscriptionController.analyse()).
 
-    args: audio_path, whisper_model, language, diarize, db_path. Raises PipelineCancelled as soon as cancel_event is set,
+    args: audio_path, whisper_model (None: no Whisper), language, diarize,
+    segments (a finished recording's text to align again, or None), db_path. Raises PipelineCancelled as soon as cancel_event is set,
     JobFailed for the child's failures with a code (job_errors), RuntimeError
     for its other errors, and
     PipelineInterrupted if the child was stopped from outside. The child

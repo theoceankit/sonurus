@@ -35,6 +35,8 @@ stateDiagram-v2
 
 Jobs from `POST /queue/jobs` are persisted and run one at a time by the queue's worker thread ([Transcription Queue](../services/TranscriptionQueue.md)), which runs the pipeline in a child process ([Pipeline Process](../services/PipelineProcess.md)) and saves the result itself. An exception at any step up to the save fails the job: it moves to the end of the queue with its error and a `job_failed` event goes out over `WS /ws/queue`. Pausing the queue stops the child at once, on any step; the job then waits and later runs again from the start. Saving the transcript deletes the job from the queue in the same transaction; what follows (the speaker commit, the API's memory reload) cannot fail it, and a backend that stops after the save does not run it again — a recording is saved once.
 
+A job over a finished recording runs the same way. Transcribing it again takes the same steps; identifying the speakers of a recording without them aligns its own text again instead of running Whisper ("Aligning text…", then "Identifying speakers…"). Instead of a new transcript, Saving replaces that recording's segments, in the same transaction that deletes the job (`TranscriptStorageService.replace()`), and `CommitService.commit_replaced()` recomputes the speakers of both versions. While the job exists the recording's text and speakers cannot be edited.
+
 ```mermaid
 stateDiagram-v2
     [*] --> LoadingModels : job started
@@ -60,7 +62,7 @@ Each step sends a progress message over WebSocket, displayed in the sidebar job 
 | Transcribing | `TranscriptionService.transcribe()` — WhisperX ASR + alignment + diarization |
 | Identifying speakers | `EmbeddingService.extract_all()` — a voice per diarization speaker and per turn |
 | Building transcript | In the backend: `SpeakerMemoryService()` read now → `resolve()` → `TranscriptBuilder.build()` → `TranscriptBuilder.attach_embeddings()` |
-| Saving | `ensure_levels()` (the waveform, before the save) → `TranscriptStorageService.save(transcript, job_id)`, which deletes the job → `CommitService.commit_recognized_speakers()` |
+| Saving | `ensure_levels()` (the waveform, before the save) → `TranscriptStorageService.save(transcript, job_id)`, which deletes the job → `CommitService.commit_recognized_speakers()`. A job over a finished recording: `replace(db_id, transcript, job_id)` → `commit_replaced()` |
 
 ---
 
@@ -117,4 +119,4 @@ stateDiagram-v2
 
 - **Every speaker change the user makes has a lasting effect**, whenever the transcript was made: it rewrites `segments.speaker_id` and `CommitService` recomputes the profiles of the speakers it touched.
 - **The App Session's Reviewing state is the only context in which Transcript and Segment state transitions can occur.** Background transcription jobs do not affect the current editor state.
-- **resolve()** (the Raw → Resolved transition for all segments) runs exactly once — when the pipeline is done, in the backend, before the user ever sees the transcript. It reads speaker memory as it is then: changes the user made while the job ran count.
+- **resolve()** (the Raw → Resolved transition for all segments) runs exactly once per version of a transcript — when the pipeline is done, in the backend, before the user sees that version (a recording transcribed again, or given its speakers, gets a new version). It reads speaker memory as it is then: changes the user made while the job ran count.

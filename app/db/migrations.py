@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 1
+LATEST = 2
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -362,6 +362,19 @@ def _bring_up_legacy(conn, transcripts: int, speakers: int) -> None:
     _create_app_settings(conn)
 
 
+def _step_2(conn) -> None:
+    """Jobs over a finished recording: transcribe it again or identify its
+    speakers. kind says which; transcript_id is the recording (NULL for a new
+    one). Jobs already queued transcribe a new recording, as they would have.
+    The queue table had no version before the chain: a database brought up
+    from a release before it (step 1) may have it from this version's code."""
+    columns = _columns(conn, "transcription_jobs")
+    if "kind" not in columns:
+        conn.execute("ALTER TABLE transcription_jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'transcribe'")
+    if "transcript_id" not in columns:
+        conn.execute("ALTER TABLE transcription_jobs ADD COLUMN transcript_id INTEGER")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -369,4 +382,5 @@ def _drop_old_counters(conn) -> None:
 
 STEPS = {
     1: _step_1,
+    2: _step_2,
 }

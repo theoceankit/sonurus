@@ -57,26 +57,7 @@ class TranscriptStorageService:
                  transcript.status, datetime.now().isoformat(), transcript.title, int(transcript.diarized)),
             )
             db_id = cursor.lastrowid
-
-            conn.executemany(
-                """INSERT INTO segments
-                       (transcription_id, speaker_id, start, end, text, speaker_raw, embedding, unassigned)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                [
-                    (
-                        db_id,
-                        None if seg.unassigned else seg.speaker_resolved,
-                        seg.start, seg.end, seg.text, seg.speaker_raw,
-                        serialize_embedding(seg.embedding),
-                        int(seg.unassigned),
-                    )
-                    for seg in transcript.segments
-                ],
-            )
-            conn.executemany(
-                "INSERT INTO speaker_matches (transcription_id, speaker_id, score) VALUES (?, ?, ?)",
-                [(db_id, spk_id, float(score)) for spk_id, score in transcript.match_scores.items()],
-            )
+            self._insert_segments(conn, db_id, transcript)
             search_index.index_title(conn, db_id, transcript.title, transcript.audio_path)
             if job_id is not None:
                 conn.execute("DELETE FROM transcription_jobs WHERE id = ?", (job_id,))
@@ -85,6 +66,55 @@ class TranscriptStorageService:
         log.info(f"INSERT segments {len(transcript.segments)} rows for transcription {db_id}")
         transcript.db_id = db_id
         return db_id
+
+    def replace(self, db_id: int, transcript: Transcript, job_id: str | None = None) -> bool:
+        """Put a new version of a finished transcript in place of its segments:
+        transcribed again, or with its speakers identified. Its segments and
+        speaker matches are replaced, its language and whether it was diarized
+        set; its id, title, note, opened flag and creation time stay. Sets
+        transcript.db_id.
+
+        job_id: the job that made the new version leaves the queue in the same
+        transaction, as with save(). False, writing nothing but that, when the
+        transcript is gone."""
+        with self._connect() as conn:
+            exists = conn.execute("SELECT 1 FROM transcriptions WHERE id = ?", (db_id,)).fetchone()
+            if exists:
+                conn.execute("DELETE FROM segments WHERE transcription_id = ?", (db_id,))
+                conn.execute("DELETE FROM speaker_matches WHERE transcription_id = ?", (db_id,))
+                conn.execute("UPDATE transcriptions SET language = ?, diarized = ? WHERE id = ?",
+                             (transcript.language, int(transcript.diarized), db_id))
+                self._insert_segments(conn, db_id, transcript)
+            if job_id is not None:
+                conn.execute("DELETE FROM transcription_jobs WHERE id = ?", (job_id,))
+        if not exists:
+            log.info(f"Transcription {db_id} is gone: its new version is not saved")
+            return False
+        log.info(f"REPLACE segments of transcription {db_id}: {len(transcript.segments)} rows")
+        transcript.db_id = db_id
+        return True
+
+    @staticmethod
+    def _insert_segments(conn, db_id: int, transcript: Transcript) -> None:
+        conn.executemany(
+            """INSERT INTO segments
+                   (transcription_id, speaker_id, start, end, text, speaker_raw, embedding, unassigned)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                (
+                    db_id,
+                    None if seg.unassigned else seg.speaker_resolved,
+                    seg.start, seg.end, seg.text, seg.speaker_raw,
+                    serialize_embedding(seg.embedding),
+                    int(seg.unassigned),
+                )
+                for seg in transcript.segments
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO speaker_matches (transcription_id, speaker_id, score) VALUES (?, ?, ?)",
+            [(db_id, spk_id, float(score)) for spk_id, score in transcript.match_scores.items()],
+        )
 
     def set_segments_speaker(self, db_id: int, ranges: list[tuple[float, float]], speaker_id: str) -> None:
         """Give segments, identified by their time ranges, one speaker in one transaction.

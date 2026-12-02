@@ -108,6 +108,15 @@ def update_job(job_id: str, body: JobUpdateRequest,
         fields["language"] = job_language(body.language)
     if body.diarize is not None:
         fields["diarize"] = body.diarize
+    try:
+        kind = queue.get(job_id)["kind"]
+    except JobNotFound:
+        raise HTTPException(status_code=404, detail="Job not found")
+    # A job over a finished recording keeps the recording's title; identifying
+    # its speakers has nothing else to choose either.
+    fixed = {"title"} if kind == "transcribe_again" else {"title", "whisper_model", "language", "diarize"}
+    if kind != "transcribe" and fixed & set(fields):
+        raise Refusal("job_settings_fixed", "These settings of this job cannot be changed.")
     require_models(fields.get("whisper_model"), fields.get("language"), check_diarize=fields.get("diarize", False))
     try:
         return queue.update(job_id, **fields)
@@ -131,7 +140,8 @@ def retry_job(job_id: str, queue: TranscriptionQueue = Depends(get_transcription
         job = queue.get(job_id)
         if job["status"] == "failed":
             # A retry that would fail again at once is refused, like add / edit.
-            require_models(job["whisper_model"], job["language"], check_diarize=job["diarize"])
+            require_models(job["whisper_model"] if job["kind"] != "identify_speakers" else None,
+                           job["language"], check_diarize=job["diarize"])
         return queue.retry(job_id)
     except JobNotFound:
         raise HTTPException(status_code=404, detail="Job not found")
