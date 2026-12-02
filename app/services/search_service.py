@@ -161,7 +161,7 @@ class SearchService:
         lo, hi = conn.execute(f"SELECT MIN(id), MAX(id) FROM segments WHERE transcription_id IN ({ids})").fetchone()
         segment_speaker = "AND s.speaker_id = :speaker" if speaker_id else ""
         rows = conn.execute(f"""
-            SELECT tid, kind, start, end, spk, unassigned, shown, hl FROM (
+            SELECT tid, kind, start, end, spk, unassigned, shown, hl, pos FROM (
                 SELECT *, ROW_NUMBER() OVER (PARTITION BY tid ORDER BY k, pos, ref) AS n FROM (
                     SELECT rowid AS tid, 0 AS k, 0 AS pos, rowid AS ref, 'title' AS kind,
                            NULL AS start, NULL AS end, NULL AS spk, 0 AS unassigned, shown,
@@ -186,10 +186,11 @@ class SearchService:
               "lo": lo if lo is not None else 0, "hi": hi if hi is not None else -1}).fetchall()
 
         hits: dict[int, list[dict]] = {}
-        for tid, kind, start, end, spk, unassigned, shown, marked in rows:
+        for tid, kind, start, end, spk, unassigned, shown, marked, pos in rows:
             snippet, highlights = _snippet(shown, _marked_ranges(marked))
             hit = {"kind": kind, "start": start, "end": end, "speaker_id": None, "speaker_name": None,
-                   "speaker_handle": None, "unassigned": False, "snippet": snippet, "highlights": highlights}
+                   "speaker_handle": None, "unassigned": False, "snippet": snippet, "highlights": highlights,
+                   "block": pos if kind == "note" else None}
             if kind == "segment":
                 hit["unassigned"] = bool(unassigned) or spk is None
                 if spk is not None:

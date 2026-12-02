@@ -555,7 +555,8 @@ class SearchHit(ResponseModel):
     """One match: in the title, a segment or a block (paragraph, list item) of
     the note. start, end and the speaker are those of a segment, else null; a
     segment of no speaker is unassigned. highlights are [start, end) ranges of
-    the matches in snippet."""
+    the matches in snippet. block is the place of a note's block among its
+    non-empty text blocks, from 0, else null."""
     kind: Literal["title", "segment", "note"]
     snippet: str
     highlights: list[list[int]]
@@ -565,6 +566,7 @@ class SearchHit(ResponseModel):
     speaker_name: str | None
     speaker_handle: str | None
     unassigned: bool
+    block: int | None
 
 
 class SearchRecording(ResponseModel):

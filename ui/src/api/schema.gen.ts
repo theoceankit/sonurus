@@ -1603,9 +1603,12 @@ export interface components {
          * @description One match: in the title, a segment or a block (paragraph, list item) of
          *     the note. start, end and the speaker are those of a segment, else null; a
          *     segment of no speaker is unassigned. highlights are [start, end) ranges of
-         *     the matches in snippet.
+         *     the matches in snippet. block is the place of a note's block among its
+         *     non-empty text blocks, from 0, else null.
          */
         SearchHit: {
+            /** Block */
+            block: number | null;
             /** End */
             end: number | null;
             /** Highlights */

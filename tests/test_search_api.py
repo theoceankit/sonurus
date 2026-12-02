@@ -132,7 +132,7 @@ def test_a_segment_hit_has_its_time_and_speaker(client, three):
     assert november["hits"] == [{
         "kind": "segment", "start": 10.0, "end": 14.0,
         "speaker_id": MASHA, "speaker_name": "Маша", "speaker_handle": "masha", "unassigned": False,
-        "snippet": "Обсудили бюджета и сметы", "highlights": [[19, 24]],
+        "snippet": "Обсудили бюджета и сметы", "highlights": [[19, 24]], "block": None,
     }]
 
 
@@ -163,6 +163,16 @@ def test_a_note_hit_is_its_paragraph(client, three):
     assert note["snippet"] == "Позвонить в банк"
     assert note["highlights"] == [[12, 16]]
     assert (note["start"], note["end"], note["speaker_id"]) == (None, None, None)
+
+
+def test_a_note_hit_names_its_block_and_others_name_none(client, lib):
+    """block is the place of the paragraph among the note's non-empty text blocks,
+    so the editor can scroll to it; empty paragraphs are not counted."""
+    tid = lib.recording("2026-11-01T10:00:00", [(0.0, "Банк", None)], title="Банк и почта", note=[
+        "Первое", "", "Позвонить в банк", "Банк закрыт",
+    ])
+    hits = _search(client, q="банк", recording_id=tid, hits_per_recording=10)["recordings"][0]["hits"]
+    assert [(h["kind"], h["block"]) for h in hits] == [("title", None), ("segment", None), ("note", 1), ("note", 2)]
 
 
 def test_a_long_segment_is_cut_to_about_thirty_words_around_the_match(client, lib):
