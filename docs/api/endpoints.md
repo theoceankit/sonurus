@@ -467,12 +467,15 @@ Returns all transcripts for the sidebar, newest first.
     "opened": false,
     "has_note": false,
     "speakers": ["385dbc1d-ec85-4486-9b91-f80b7dfdf1ca"],
+    "diarized": true,
+    "has_speech": true,
+    "language": "en",
     "duration": "14 min"
   }
 ]
 ```
 
-`speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`).
+`speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
 
 ### `GET /transcripts/{id}`
 
@@ -631,6 +634,22 @@ When the job is done the recording's segments, speaker matches, language and `di
 No body. Queues a recording transcribed without speakers (`diarized: false`) to have them identified (`kind: "identify_speakers"`). The job runs no Whisper: the recording's own text, edits included, is aligned again in its language, then diarized, and the segments are replaced as above, now `diarized: true`. The text stays word for word; a sentence may be cut where its speaker changes.
 
 It needs the diarization model and the alignment model of the recording's language, not a Whisper model: `400 diarization_model_missing` or `alignment_model_missing`. `409 transcript_already_diarized` for a recording with speakers, `409 transcript_without_language` for one without speech, `409 transcript_busy`, `404` unknown recording.
+
+### `POST /transcripts/transcribe-again`
+
+```json
+{ "ids": [12, 15, 18], "whisper_model": "large-v3", "language": null, "diarize": true }
+```
+
+`POST /transcripts/{id}/transcribe-again` for several recordings with the same settings, as Transcribe again in the menu of recordings selected in the sidebar asks: all or none. The models are checked once, then every recording; only when all can be queued are the jobs added, in the order of `ids`, at once. Returns the jobs in that order. A refusal names the recording it is about (`400 audio_not_found`: `The audio of "Weekly sync" could not be found.`, `409 transcript_busy`: `"Weekly sync" is in the transcription queue already.`), and nothing is queued; `404` if one is not there. An id given twice counts once. `ids` holds at least one id.
+
+### `POST /transcripts/identify-speakers`
+
+```json
+{ "ids": [12, 15] }
+```
+
+`POST /transcripts/{id}/identify-speakers` for several recordings, all or none, as above: the refusals of one name it (`Speakers of "Weekly sync" were identified already.`), each language's alignment model is checked, and the jobs are added in the order of `ids`.
 
 ### `POST /transcripts/delete`
 

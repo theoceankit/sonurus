@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { useIdentifySpeakers, useModels } from '../../api/queries'
 import type { ModelInfo, Transcript } from '../../api/types'
 import { toast } from '../../components/Toast/toast-store'
@@ -24,23 +25,50 @@ export function identifyMissing(models: readonly ModelInfo[] | undefined, langua
   return null
 }
 
-// Identify speakers of a recording transcribed without them: its text stays, a job in
-// the queue finds who spoke. With a model missing it says which, and where to get it.
-export function useIdentifySpeakersAction(transcript: Pick<Transcript, 'id' | 'language'>) {
+// What the first of these languages that needs a model is missing.
+export function identifyMissingIn(models: readonly ModelInfo[] | undefined, languages: readonly string[]): IdentifyMissing | null {
+  for (const language of new Set(languages)) {
+    const missing = identifyMissing(models, language)
+    if (missing) return missing
+  }
+  return null
+}
+
+type Recording = Pick<Transcript, 'id' | 'language'>
+
+// Identify speakers of recordings transcribed without them, one or several selected in
+// the sidebar: their text stays, jobs in the queue find who spoke. With a model missing
+// it says which, and where to get it, and sends nothing.
+export function useIdentifySpeakersOf() {
   const models = useModels()
   const identify = useIdentifySpeakers()
   const settingsDialog = useSettingsDialog()
-  const missing = identifyMissing(models.data, transcript.language)
-  const openSettings = () => settingsDialog.open(missing?.section ?? 'alignment')
-  const start = () => {
+  const { mutate } = identify
+  const { open: openSettings } = settingsDialog
+  const missingFor = useCallback((recordings: readonly Recording[]) => identifyMissingIn(models.data, recordings.map(recording => recording.language)), [models.data])
+  const start = useCallback((recordings: readonly Recording[]) => {
+    const missing = missingFor(recordings)
     if (missing) {
-      if (missing.section) toast({ message: `Identify speakers: ${missing.message.toLowerCase()}`, action: { label: 'Download in Settings', onClick: openSettings } })
+      const { section } = missing
+      if (section) toast({ message: `Identify speakers: ${missing.message.toLowerCase()}`, action: { label: 'Download in Settings', onClick: () => openSettings(section) } })
       else toast({ message: `Identify speakers: ${missing.message}`, type: 'error' })
       return
     }
-    identify.mutate(transcript.id, {
+    mutate(recordings.map(recording => recording.id), {
       onError: error => toast({ message: `Could not identify speakers: ${error.message}`, type: 'error' }),
     })
+  }, [missingFor, mutate, openSettings])
+  return { start, missingFor, openSettings, pending: identify.isPending }
+}
+
+// The same for the recording open in the editor.
+export function useIdentifySpeakersAction(transcript: Recording) {
+  const identify = useIdentifySpeakersOf()
+  const missing = identify.missingFor([transcript])
+  return {
+    start: () => identify.start([transcript]),
+    missing,
+    openSettings: () => identify.openSettings(missing?.section ?? 'alignment'),
+    pending: identify.pending,
   }
-  return { start, missing, openSettings, pending: identify.isPending }
 }

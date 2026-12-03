@@ -30,6 +30,12 @@ class TranscriptListItem(BaseModel):
     # The recording has a note; the delete dialog says it goes too.
     has_note: bool
     speakers: list[str]
+    # False: transcribed without looking for speakers.
+    diarized: bool
+    # The recording has segments: there is speech to identify speakers in.
+    has_speech: bool
+    # As in GET /transcripts/{id}: what Identify speakers aligns the text in.
+    language: str
     section: str
     duration: str
 
@@ -421,6 +427,11 @@ class TranscribeAgainRequest(BaseModel):
     whisper_model: str | None = None
     language: str | None = None
     diarize: bool = True
+
+
+class TranscribeAgainManyRequest(TranscribeAgainRequest):
+    """POST /transcripts/transcribe-again: several recordings, the same settings."""
+    ids: list[int] = Field(min_length=1, max_length=10000)
 
 
 class JobUpdateRequest(BaseModel):

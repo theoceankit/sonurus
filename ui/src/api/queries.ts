@@ -657,11 +657,15 @@ export function useTranscriptJob(transcriptId: number | null): QueueJob | null {
   return data?.jobs.find(job => job.transcript_id === transcriptId) ?? null
 }
 
+// One recording or several, as selected in the sidebar: several go in one request,
+// all or none.
 export function useTranscribeAgain() {
   const api = useApi()
   const queries = useQueryClient()
   return useMutation({
-    mutationFn: ({ transcriptId, ...job }: TranscribeAgain & { transcriptId: number }) => api.transcribeAgain(transcriptId, job),
+    mutationFn: async ({ transcriptIds, ...job }: TranscribeAgain & { transcriptIds: number[] }) => (transcriptIds.length === 1
+      ? [await api.transcribeAgain(transcriptIds[0], job)]
+      : api.transcribeAgainMany(transcriptIds, job)),
     onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.queue }),
   })
 }
@@ -670,7 +674,9 @@ export function useIdentifySpeakers() {
   const api = useApi()
   const queries = useQueryClient()
   return useMutation({
-    mutationFn: (transcriptId: number) => api.identifySpeakers(transcriptId),
+    mutationFn: async (transcriptIds: number[]) => (transcriptIds.length === 1
+      ? [await api.identifySpeakers(transcriptIds[0])]
+      : api.identifySpeakersMany(transcriptIds)),
     onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.queue }),
   })
 }

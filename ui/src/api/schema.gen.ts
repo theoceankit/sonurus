@@ -734,6 +734,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transcripts/identify-speakers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Identify Speakers Many
+         * @description Queue several recordings without speakers to have them identified, in
+         *     the order given: all or none. A refusal names the recording it is about.
+         */
+        post: operations["identify_speakers_many_transcripts_identify_speakers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transcripts/opened": {
         parameters: {
             query?: never;
@@ -749,6 +770,27 @@ export interface paths {
          *     unread do for one. Ids that are not there are skipped. Only this flag changes.
          */
         post: operations["set_transcripts_opened_transcripts_opened_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transcripts/transcribe-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe Again Many
+         * @description Queue several recordings to be transcribed again with the same settings,
+         *     in the order given: all or none. A refusal names the recording it is about.
+         */
+        post: operations["transcribe_again_many_transcripts_transcribe_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2006,6 +2048,23 @@ export interface components {
             name?: string | null;
         };
         /**
+         * TranscribeAgainManyRequest
+         * @description POST /transcripts/transcribe-again: several recordings, the same settings.
+         */
+        TranscribeAgainManyRequest: {
+            /**
+             * Diarize
+             * @default true
+             */
+            diarize: boolean;
+            /** Ids */
+            ids: number[];
+            /** Language */
+            language?: string | null;
+            /** Whisper Model */
+            whisper_model?: string | null;
+        };
+        /**
          * TranscribeAgainRequest
          * @description POST /transcripts/{id}/transcribe-again: as TranscribeRequest, for a
          *     finished recording. language null or "auto" = auto-detect.
@@ -2054,12 +2113,18 @@ export interface components {
         TranscriptListItem: {
             /** Created At */
             created_at: string;
+            /** Diarized */
+            diarized: boolean;
             /** Duration */
             duration: string;
             /** Has Note */
             has_note: boolean;
+            /** Has Speech */
+            has_speech: boolean;
             /** Id */
             id: number;
+            /** Language */
+            language: string;
             /** Opened */
             opened: boolean;
             /** Section */
@@ -3602,6 +3667,57 @@ export interface operations {
             };
         };
     };
+    identify_speakers_many_transcripts_identify_speakers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueJob"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_transcripts_opened_transcripts_opened_post: {
         parameters: {
             query?: never;
@@ -3621,6 +3737,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_again_many_transcripts_transcribe_again_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscribeAgainManyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueJob"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

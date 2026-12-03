@@ -663,6 +663,9 @@ class TranscriptStorageService:
                           t.created_at,
                           t.status,
                           t.opened,
+                          t.diarized,
+                          t.language,
+                          COUNT(s.id) > 0                     AS has_speech,
                           MAX(s.end)                         AS duration_sec,
                           GROUP_CONCAT(DISTINCT s.speaker_id) AS speaker_ids,
                           EXISTS (SELECT 1 FROM notes n WHERE n.transcription_id = t.id) AS has_note
@@ -678,7 +681,8 @@ class TranscriptStorageService:
 
         records = []
         for r in rows:
-            db_id, audio_file, title_db, created_at_str, status, opened, duration_sec, speaker_ids_str, has_note = r
+            (db_id, audio_file, title_db, created_at_str, status, opened, diarized, language, has_speech,
+             duration_sec, speaker_ids_str, has_note) = r
 
             created = date.fromisoformat(created_at_str[:10]) if created_at_str else today
             if created == today:
@@ -702,6 +706,9 @@ class TranscriptStorageService:
                 "status":     status,
                 "opened":     bool(opened),
                 "has_note":   bool(has_note),
+                "diarized":   bool(diarized),
+                "has_speech": bool(has_speech),
+                "language":   language or "unknown",
                 "duration":   duration_str,
                 "duration_sec": duration_sec or 0,
                 "speakers":   speaker_ids,

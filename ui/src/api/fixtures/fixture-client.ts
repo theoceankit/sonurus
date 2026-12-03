@@ -650,7 +650,11 @@ export function createFixtureClient({
 
   const client: ApiClient = {
     now: () => new Date(FIXTURE_NOW),
-    listTranscripts: () => answer(() => data.transcripts.map(t => ({ ...t, has_note: notes.has(t.id) }))),
+    listTranscripts: () => answer(() => data.transcripts.map(t => {
+      // A recording given in full says itself whether it has speakers and speech.
+      const detail = data.details.find(d => d.id === t.id)
+      return { ...t, has_note: notes.has(t.id), ...(detail ? { diarized: detail.diarized, has_speech: detail.segments.length > 0, language: detail.language } : {}) }
+    })),
     getTranscript: id => answer(() => transcript(id)),
     getAudioUrl: ({ id, segments }) => {
       if (noAudio) return null
@@ -955,6 +959,28 @@ export function createFixtureClient({
       const missing = missingModelError(models, null, found.language, true)
       if (missing) throw missing
       return queueOver(found, { kind: 'identify_speakers', whisper_model: '', language: found.language, diarize: true })
+    }),
+    // Every recording is checked before any job is added, as the backend does.
+    transcribeAgainMany: (transcriptIds, { whisperModel, language, diarize = true }) => answer(() => {
+      const missing = missingModelError(models, whisperModel, language, diarize)
+      if (missing) throw missing
+      const found = [...new Set(transcriptIds)].map(transcript)
+      const busy = found.find(t => queue.jobs.some(j => j.transcript_id === t.id))
+      if (busy) throw new ApiError(409, `"${listItem(busy.id)?.title ?? busy.title}" is in the transcription queue already.`, 'transcript_busy')
+      return found.map(t => queueOver(t, { kind: 'transcribe_again', whisper_model: whisperModel ?? 'large-v3', language, diarize }))
+    }),
+    identifySpeakersMany: transcriptIds => answer(() => {
+      const found = [...new Set(transcriptIds)].map(transcript)
+      const named = (t: Transcript) => `"${listItem(t.id)?.title ?? t.title}"`
+      const diarized = found.find(t => t.diarized)
+      if (diarized) throw new ApiError(409, `Speakers of ${named(diarized)} were identified already.`, 'transcript_already_diarized')
+      const busy = found.find(t => queue.jobs.some(j => j.transcript_id === t.id))
+      if (busy) throw new ApiError(409, `${named(busy)} is in the transcription queue already.`, 'transcript_busy')
+      for (const t of found) {
+        const missing = missingModelError(models, null, t.language, true)
+        if (missing) throw missing
+      }
+      return found.map(t => queueOver(t, { kind: 'identify_speakers', whisper_model: '', language: t.language, diarize: true }))
     }),
     updateQueueJob: (jobId, update) => answer(() => {
       const job = queue.jobs.find(j => j.id === jobId)

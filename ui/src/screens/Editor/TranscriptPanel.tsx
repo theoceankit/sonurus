@@ -357,7 +357,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
         </div>
       </div>
       {stuck && <TranscriptHeader sticky title={title} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
-      <TranscribeAgain transcriptId={transcriptId} title={title} open={againOpen} onClose={() => setAgainOpen(false)} />
+      <TranscribeAgain recordings={[{ id: transcriptId, title }]} open={againOpen} onClose={() => setAgainOpen(false)} />
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}
       {card && (

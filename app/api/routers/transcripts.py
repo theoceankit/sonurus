@@ -20,7 +20,7 @@ from app.api.routers.speakers import HANDLE_ERRORS, handle_refusal
 from app.models.segment import UNASSIGNED
 from app.api.refusals import Refusal
 from app.api.schemas import (
-    QueueJob, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
+    QueueJob, TranscribeAgainManyRequest, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
     TranscriptIdsRequest, TranscriptsOpenedRequest,
     SegmentTextRequest, HighlightAdded, HighlightCommentRequest, HighlightRangeRequest, HighlightResponse,
     SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
@@ -138,6 +138,9 @@ def list_transcripts(storage: TranscriptStorageService = Depends(get_storage_ser
             opened=row["opened"],
             has_note=row["has_note"],
             speakers=row.get("speakers", []),
+            diarized=row["diarized"],
+            has_speech=row["has_speech"],
+            language=row["language"],
             section=row.get("section", ""),
             duration=row.get("duration", ""),
         )
@@ -650,14 +653,45 @@ def delete_highlight(
 
 # ── Transcribe again, identify speakers ──────────────────────────────────────
 
-def _queue_for(queue: TranscriptionQueue, t, transcript_id: int, **job) -> dict:
+def _shown_title(t) -> str:
+    return t.title or Path(t.audio_path).stem
+
+
+def _job_over(t, transcript_id: int, named: bool, **job) -> dict:
+    """add()'s arguments for a job over the recording, refused without its audio.
+    Named, the refusal says which recording, for one of several."""
     if not os.path.isfile(t.audio_path):
-        raise Refusal("audio_not_found", "The audio of this recording could not be found.")
+        message = (f'The audio of "{_shown_title(t)}" could not be found.' if named
+                   else "The audio of this recording could not be found.")
+        raise Refusal("audio_not_found", message)
+    return dict(audio_path=t.audio_path, title=_shown_title(t), transcript_id=transcript_id, **job)
+
+
+def _queue_all(queue: TranscriptionQueue, jobs: list[dict], titles: dict[int, str] | None = None) -> list[dict]:
     try:
-        return queue.add(audio_path=t.audio_path, title=t.title or Path(t.audio_path).stem,
-                         transcript_id=transcript_id, **job)
-    except TranscriptBusy:
-        raise Refusal("transcript_busy", "This recording is in the transcription queue already.", status_code=409)
+        return queue.add_many(jobs)
+    except TranscriptBusy as busy:
+        message = (f'"{titles[busy.args[0]]}" is in the transcription queue already.' if titles
+                   else "This recording is in the transcription queue already.")
+        raise Refusal("transcript_busy", message, status_code=409)
+
+
+def _load_all(storage: TranscriptStorageService, ids: list[int]) -> list:
+    """The recordings of a request for several, in its order, once each: 404 if one is not there."""
+    return [_load(storage, transcript_id) for transcript_id in dict.fromkeys(ids)]
+
+
+def _identify_language(t, named: bool) -> str:
+    """The language a recording without speakers is aligned in to find them."""
+    title = f'"{_shown_title(t)}"' if named else "this recording"
+    if t.diarized:
+        raise Refusal("transcript_already_diarized",
+                      f"Speakers of {title} were identified already.", status_code=409)
+    language = t.language if t.language and t.language != "unknown" else None
+    if language is None or not t.segments:
+        raise Refusal("transcript_without_language",
+                      f"{title[0].upper()}{title[1:]} has no speech to identify speakers in.", status_code=409)
+    return language
 
 
 @router.post("/{transcript_id}/transcribe-again", response_model=QueueJob,
@@ -675,8 +709,27 @@ def transcribe_again(
     whisper_model = body.whisper_model or WHISPER_MODEL
     language = job_language(body.language)
     require_models(whisper_model, language, check_diarize=body.diarize)
-    return _queue_for(queue, t, transcript_id, whisper_model=whisper_model, language=language,
-                      diarize=body.diarize, kind="transcribe_again")
+    job = _job_over(t, transcript_id, False, whisper_model=whisper_model, language=language,
+                    diarize=body.diarize, kind="transcribe_again")
+    return _queue_all(queue, [job])[0]
+
+
+@router.post("/transcribe-again", response_model=list[QueueJob],
+             responses={400: {"model": RefusalResponse}, 409: {"model": RefusalResponse}})
+def transcribe_again_many(
+    body: TranscribeAgainManyRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Queue several recordings to be transcribed again with the same settings,
+    in the order given: all or none. A refusal names the recording it is about."""
+    whisper_model = body.whisper_model or WHISPER_MODEL
+    language = job_language(body.language)
+    require_models(whisper_model, language, check_diarize=body.diarize)
+    transcripts = _load_all(storage, body.ids)
+    jobs = [_job_over(t, t.db_id, True, whisper_model=whisper_model, language=language,
+                      diarize=body.diarize, kind="transcribe_again") for t in transcripts]
+    return _queue_all(queue, jobs, {t.db_id: _shown_title(t) for t in transcripts})
 
 
 @router.post("/{transcript_id}/identify-speakers", response_model=QueueJob,
@@ -690,13 +743,26 @@ def identify_speakers(
     its own text is aligned again in its language, then diarized; no Whisper
     runs and the text stays."""
     t = _load(storage, transcript_id)
-    if t.diarized:
-        raise Refusal("transcript_already_diarized", "Speakers of this recording were identified already.",
-                      status_code=409)
-    language = t.language if t.language and t.language != "unknown" else None
-    if language is None or not t.segments:
-        raise Refusal("transcript_without_language",
-                      "This recording has no speech to identify speakers in.", status_code=409)
+    language = _identify_language(t, False)
     require_models(None, language, check_diarize=True)
-    return _queue_for(queue, t, transcript_id, whisper_model="", language=language,
-                      diarize=True, kind="identify_speakers")
+    job = _job_over(t, transcript_id, False, whisper_model="", language=language,
+                    diarize=True, kind="identify_speakers")
+    return _queue_all(queue, [job])[0]
+
+
+@router.post("/identify-speakers", response_model=list[QueueJob],
+             responses={400: {"model": RefusalResponse}, 409: {"model": RefusalResponse}})
+def identify_speakers_many(
+    body: TranscriptIdsRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Queue several recordings without speakers to have them identified, in
+    the order given: all or none. A refusal names the recording it is about."""
+    transcripts = _load_all(storage, body.ids)
+    languages = [_identify_language(t, True) for t in transcripts]
+    for language in dict.fromkeys(languages):
+        require_models(None, language, check_diarize=True)
+    jobs = [_job_over(t, t.db_id, True, whisper_model="", language=language,
+                      diarize=True, kind="identify_speakers") for t, language in zip(transcripts, languages)]
+    return _queue_all(queue, jobs, {t.db_id: _shown_title(t) for t in transcripts})

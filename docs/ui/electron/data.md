@@ -103,6 +103,8 @@ Reading a query, screens show an error only when there is no data: a refresh tha
 
 `useSetOpened()` is Mark as read and Mark as unread in the [menu of a recording](overview.md#menu-of-a-recording): for one recording or several: it sets `opened` in the list at once for all of them, calls `setTranscriptsOpened`, puts the list back if that fails, and then refreshes the list only.
 
+`useTranscribeAgain()` and `useIdentifySpeakers()` take the ids of one recording or several: one goes to `transcribeAgain` or `identifySpeakers` (`POST /transcripts/{id}/…`), several in one request to `transcribeAgainMany` or `identifySpeakersMany`, all or none. Both answer the jobs and refresh the queue.
+
 `useModels()` reads the catalog and asks again every time a screen that uses it mounts, as models are downloaded and deleted elsewhere (Settings, the Alignment model dialog).
 
 `useAddToQueue()` takes files with their titles, one model and one language, and puts the files into the queue one at a time, in the order given. A null title is the file name, and a null model or language is the backend's own. It stops at the first refusal with an `AddToQueueError`, whose `added` says how many files went in before it, so that the caller does not send them twice. The model and language come from the caller: the import dialog works them out from the settings ([Transcription](transcribe.md)), and `readTranscribeSettings()` in `ui/src/platform/transcribe-defaults.ts` reads what the settings keep.

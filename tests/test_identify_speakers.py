@@ -250,3 +250,37 @@ def test_diarization_loads_its_module_itself_when_no_whisper_was_loaded():
         _, diarization = service._assign_speakers({"segments": []}, "audio")
     pipeline.assert_called_once()
     assert diarization == "exclusive"
+
+
+def test_identify_speakers_of_several_queues_them_in_the_order_given(api, tmp_path):
+    client, queue, tid, db = api
+    storage = TranscriptStorageService(db_path=db)
+    audio = tmp_path / "second.wav"
+    audio.write_bytes(b"RIFF")
+    second = storage.save(Transcript(audio_path=str(audio), language="en", title="Second", diarized=False,
+                                     segments=[Segment(0, 1, "Hi", "SPEAKER_00", unassigned=True)]))
+    r = client.post("/transcripts/identify-speakers", json={"ids": [second, tid]})
+    assert r.status_code == 200, r.text
+    assert [(j["transcript_id"], j["kind"], j["whisper_model"], j["language"]) for j in r.json()] == \
+        [(second, "identify_speakers", "", "en"), (tid, "identify_speakers", "", "en")]
+    assert [j["transcript_id"] for j in queue._store.list()] == [second, tid]
+
+
+def test_identify_speakers_of_several_is_all_or_none(api, tmp_path):
+    client, queue, tid, db = api
+    storage = TranscriptStorageService(db_path=db)
+    diarized = storage.save(Transcript(audio_path=str(tmp_path / "plain.wav"), language="en", title="Done",
+                                       segments=[Segment(0, 1, "Hi", "SPEAKER_00")]))
+    silent = storage.save(Transcript(audio_path=str(tmp_path / "plain.wav"), language="en", title="Quiet",
+                                     diarized=False))
+    russian = storage.save(Transcript(audio_path=str(tmp_path / "plain.wav"), language="ru", title="Russian",
+                                      diarized=False, segments=[Segment(0, 1, "Привет", "SPEAKER_00", unassigned=True)]))
+    for ids, status, code, title in (([tid, diarized], 409, "transcript_already_diarized", "Done"),
+                                     ([tid, silent], 409, "transcript_without_language", "Quiet")):
+        r = client.post("/transcripts/identify-speakers", json={"ids": ids})
+        assert (r.status_code, r.json()["code"]) == (status, code) and f'"{title}"' in r.json()["detail"]
+    # Each language needs its alignment model.
+    r = client.post("/transcripts/identify-speakers", json={"ids": [tid, russian]})
+    assert r.status_code == 400 and r.json()["code"] == "alignment_model_missing"
+    assert client.post("/transcripts/identify-speakers", json={"ids": [tid, 999]}).status_code == 404
+    assert queue._store.list() == []

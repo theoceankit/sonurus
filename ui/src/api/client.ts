@@ -174,6 +174,10 @@ export interface ApiClient {
   // A job that gives a recording transcribed without speakers its speakers, keeping its
   // text. 400 without the diarization model or the alignment model of its language.
   identifySpeakers(transcriptId: number): Promise<QueueJob>
+  // Both for several recordings, as selected in the sidebar: all queued in the order
+  // given, or none, with a refusal that names the recording it is about.
+  transcribeAgainMany(transcriptIds: number[], job: TranscribeAgain): Promise<QueueJob[]>
+  identifySpeakersMany(transcriptIds: number[]): Promise<QueueJob[]>
   // Title, model or language of a job that is not running. Refused with a 400 when the
   // model or the alignment model of the language is not installed, 409 while it runs.
   updateQueueJob(jobId: string, update: QueueJobUpdate): Promise<QueueJob>

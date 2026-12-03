@@ -18,7 +18,8 @@ type SettingsSection = 'models' | 'alignment'
 
 export interface TranscribeAgainDialogProps {
   open: boolean
-  title: string
+  // The titles of the recordings: one, or several selected in the sidebar.
+  titles: string[]
   choice: TranscribeChoice
   onModelChange: (model: string) => void
   onLanguageChange: (language: string) => void
@@ -35,18 +36,21 @@ export interface TranscribeAgainDialogProps {
 
 // The model, language and speakers of a recording transcribed again, as for a new one,
 // and what goes: the text with its corrections and highlights. The title and the note stay.
+// Several recordings get the same settings.
 export function TranscribeAgainDialog({
-  open, title, choice, onModelChange, onLanguageChange, onDiarizeChange, failure, sending, onConfirm, onClose, onOpenSettings, onExited, preview,
+  open, titles, choice, onModelChange, onLanguageChange, onDiarizeChange, failure, sending, onConfirm, onClose, onOpenSettings, onExited, preview,
 }: TranscribeAgainDialogProps) {
   const ready = !choice.checking && !choice.blocked
   return (
     <Modal open={open} preview={preview} onExited={onExited} onOpenChange={next => { if (!next) onClose() }}>
-      <ModalHeader title={`Transcribe "${title}" again`} />
+      <ModalHeader title={titles.length === 1 ? `Transcribe "${titles[0]}" again` : `Transcribe ${titles.length} recordings again`} />
       <ModalBody>
         <Stack gap={3}>
           <TranscribeFields choice={choice} onModelChange={onModelChange} onLanguageChange={onLanguageChange} onDiarizeChange={onDiarizeChange} onOpenSettings={onOpenSettings} disabled={sending} />
           <p className={styles.warning}>
-            The new transcript replaces the text and speakers of this recording, with your edits, speaker changes, highlights and comments. The title and the note stay.
+            {titles.length === 1
+              ? 'The new transcript replaces the text and speakers of this recording, with your edits, speaker changes, highlights and comments. The title and the note stay.'
+              : 'The new transcripts replace the text and speakers of these recordings, with your edits, speaker changes, highlights and comments. The titles and the notes stay.'}
           </p>
           <MissingModelNotice choice={choice} onOpenSettings={onOpenSettings} />
           {failure && <RefusalNote refusal={failure} onOpenSettings={onOpenSettings} />}
@@ -58,15 +62,16 @@ export function TranscribeAgainDialog({
 }
 
 interface TranscribeAgainProps {
-  transcriptId: number
-  title: string
+  // In the order their jobs go into the queue.
+  recordings: { id: number; title: string }[]
   open: boolean
   onClose: () => void
+  onExited?: () => void
 }
 
 // The dialog with its state: the defaults of Settings until the user picks, read again
 // at each opening, and the job sent to the queue on Transcribe again.
-export function TranscribeAgain({ transcriptId, title, open, onClose }: TranscribeAgainProps) {
+export function TranscribeAgain({ recordings, open, onClose, onExited }: TranscribeAgainProps) {
   const models = useModels()
   const { refetch: refetchModels } = models
   const transcribeAgain = useTranscribeAgain()
@@ -94,7 +99,7 @@ export function TranscribeAgain({ transcriptId, title, open, onClose }: Transcri
   const confirm = async () => {
     if (transcribeAgain.isPending || choice.checking || choice.blocked) return
     try {
-      await transcribeAgain.mutateAsync({ transcriptId, whisperModel: choice.model, language: apiLanguage(choice.language), diarize: choice.diarize })
+      await transcribeAgain.mutateAsync({ transcriptIds: recordings.map(recording => recording.id), whisperModel: choice.model, language: apiLanguage(choice.language), diarize: choice.diarize })
       onClose()
     } catch (error) {
       setFailure(refusalOf(error))
@@ -104,7 +109,7 @@ export function TranscribeAgain({ transcriptId, title, open, onClose }: Transcri
   return (
     <TranscribeAgainDialog
       open={open}
-      title={title}
+      titles={recordings.map(recording => recording.title)}
       choice={choice}
       onModelChange={model => pick({ model })}
       onLanguageChange={language => pick({ language })}
@@ -113,6 +118,7 @@ export function TranscribeAgain({ transcriptId, title, open, onClose }: Transcri
       sending={transcribeAgain.isPending}
       onConfirm={() => void confirm()}
       onClose={onClose}
+      onExited={onExited}
       onOpenSettings={section => settingsDialog.open(section)}
     />
   )
