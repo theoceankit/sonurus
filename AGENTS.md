@@ -177,4 +177,5 @@ App rules:
   change. Docs describe how the system works; planned work, open bugs and ideas do not go in
   `docs/` — known limitations with workarounds go in `docs/known-issues.md`.
 - **Never commit** `.env`, `opencode.json` or other local tool configs, model weights, recordings or
-  databases.
+  databases. The one exception is the diarization model the app ships,
+  `models/speaker-diarization-community-1/` (with its `LICENSE`, `NOTICE` and `SHA256SUMS`).

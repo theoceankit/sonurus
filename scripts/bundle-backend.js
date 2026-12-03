@@ -5,7 +5,8 @@
 // python-build-standalone with every backend library installed from the
 // platform's lock file (locks/packaged-<platform>-<arch>.txt) minus files the
 // backend never runs (pruneSitePackages), NLTK's punkt_tab sentence data for
-// alignment (scripts/fetch_nltk_data.py), app/ sources, all Python code precompiled, ffmpeg, and the GPU download manifest
+// alignment (scripts/fetch_nltk_data.py), app/ sources, the diarization model (models/speaker-diarization-community-1,
+// checked against its SHA256SUMS), all Python code precompiled, ffmpeg, and the GPU download manifest
 // (Linux, Windows). The packaged app installs nothing by itself.
 //
 // Run before building:  node scripts/bundle-backend.js
@@ -15,6 +16,7 @@
 // on every run so libraries from an older lock never linger. Lock files are
 // regenerated with scripts/lock-backend.js.
 
+const crypto        = require('crypto')
 const fs            = require('fs')
 const path          = require('path')
 const { spawnSync } = require('child_process')
@@ -103,6 +105,45 @@ function copyDir(src, dst, exclude = []) {
     const d = path.join(dst, entry.name)
     if (entry.isDirectory()) copyDir(s, d, exclude)
     else fs.copyFileSync(s, d)
+  }
+}
+
+// The diarization model of the app, committed with its LICENSE and NOTICE
+// (pyannote speaker-diarization-community-1, CC BY 4.0). It goes next to app/,
+// where app/diarization_model.py looks for it.
+const DIARIZATION_MODEL = path.join('models', 'speaker-diarization-community-1')
+const DIARIZATION_ATTRIBUTION = ['LICENSE', 'NOTICE', 'SHA256SUMS']
+
+// SHA256SUMS of a model folder → Map of relative path → sha256.
+function readModelSums(dir) {
+  const sums = new Map()
+  for (const line of fs.readFileSync(path.join(dir, 'SHA256SUMS'), 'utf8').split('\n')) {
+    const match = line.match(/^([0-9a-f]{64}) [ *](.+)$/)
+    if (match) sums.set(match[2], match[1])
+  }
+  return sums
+}
+
+// Copies the model into <dest>/models/…, only files SHA256SUMS lists and the
+// attribution; throws for a file that is missing or differs (a broken checkout,
+// a Git LFS pointer) and for missing attribution, which the license requires.
+function copyDiarizationModel(dest, src = path.join(ROOT, DIARIZATION_MODEL)) {
+  for (const name of DIARIZATION_ATTRIBUTION) {
+    if (!fs.existsSync(path.join(src, name))) throw new Error(`Diarization model: ${name} is missing from ${src}`)
+  }
+  const sums = readModelSums(src)
+  if (sums.size === 0) throw new Error(`Diarization model: SHA256SUMS in ${src} lists no files`)
+  for (const [file, hash] of sums) {
+    const from = path.join(src, file)
+    if (!fs.existsSync(from)) throw new Error(`Diarization model: ${file} is missing from ${src}`)
+    const actual = crypto.createHash('sha256').update(fs.readFileSync(from)).digest('hex')
+    if (actual !== hash) throw new Error(`Diarization model: ${file} differs from SHA256SUMS`)
+  }
+  const out = path.join(dest, DIARIZATION_MODEL)
+  fs.rmSync(out, { recursive: true, force: true })
+  for (const file of [...sums.keys(), ...DIARIZATION_ATTRIBUTION]) {
+    fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true })
+    fs.copyFileSync(path.join(src, file), path.join(out, file))
   }
 }
 
@@ -217,6 +258,10 @@ async function main() {
   fs.rmSync(path.join(DEST, 'app'), { recursive: true, force: true })
   copyDir(path.join(ROOT, 'app'), path.join(DEST, 'app'), ['__pycache__'])
 
+  // ── Diarization model (always refreshed, checked against SHA256SUMS) ─────
+  console.log('Copying the diarization model…')
+  copyDiarizationModel(DEST)
+
   // ── Precompile ───────────────────────────────────────────────────────────
   // unchecked-hash .pyc are never revalidated against source mtimes, so they
   // are used as is inside the read-only AppImage / .app and after NSIS copies
@@ -247,7 +292,7 @@ async function main() {
 
 module.exports = {
   BUILD_TARGETS, GPU_TARGETS, VC_RUNTIME_DLLS,
-  copyGpuManifest, copyVcRuntime, gpuManifestPath, lockPath, pruneSitePackages, pythonLayout,
+  copyDiarizationModel, copyGpuManifest, copyVcRuntime, gpuManifestPath, readModelSums, lockPath, pruneSitePackages, pythonLayout,
 }
 
 if (require.main === module) {
