@@ -61,7 +61,7 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
         # Before any ML import or child process: a job never runs with (and so
         # never downloads) a model that is not installed.
         require_job_models(
-            ModelService(config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR),
+            ModelService(config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR),
             whisper_model, job["language"], job["diarize"],
         )
         # A file that cannot be read fails now, not after the models loaded.

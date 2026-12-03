@@ -1,0 +1,42 @@
+pyannote speaker-diarization-community-1
+========================================
+
+Sonorus ships the files in this folder unchanged, so that speaker
+diarization and voice recognition work without a Hugging Face account.
+
+Source:    https://huggingface.co/pyannote/speaker-diarization-community-1
+Revision:  3533c8cf8e369892e6b79ff1bf80f7b0286a54ee (2025-09-29)
+License:   Creative Commons Attribution 4.0 International (CC BY 4.0),
+           https://creativecommons.org/licenses/by/4.0/ ; full text in LICENSE.
+Changes:   none. Only the files the pipeline loads are included: config.yaml,
+           segmentation/, embedding/ and plda/ with their READMEs; the
+           repository's README.md, .gitattributes and diarization.gif are left out.
+
+Authors and attribution
+-----------------------
+
+- Pipeline and segmentation model: pyannote (Hervé Bredin, Alexis Plaquet),
+  https://github.com/pyannote/pyannote-audio
+- Speaker embedding model (embedding/): WeSpeaker ResNet34-LM trained on
+  VoxCeleb, by Hongji Wang, Chengdong Liang, Shuai Wang, Zhengyang Chen,
+  Binbin Zhang, Xu Xiang, Yanlei Deng and Yanmin Qian,
+  https://github.com/wenet-e2e/wespeaker ; copied by pyannote from
+  https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM
+- PLDA model for VBx clustering (plda/): BUT Speech@FIT,
+  https://speech.fit.vut.cz/ ; integrated into pyannote.audio by
+  Jiangyu Han and Petr Pálka.
+
+Disclaimer of warranties
+------------------------
+
+Unless otherwise separately undertaken by the Licensor, to the extent
+possible, the Licensor offers the Licensed Material as-is and as-available,
+and makes no representations or warranties of any kind concerning the
+Licensed Material, whether express, implied, statutory, or other. See
+Section 5 of LICENSE for the full disclaimer and limitation of liability.
+
+Integrity
+---------
+
+SHA256SUMS lists the SHA-256 of every file taken from the source; the
+installer build checks them (scripts/bundle-backend.js).

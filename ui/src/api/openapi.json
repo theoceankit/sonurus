@@ -129,23 +129,6 @@
         "title": "DataResetResponse",
         "type": "object"
       },
-      "DownloadRequest": {
-        "properties": {
-          "hf_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hf Token"
-          }
-        },
-        "title": "DownloadRequest",
-        "type": "object"
-      },
       "EventsConnectedEvent": {
         "description": "WS /ws/events: the first message, once the socket hears every event. What\nchanged before it was missed: the UI reads again what it shows.",
         "properties": {
@@ -2277,7 +2260,7 @@
         "type": "object"
       },
       "TranscribeRequest": {
-        "description": "POST /queue/jobs. language null or \"auto\" = auto-detect; no title =\nthe file name without its extension. diarize false = no speakers, and\nneither the diarization model nor a token is needed.",
+        "description": "POST /queue/jobs. language null or \"auto\" = auto-detect; no title =\nthe file name without its extension. diarize false = no speakers, and\nthe diarization model is not used.",
         "properties": {
           "audio_path": {
             "title": "Audio Path",
@@ -2472,8 +2455,12 @@
         "type": "object"
       },
       "TranscriptionModelInfo": {
-        "description": "GET /models: a Whisper or diarization model of the catalog.",
+        "description": "GET /models: a Whisper or diarization model of the catalog. bundled: part\nof the app (the diarization model), never downloaded or deleted.",
         "properties": {
+          "bundled": {
+            "title": "Bundled",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2506,6 +2493,7 @@
         "required": [
           "id",
           "installed",
+          "bundled",
           "name",
           "size",
           "speed",
@@ -3212,16 +3200,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DownloadRequest",
-                "default": {}
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "content": {

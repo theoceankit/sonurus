@@ -27,10 +27,9 @@ npm ci
 npm --prefix ui ci
 ```
 
-To actually transcribe you need access to the gated PyAnnote models and a
-[HuggingFace token](https://huggingface.co/settings/tokens) entered in **Settings → API Keys** — see
-[README → HuggingFace access](README.md#4-huggingface-access). Transcription models are downloaded in
-the app under **Settings → Models**.
+No HuggingFace account or token is needed: the diarization model is in the repository
+(`models/speaker-diarization-community-1`). Transcription models are downloaded in the app under
+**Settings → Models**.
 
 You do **not** need the ML libraries, a token or any models to run the unit tests:
 
@@ -48,8 +47,7 @@ npm start
 
 This starts the backend as well. A development build keeps its data in `~/.config/sonorus-dev`
 (Linux; Electron's `userData` on other platforms), separate from an installed Sonorus. To run the
-backend alone, for API work (model downloads take the HuggingFace token in the request: the UI sends the
-one from Settings → API Keys):
+backend alone, for API work (it needs no token):
 
 ```bash
 .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5

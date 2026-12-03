@@ -23,6 +23,7 @@ export function createMockElectronAPI(changes: Partial<ElectronAPI> = {}): MockE
     restartBackend: async () => {},
     showModelsFolder: async () => '',
     openLink: async address => /^(https?|mailto):/.test(address),
+    openThirdPartyComponents: async () => {},
     onWindowClosing: () => () => {},
     setWindowDimmed: () => {},
     takeWindowIntent: async () => null,

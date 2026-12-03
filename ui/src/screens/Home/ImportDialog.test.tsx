@@ -79,7 +79,7 @@ describe('over other windows', () => {
   })
 
   test('Settings open over it, a drop adds nothing; closed, the dialog is back with its files', async () => {
-    await setup({ overrides: { addQueueJob: () => Promise.reject(new ApiError(400, NO_MODELS, 'whisper_model_missing')) } }, { chosen: ['/in/a.mp3'] })
+    await setup({ overrides: { addQueueJob: () => Promise.reject(new ApiError(400, 'Whisper model "large-v3" is not installed. Download it in Settings.', 'whisper_model_missing')) } }, { chosen: ['/in/a.mp3'] })
     await openImport()
     await chooseFiles()
     await rename('a.mp3', 'Standup')
@@ -176,18 +176,28 @@ describe('importing', () => {
 
   test('a model refused by the backend shows in the dialog, with a way to Settings', async () => {
     // The catalog said it was there; it went before the job did.
-    await setup({ overrides: { addQueueJob: () => Promise.reject(new ApiError(400, NO_MODELS, 'diarization_model_missing')) } }, { chosen: ['/in/a.mp3'] })
+    await setup({ overrides: { addQueueJob: () => Promise.reject(new ApiError(400, 'Whisper model "large-v3" is not installed. Download it in Settings.', 'whisper_model_missing')) } }, { chosen: ['/in/a.mp3'] })
     await openImport()
     await chooseFiles()
     await userEvent.click(importButton())
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain(NO_MODELS)
+    expect(alert.textContent).toContain('Whisper model "large-v3" is not installed.')
     // No icon: the words say what is wrong.
     expect(alert.querySelector('svg:not(button svg)')).toBeNull()
     expect(importDialog()).toBeTruthy()
     expect(listed()).toEqual(['a.mp3'])
     await userEvent.click(within(alert).getByRole('button', { name: 'Open Settings' }))
     expect(await findDialog('Settings')).toBeTruthy()
+  })
+
+  test('the diarization model missing from a broken installation says to reinstall, with no way to Settings', async () => {
+    await setup({ overrides: { addQueueJob: () => Promise.reject(new ApiError(400, NO_MODELS, 'diarization_model_missing')) } }, { chosen: ['/in/a.mp3'] })
+    await openImport()
+    await chooseFiles()
+    await userEvent.click(importButton())
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Reinstall Sonorus.')
+    expect(within(alert).queryByRole('button', { name: 'Open Settings' })).toBeNull()
   })
 
   test('a backend that does not answer is said in the dialog, with no link to Settings', async () => {
@@ -360,13 +370,14 @@ describe('title, model and language', () => {
     expect(within(notice).getByRole('button', { name: 'Download in Settings' })).toBeTruthy()
   })
 
-  test('without the diarization model the import goes, without speakers', async () => {
-    const client = await setup({ installedModels: ['small'] }, { chosen: ['/in/a.mp3'], settings: { transcribeModel: 'small' } })
+  test('without the diarization model (a broken installation) the import goes, without speakers', async () => {
+    const client = await setup({ installedModels: ['small'], brokenInstall: true }, { chosen: ['/in/a.mp3'], settings: { transcribeModel: 'small' } })
     await openImport()
     const speakers = await screen.findByRole('switch', { name: 'Identify speakers' }) as HTMLButtonElement
     await waitFor(() => expect(speakers.getAttribute('aria-checked')).toBe('false'))
     expect(speakers.disabled).toBe(true)
-    expect(screen.getByText('Needs the diarization model')).toBeTruthy()
+    expect(screen.getByText('The diarization model is missing. Reinstall Sonorus.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Download in Settings' })).toBeNull()
     await chooseFiles()
     await waitFor(() => expect(importButton().disabled).toBe(false))
     await userEvent.click(importButton())

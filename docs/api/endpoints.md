@@ -187,7 +187,7 @@ The control endpoints below return the snapshot after the change.
 
 ### `POST /queue/jobs`
 
-`diarize` (default `true`) says whether to look for speakers. With `false` the job needs neither the diarization model nor a HuggingFace token, and its transcript has no speakers. `QueueJob` carries the field.
+`diarize` (default `true`) says whether to look for speakers. With `false` the job does not use the diarization model, and its transcript has no speakers. `QueueJob` carries the field.
 
 Adds a job at the end of the queue and returns it (`status: "waiting"`). In `auto` mode a running queue picks it up; a paused queue stays paused.
 
@@ -207,7 +207,7 @@ Adds a job at the end of the queue and returns it (`status: "waiting"`). In `aut
 | Explicit language outside `ALIGNMENT_CATALOG`, an unknown code included (checked first) | `language_not_supported` | `"Language \"bg\" has no alignment model and cannot be transcribed. If it was detected wrongly, choose the recording's language in Transcription settings."` |
 | Whisper model outside `WHISPER_CATALOG`, the id of another catalog's model (`"en"`, `"diarize"`) included | `whisper_model_unknown` | `"Whisper model \"large-v0\" is not available. Choose another model in Transcription settings."` |
 | Whisper model not installed | `whisper_model_missing` | `"Whisper model \"large-v3\" is not installed. Download it in Settings."` |
-| Diarization model not installed | `diarization_model_missing` | `"Diarization model is not installed. Download it in Settings."` |
+| Diarization model missing (a broken installation: it ships with the app) | `diarization_model_missing` | `"The speaker diarization model is missing from this installation. Reinstall Sonorus."` |
 | Explicit language in `ALIGNMENT_CATALOG` and alignment model not installed | `alignment_model_missing` | `"Alignment model for language \"ru\" is not installed. Download it in Settings."` |
 | File missing | `audio_not_found` | `"\"meeting.mp3\" could not be found."` |
 | File not readable | `audio_not_readable` | `"\"meeting.mp3\" could not be read."` |
@@ -280,11 +280,10 @@ What changed in the app's data, whoever changed it, for the UI to follow ([AppEv
 
 ## Models
 
-Manages the local model cache. A repo counts as installed when its HuggingFace cache dir has `refs/main`, no `.sonorus-downloading` marker and no `blobs/*.incomplete` files. `huggingface_hub` writes `refs/main` before fetching any file, so the marker (created before a download, removed after it succeeds) is what distinguishes an interrupted download from a complete one.
+Manages the local model cache. The diarization model is not in it: it ships with the app (`models/speaker-diarization-community-1` next to `app/`, `app/diarization_model.py`), counts as installed while its files are there, and is never downloaded or deleted. A repo of the cache counts as installed when its HuggingFace cache dir has `refs/main`, no `.sonorus-downloading` marker and no `blobs/*.incomplete` files. `huggingface_hub` writes `refs/main` before fetching any file, so the marker (created before a download, removed after it succeeds) is what distinguishes an interrupted download from a complete one.
 
 Model directories:
 - Whisper: `.models/whisper/`
-- Diarization + PyAnnote embedding: `.models/hf/`
 - Alignment (wav2vec2 per language): `.models/alignment/`
 
 ### `GET /models`
@@ -293,13 +292,13 @@ Returns the full catalog with install status for every model: 5 Whisper + 1 Diar
 
 ```json
 [
-  { "id": "large-v3", "installed": true, "name": "Whisper Large v3", "size": "1.55 GB", "speed": "~1× realtime", "kind": "whisper" },
-  { "id": "diarize", "installed": true, "name": "Pyannote Community 1", "size": "34 MB", "speed": "—", "kind": "diarization" },
+  { "id": "large-v3", "installed": true, "bundled": false, "name": "Whisper Large v3", "size": "1.55 GB", "speed": "~1× realtime", "kind": "whisper" },
+  { "id": "diarize", "installed": true, "bundled": true, "name": "Pyannote Community 1", "size": "34 MB", "speed": "—", "kind": "diarization" },
   { "id": "ru", "installed": false, "size": "~1.3 GB", "kind": "alignment" }
 ]
 ```
 
-Alignment rows have only `id`, `installed`, `size` and `kind`; the UI names the languages itself. `size` is the download, the files an alignment download takes (see below), worked out from the catalog's `size_bytes`: `~1.3 GB`, `~385 MB`.
+`bundled` is `true` for the diarization model, which ships with the app: `installed` is `false` for it only in a broken installation. Alignment rows have only `id`, `installed`, `size` and `kind`; the UI names the languages itself. `size` is the download, the files an alignment download takes (see below), worked out from the catalog's `size_bytes`: `~1.3 GB`, `~385 MB`.
 
 ### `GET /models/folder`
 
@@ -313,18 +312,17 @@ Where this backend keeps the models: `.models/` in its data dir, the folder of a
 
 Starts a background download via `huggingface_hub.snapshot_download`. Returns a `job_id` immediately.
 
-Body: `{"hf_token": "hf_..."}`, optional. It is the only HuggingFace token the backend uses: the UI sends the one from Settings → API Keys. The download, the file listing and the size check of the progress all use it. Without it they go without credentials (`token=False`), so neither an `HF_TOKEN` variable nor a token saved by `hf auth login` is picked up, and the gated diarization model fails with `no_token`.
+No body. Every model the backend downloads is public, so the download, the file listing and the size check of the progress all go without credentials (`token=False`): neither an `HF_TOKEN` variable nor a token saved by `hf auth login` is sent.
 
 Whisper downloads only the files faster-whisper loads (`_WHISPER_ALLOW_PATTERNS`). An alignment download first lists the repo's files (`huggingface_hub.list_repo_files`) and downloads only what WhisperX loads: `config.json`, `preprocessor_config.json`, `vocab.json`, `tokenizer_config.json`, `special_tokens_map.json` and `added_tokens.json` where the repo has them, and one weights file, `model.safetensors` if there is one, else `pytorch_model.bin`. The repos also hold Flax weights, KenLM language models and training leftovers, which alignment never reads. A repo with neither weights file fails with `failed`. Models downloaded in full by earlier versions stay installed as they are. The progress counts only the files to download (`huggingface_hub.model_info`), or the catalog's `size_bytes` when that fails.
 
-Files come as a plain HTTP download from the Hub's CDN, with Xet switched off (`HF_HUB_DISABLE_XET` in the download's child process). hf_xet fetches a file's chunks in parallel and writes them to disk in large bursts, so the bytes the progress is polled from would stand still and then jump; a plain download grows steadily and resumes from a partial blob. If the Hub's server refuses the plain download — an HTTP error other than 401, 403 or a gated repo (`is_server_refusal()`) — that repo's partial blobs are removed and the same download runs once more through Xet; an error of that second try is the download's error. Errors of the network, the token or access to the model are not retried.
+Files come as a plain HTTP download from the Hub's CDN, with Xet switched off (`HF_HUB_DISABLE_XET` in the download's child process). hf_xet fetches a file's chunks in parallel and writes them to disk in large bursts, so the bytes the progress is polled from would stand still and then jump; a plain download grows steadily and resumes from a partial blob. If the Hub's server refuses the plain download — an HTTP error other than a refusal of access (401, 403 or a gated repo, `is_server_refusal()`) — that repo's partial blobs are removed and the same download runs once more through Xet; an error of that second try is the download's error. Errors of the network or of access to the model are not retried.
 
 Valid `model_id` values:
 - Whisper: `tiny`, `base`, `small`, `medium`, `large-v3`
-- Diarization: `diarize` (downloads `pyannote/speaker-diarization-community-1`; its `embedding` subfolder is also the model of speaker memory. Files of the old `pyannote/embedding`, downloaded by earlier versions, are left where they are and are neither used nor deleted)
 - Alignment: two-letter language code from `ALIGNMENT_CATALOG` — `en`, `ru`, `es`, `de`, `fr`, `it`, `zh`, `ja`, `ko`, `uk`, `pt`, `ar`, `nl`, `pl`, `hi`, `cs`, `tr`, `hu`, `fi`, `fa`, `el`, `da`, `he`, `vi`, `ur`, `te`, `ca`, `ml`, `no`, `nn`, `sk`, `sl`, `hr`, `ro`, `eu`, `gl`, `ka`, `lv`, `tl`, `sv`
 
-Unknown `model_id` returns `422`. One download per model: a `POST` while that model is downloading starts nothing and returns the running download's `job_id` (two downloads would write into the same cache), so a client that lost its connection can follow the same download again.
+Unknown `model_id` returns `422`; `diarize` returns `400`: the model is part of the app. A copy earlier versions downloaded into `.models/hf/` is neither used nor deleted. One download per model: a `POST` while that model is downloading starts nothing and returns the running download's `job_id` (two downloads would write into the same cache), so a client that lost its connection can follow the same download again.
 
 ```json
 { "job_id": "a1b2c3d4-..." }
@@ -346,19 +344,17 @@ Streams download progress. Sends heartbeats every 15 s to keep the connection al
 { "type": "progress", "pct": 47.3 }   // byte-level progress, 0–100
 { "type": "done" }
 { "type": "cancelled" }
-{ "type": "error", "message": "...", "code": "no_token" }
+{ "type": "error", "message": "...", "code": "network" }
 ```
 
 `pct` is computed from filesystem polling of the HuggingFace blob directory — reflects actual bytes written to disk. It never goes down: when a download retries through Xet and its partial blobs are removed, `pct` holds until the bytes catch up.
 
-`message` of an error is the exception as raised, such as `GatedRepoError: 401 Client Error …`. `code` says why, for an interface to say in its own words (`download_error_code()` in `ModelService`, by the class names of huggingface_hub's, requests' and httpx' errors and the HTTP status):
+`message` of an error is the exception as raised, such as `LocalEntryNotFoundError: Connection to huggingface.co timed out`. `code` says why, for an interface to say in its own words (`download_error_code()` in `ModelService`, by the class names of huggingface_hub's, requests' and httpx' errors and the HTTP status):
 
 | `code` | When |
 |---|---|
-| `no_token` | HTTP 401: no HuggingFace token, or one the Hub does not accept. A gated repo asked without a token answers 401 too. |
-| `no_access` | HTTP 403, or a gated repo otherwise: the token has no access to the model, such as its terms not accepted on the model page. |
 | `network` | No connection to the Hub: connection refused or reset, a timeout, offline with nothing in the cache. |
-| `failed` | Anything else, and a download after which the model is still not installed. |
+| `failed` | Anything else, a refusal of access (401, 403, a gated repo) included, and a download after which the model is still not installed. |
 
 `done` means the model is installed: after `snapshot_download` returns, each repo is checked as `GET /models` checks it. Offline, `snapshot_download` returns the cached snapshot of an interrupted earlier download without fetching its missing files; such a download ends in `error` with `code: "failed"`, not `done`.
 
@@ -366,13 +362,12 @@ An `Unknown job` error (the job never was, or ended long ago) has no `code`.
 
 ### `DELETE /models/{model_id}`
 
-The diarization model counts as in use only while the running job looks for speakers.
-
 Removes the model's HuggingFace cache directory from disk.
 
 - `200 {"deleted": "large-v3"}` — success
+- `400` — `diarize`: the diarization model is part of the app and is never deleted
 - `404` — model is not installed
-- `409 {"detail": "In use by the running transcription"}` — the running job uses it (its Whisper model, the diarization model, or the alignment model of its explicit language)
+- `409 {"detail": "In use by the running transcription"}` — the running job uses it (its Whisper model, or the alignment model of its explicit language)
 - `422` — unknown `model_id`
 
 ---

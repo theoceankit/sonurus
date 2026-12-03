@@ -59,7 +59,7 @@ export const NoSystemAudio: Story = { args: { record: { ...RECORD, systemDevices
 export const WhileRecording: Story = { args: { record: { ...RECORD, recording: true, blocked: 'A recording is already in progress' } } }
 // Until GET /models answers the model waits and Start is off.
 export const CheckingModels: Story = { args: { choice: choiceWith(undefined) } }
-export const NoWhisperModel: Story = { args: { choice: choiceWith(['diarize']) } }
+export const NoWhisperModel: Story = { args: { choice: choiceWith([]) } }
 export const NoAlignmentModel: Story = { args: { choice: choiceWith(DEFAULT_INSTALLED, 'ru') } }
 // With the scrim, focus trap and the way in, as in the app.
 export const Open: Story = { args: { preview: false } }

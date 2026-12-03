@@ -114,7 +114,7 @@ export function jobBlockReason(state: ModelState, language: string): BlockReason
 // The hint over the models in Settings while new jobs cannot start, or null.
 export function settingsModelHint(state: ModelState): string | null {
   if (!state.model) return 'No model selected — download a Whisper model to transcribe'
-  if (!state.diarizeInstalled) return 'Diarization model not installed — download it to identify speakers'
+  if (!state.diarizeInstalled) return 'Diarization model is missing — reinstall Sonorus to identify speakers'
   return null
 }
 

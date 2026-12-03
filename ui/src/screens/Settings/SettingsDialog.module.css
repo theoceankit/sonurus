@@ -18,6 +18,27 @@
   user-select: text;
 }
 
+.thirdParty {
+  align-self: start;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.thirdParty:hover {
+  color: var(--color-text-primary);
+}
+
+.thirdParty:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--border-width-focus) solid var(--color-focus);
+}
+
 .content {
   position: relative;
   display: flex;

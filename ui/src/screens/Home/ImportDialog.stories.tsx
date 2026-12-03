@@ -7,8 +7,8 @@ import { ImportDialog, type ImportDialogProps } from './ImportDialog'
 const noop = () => {}
 
 const SETTINGS = { transcribeModel: 'large-v3', transcribeModelHistory: ['large-v3'], transcribeLang: 'auto' }
-const choiceWith = (installed: readonly string[] | undefined, language = 'auto') => (
-  transcribeChoice(installed && fixtureModels(installed), { ...SETTINGS, transcribeLang: language }, NOTHING_PICKED)
+const choiceWith = (installed: readonly string[] | undefined, language = 'auto', brokenInstall = false) => (
+  transcribeChoice(installed && fixtureModels(installed, { brokenInstall }), { ...SETTINGS, transcribeLang: language }, NOTHING_PICKED)
 )
 
 const meta: Meta<typeof ImportDialog> = {
@@ -59,12 +59,15 @@ export const RenamingTitle = renaming(FILES[1].name)
 export const RenamingLongTitle = renaming(FILES[2].name)
 // Until GET /models answers the model waits and Import is off.
 export const CheckingModels: Story = { args: { files: FILES, choice: choiceWith(undefined) } }
-export const NoWhisperModel: Story = { args: { files: FILES, choice: choiceWith(['diarize']) } }
-export const NoDiarizationModel: Story = { args: { files: FILES, choice: choiceWith(['small']) } }
+export const NoWhisperModel: Story = { args: { files: FILES, choice: choiceWith([]) } }
+// A broken installation without the diarization model the app ships: the switch is off, with nothing to download.
+export const NoDiarizationModel: Story = { args: { files: FILES, choice: choiceWith(['small'], 'auto', true) } }
 // The default language needs an alignment model that is not downloaded.
 export const NoAlignmentModel: Story = { args: { files: FILES, choice: choiceWith(DEFAULT_INSTALLED, 'ru') } }
 export const Importing: Story = { args: { files: FILES, importing: true } }
-export const MissingModels: Story = { args: { files: FILES, failure: { message: NO_MODELS, code: 'whisper_model_missing', settingsSection: 'models' } } }
+export const MissingModels: Story = { args: { files: FILES, failure: { message: 'Whisper model "large-v3" is not installed. Download it in Settings.', code: 'whisper_model_missing', settingsSection: 'models' } } }
+// A broken installation without the diarization model the app ships: nothing in Settings helps.
+export const DiarizationModelMissing: Story = { args: { files: FILES, failure: { message: NO_MODELS, code: 'diarization_model_missing', settingsSection: null } } }
 export const FileNotReadable: Story = {
   args: { files: FILES.slice(1), failure: { message: '"Customer call, Acme.mp3" could not be read.', code: 'audio_not_readable', settingsSection: null } },
 }

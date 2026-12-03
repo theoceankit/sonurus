@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   restartBackend:  () => ipcRenderer.invoke('restart-backend'),
   showModelsFolder: () => ipcRenderer.invoke('show-models-folder'),
   openLink:        (address) => ipcRenderer.invoke('open-link', address),
+  openThirdPartyComponents: () => ipcRenderer.invoke('open-third-party-components'),
   onWindowClosing: (callback) => {
     const listener = async (_event, id) => {
       try { await callback() } finally { ipcRenderer.send('window-closing-done', id) }

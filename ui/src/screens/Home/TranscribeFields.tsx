@@ -47,7 +47,6 @@ export function TranscribeFields({ choice, onModelChange, onLanguageChange, onDi
         available={choice.checking || choice.diarizeAvailable}
         disabled={choice.checking || disabled}
         onChange={onDiarizeChange}
-        onOpenSettings={onOpenSettings}
       />
     </Stack>
   )

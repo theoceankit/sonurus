@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.api.main import app
 from app.api.dependencies import get_memory_service, get_storage_service, get_transcription_queue
 from app.services.job_store import JobStore
-from app.services.model_service import DIARIZATION_CATALOG, WHISPER_CATALOG
+from app.services.model_service import WHISPER_CATALOG
 from app.services.transcription_queue import TranscriptionQueue
 from app.services.transcript_storage_service import TranscriptStorageService
 from app.services.speaker_memory_service import SpeakerMemoryService
@@ -33,10 +33,8 @@ def client(tmp_path):
 
     import app.config as config
     original_whisper = config.WHISPER_MODELS_DIR
-    original_hf = config.HF_MODELS_DIR
     original_alignment = getattr(config, "ALIGNMENT_MODELS_DIR", None)
     config.WHISPER_MODELS_DIR = tmp_path / "whisper"
-    config.HF_MODELS_DIR = tmp_path / "hf"
     config.ALIGNMENT_MODELS_DIR = tmp_path / "alignment"
     # Imported audio is copied here — never into the real data dir.
     original_recordings = config.RECORDINGS_DIR
@@ -51,7 +49,6 @@ def client(tmp_path):
     config.RECORDINGS_DIR = original_recordings
 
     config.WHISPER_MODELS_DIR = original_whisper
-    config.HF_MODELS_DIR = original_hf
     if original_alignment is not None:
         config.ALIGNMENT_MODELS_DIR = original_alignment
     else:
@@ -68,13 +65,6 @@ def _install_whisper(whisper_dir: Path, model_id: str) -> None:
     refs = whisper_dir / ("models--" + hf_repo.replace("/", "--")) / "refs"
     refs.mkdir(parents=True, exist_ok=True)
     (refs / "main").write_text("abc123")
-
-
-def _install_diarize(hf_dir: Path) -> None:
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        refs = hf_dir / ("models--" + repo.replace("/", "--")) / "refs"
-        refs.mkdir(parents=True, exist_ok=True)
-        (refs / "main").write_text("abc123")
 
 
 # ---------------------------------------------------------------------------
@@ -110,8 +100,8 @@ def test_transcribe_400_detail_mentions_settings(client):
 # Guard: Diarization model not installed
 # ---------------------------------------------------------------------------
 
-def test_transcribe_returns_400_when_diarize_not_installed(client):
-    """Whisper is installed but diarization is not — must return 400."""
+def test_transcribe_returns_400_when_diarize_not_installed(client, broken_diarization_model):
+    """Whisper is installed but the diarization model is missing (a broken installation) — must return 400."""
     tc, tmp_path = client
     _install_whisper(tmp_path / "whisper", "tiny")
 
@@ -122,13 +112,13 @@ def test_transcribe_returns_400_when_diarize_not_installed(client):
     assert "Diarization" in r.json()["detail"] or "diarization" in r.json()["detail"].lower()
 
 
-def test_transcribe_diarize_400_detail_mentions_settings(client):
+def test_transcribe_diarize_400_detail_says_to_reinstall(client, broken_diarization_model):
     tc, tmp_path = client
     _install_whisper(tmp_path / "whisper", "tiny")
 
     r = tc.post("/queue/jobs", json={"audio_path": "/fake/audio.wav", "whisper_model": "tiny"})
     assert r.status_code == 400
-    assert "Settings" in r.json()["detail"]
+    assert "Reinstall Sonorus" in r.json()["detail"]
 
 
 # ---------------------------------------------------------------------------
@@ -143,7 +133,6 @@ def test_transcribe_guard_passes_when_both_models_installed(client):
 
     tc, tmp_path = client
     _install_whisper(tmp_path / "whisper", "small")
-    _install_diarize(tmp_path / "hf")
 
     # The queue is paused, so the pipeline never runs; the patch is a safety net.
     mock_controller = MagicMock()
@@ -175,9 +164,8 @@ def _make_audio(tmp_path: Path, name: str = "audio.wav") -> str:
 
 
 def _install_whisper_and_diarize(tmp_path: Path, whisper_model: str = "small") -> None:
-    """Install both whisper and diarize so only the alignment guard can fire."""
+    """Install whisper (diarize ships with the app) so only the alignment guard can fire."""
     _install_whisper(tmp_path / "whisper", whisper_model)
-    _install_diarize(tmp_path / "hf")
 
 
 def _install_alignment(alignment_dir: Path, lang_code: str) -> None:

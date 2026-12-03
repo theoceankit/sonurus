@@ -22,8 +22,8 @@ def crashing_worker(kwargs, conn):
 
 
 def gated_worker(kwargs, conn):
-    """Reports what the real worker sends for a gated repo without a token."""
-    conn.send(("error", "GatedRepoError", "401 Client Error. Cannot access gated repo", "no_token"))
+    """Reports what the real worker sends for a repo the Hub does not let it read."""
+    conn.send(("error", "GatedRepoError", "401 Client Error. Cannot access gated repo", "failed"))
 
 
 def refusing_worker(kwargs, conn):

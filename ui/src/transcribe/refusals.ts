@@ -6,12 +6,12 @@ export interface Refusal {
   message: string
   code: RefusalCode | null
   // A model the job needs is not downloaded: the way out is this section of Settings.
+  // None for the diarization model: it comes with the app, only a broken installation lacks it.
   settingsSection: 'models' | 'alignment' | null
 }
 
 const SETTINGS_SECTIONS: Partial<Record<RefusalCode, Refusal['settingsSection']>> = {
   whisper_model_missing: 'models',
-  diarization_model_missing: 'models',
   alignment_model_missing: 'alignment',
 }
 

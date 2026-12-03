@@ -2,7 +2,7 @@
 
 Covers ALIGNMENT_CATALOG structure, ModelService alignment methods
 (is_installed, list_models, delete_model, download_model), and
-the third constructor parameter alignment_models_dir.
+the constructor parameter alignment_models_dir.
 """
 import threading
 from pathlib import Path
@@ -22,11 +22,8 @@ EXPECTED_LANG_CODES = {"ru", "zh", "ja", "ko", "uk", "pt", "ar", "nl", "pl", "hi
 
 
 def make_service(tmp_path: Path) -> ModelService:
-    """Return a ModelService with separate whisper, hf, and alignment dirs."""
-    whisper_dir = tmp_path / "whisper"
-    hf_dir = tmp_path / "hf"
-    alignment_dir = tmp_path / "alignment"
-    return ModelService(whisper_dir, hf_dir, alignment_dir)
+    """Return a ModelService with separate whisper and alignment dirs."""
+    return ModelService(tmp_path / "whisper", tmp_path / "alignment")
 
 
 def _alignment_refs_path(alignment_dir: Path, lang_code: str) -> Path:
@@ -86,19 +83,15 @@ def test_alignment_catalog_ru_entry_has_valid_hf_repo():
 # ---------------------------------------------------------------------------
 
 def test_constructor_accepts_alignment_models_dir(tmp_path):
-    """ModelService accepts a third argument alignment_models_dir without raising."""
-    whisper_dir = tmp_path / "whisper"
-    hf_dir = tmp_path / "hf"
-    alignment_dir = tmp_path / "alignment"
-    svc = ModelService(whisper_dir, hf_dir, alignment_dir)
+    """ModelService accepts a second argument alignment_models_dir without raising."""
+    svc = ModelService(tmp_path / "whisper", tmp_path / "alignment")
     assert svc is not None
 
 
 def test_constructor_defaults_alignment_dir_to_models_parent_alignment(tmp_path):
     """When alignment_models_dir is omitted, it defaults to models_dir.parent / 'alignment'."""
     whisper_dir = tmp_path / "whisper"
-    hf_dir = tmp_path / "hf"
-    svc = ModelService(whisper_dir, hf_dir)
+    svc = ModelService(whisper_dir)
     # We verify the default by checking that is_installed works with the derived dir.
     # Install into the expected default location.
     default_alignment_dir = whisper_dir.parent / "alignment"
@@ -432,11 +425,11 @@ def test_download_alignment_asks_only_for_the_files_it_needs(tmp_path):
 
     with patch("app.services.model_service.huggingface_hub.list_repo_files", return_value=RU_REPO_FILES) as listing, \
          patch("app.services.model_service.huggingface_hub.snapshot_download", side_effect=complete_snapshot(fake_download)):
-        svc.download_model("ru", hf_token="hf_test")
+        svc.download_model("ru")
 
     listing.assert_called_once()
     assert listing.call_args.args[0] == ALIGNMENT_CATALOG["ru"]["hf_repo"]
-    assert listing.call_args.kwargs.get("token") == "hf_test"
+    assert listing.call_args.kwargs.get("token") is False
     assert sorted(captured["allow_patterns"]) == sorted([
         "config.json", "preprocessor_config.json", "vocab.json", "special_tokens_map.json", "pytorch_model.bin",
     ])

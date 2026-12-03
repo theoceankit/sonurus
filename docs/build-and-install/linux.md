@@ -75,9 +75,8 @@ EOF
 
 1. Start **Sonorus** from the menu, or `~/Applications/Sonorus.AppImage` from a terminal (the
    terminal shows `[backend] ready in … ms`). The main screen opens right away — there is no setup step.
-2. **Settings → API Keys**: enter a HuggingFace token (needed to download the diarization model,
-   see [Setup → HuggingFace token](../environment/setup.md#huggingface-token)).
-3. **Settings → Models**: download a Whisper model and the diarization model.
+2. **Settings → Models**: download a Whisper model. The diarization model comes with the app; no
+   HuggingFace account or token is needed.
 
 After that, transcription works offline on the CPU. With an NVIDIA GPU (driver 570 or newer), **Settings →
 GPU acceleration** downloads the CUDA build of PyTorch once and the app restarts its backend to use it

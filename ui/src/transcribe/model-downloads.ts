@@ -3,7 +3,6 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { useApi } from '../api/ApiProvider'
 import type { ApiClient } from '../api/client'
 import { queryKeys } from '../api/queries'
-import { settingsStore } from '../platform/settings'
 import { downloadFailure, type DownloadFailure } from './download-errors'
 
 // The model downloads of the app: one per model, whoever starts it, so every screen
@@ -28,8 +27,7 @@ export type ModelDownloads = {
   version(): number
 }
 
-// readToken: the HuggingFace token of the settings, for gated models.
-export function createModelDownloads(api: ApiClient, readToken: () => Promise<string | null>): ModelDownloads {
+export function createModelDownloads(api: ApiClient): ModelDownloads {
   const running = new Map<string, Entry>()
   const outcomes = new Map<string, DownloadOutcome>()
   const failures = new Map<string, DownloadFailure>()
@@ -64,7 +62,7 @@ export function createModelDownloads(api: ApiClient, readToken: () => Promise<st
       failures.delete(modelId)
       notify(modelId)
       try {
-        const jobId = await api.startModelDownload(modelId, await readToken())
+        const jobId = await api.startModelDownload(modelId)
         // Cancelled before the backend answered: stop the job it started, unless a
         // newer download of the model has begun: the backend gives that one the same job.
         if (running.get(modelId) !== entry) {
@@ -106,14 +104,12 @@ export function createModelDownloads(api: ApiClient, readToken: () => Promise<st
   }
 }
 
-const readHfToken = async () => (await settingsStore().read()).hfToken || null
-
 // One store per client: the app has one, each story and test its own.
 const stores = new WeakMap<ApiClient, ModelDownloads>()
 
 export function modelDownloadsFor(api: ApiClient): ModelDownloads {
   let store = stores.get(api)
-  if (!store) stores.set(api, store = createModelDownloads(api, readHfToken))
+  if (!store) stores.set(api, store = createModelDownloads(api))
   return store
 }
 

@@ -179,11 +179,12 @@ def test_list_models_contains_all_model_ids(tmp_path):
 
 
 def test_list_models_installed_false_when_nothing_on_disk(tmp_path):
-    """All entries show installed=False when no models are on disk."""
+    """All downloadable entries show installed=False when no models are on disk;
+    the diarization model ships with the app."""
     svc = make_service(tmp_path)
     result = svc.list_models()
     for entry in result:
-        assert entry["installed"] is False, f"{entry['id']} should not be installed"
+        assert entry["installed"] is (entry["id"] == "diarize"), f"{entry['id']}"
 
 
 def test_list_models_installed_reflects_disk_state(tmp_path):
@@ -355,7 +356,7 @@ def _incomplete_snapshot(repo, cache_dir, **_kw):
     (cache / "blobs" / "abc.incomplete").write_bytes(b"partial")
 
 
-@pytest.mark.parametrize("model_id", ["tiny", "diarize", "ru"])
+@pytest.mark.parametrize("model_id", ["tiny", "ru"])
 def test_download_that_leaves_the_model_incomplete_fails(tmp_path, model_id):
     from unittest.mock import patch
     from app.services.model_service import ModelDownloadError
@@ -398,7 +399,7 @@ def test_run_download_passes_on_the_code_of_the_worker():
     from app.services.model_service import ModelDownloadError, _run_download
     with pytest.raises(ModelDownloadError, match="GatedRepoError") as raised:
         _run_download({}, cancel_event=threading.Event(), worker=download_workers.gated_worker, in_subprocess=True)
-    assert raised.value.code == "no_token"
+    assert raised.value.code == "failed"
 
 
 def test_run_download_without_a_code_from_the_worker_is_failed():
@@ -415,7 +416,7 @@ def test_run_download_in_process_gives_the_code_too(monkeypatch):
     monkeypatch.setattr(model_service, "_snapshot", lambda kwargs: (_ for _ in ()).throw(_http_error("GatedRepoError", 403)))
     with pytest.raises(model_service.ModelDownloadError) as raised:
         model_service._run_download({}, cancel_event=threading.Event(), in_subprocess=False)
-    assert raised.value.code == "no_access"
+    assert raised.value.code == "failed"
 
 
 # Stand-ins named as huggingface_hub, requests and httpx name theirs: the conftest
@@ -436,13 +437,15 @@ def _http_error(name: str, status: int | None):
     return exc
 
 
+# No token is ever sent: a repo the Hub does not let the app read is a failed
+# download like any other.
 @pytest.mark.parametrize("exc, code", [
-    (_http_error("GatedRepoError", 401), "no_token"),
-    (_http_error("RepositoryNotFoundError", 401), "no_token"),
-    (_http_error("HfHubHTTPError", 401), "no_token"),
-    (_http_error("GatedRepoError", 403), "no_access"),
-    (_http_error("HfHubHTTPError", 403), "no_access"),
-    (_http_error("GatedRepoError", None), "no_access"),
+    (_http_error("GatedRepoError", 401), "failed"),
+    (_http_error("RepositoryNotFoundError", 401), "failed"),
+    (_http_error("HfHubHTTPError", 401), "failed"),
+    (_http_error("GatedRepoError", 403), "failed"),
+    (_http_error("HfHubHTTPError", 403), "failed"),
+    (_http_error("GatedRepoError", None), "failed"),
     (_named("LocalEntryNotFoundError", _named("EntryNotFoundError", OSError))("offline"), "network"),
     (_named("OfflineModeIsEnabled", ConnectionError)("offline"), "network"),
     (_named("ConnectionError", _named("RequestException", OSError))("refused"), "network"),
@@ -613,22 +616,11 @@ def test_download_retries_through_xet_when_the_server_refuses(tmp_path, model_id
     assert svc.is_installed(model_id) is True
 
 
-def test_diarization_retries_each_repo_through_xet(tmp_path):
-    from unittest.mock import patch
-    from app.services.model_service import DIARIZATION_CATALOG
-    svc = ModelService(tmp_path / "whisper")
-    attempts = []
-    with patch("app.services.model_service.huggingface_hub.snapshot_download",
-               side_effect=_snapshot_refusing_plain(attempts)):
-        svc.download_model("diarize")
-    repos = DIARIZATION_CATALOG["diarize"]["hf_repos"]
-    assert [(repo, xet) for repo, xet, _partial in attempts] == [(r, x) for r in repos for x in (False, True)]
-    assert svc.is_installed("diarize") is True
 
 
 @pytest.mark.parametrize("error, code", [
-    (_http_error("HfHubHTTPError", 401), "no_token"),
-    (_http_error("GatedRepoError", 403), "no_access"),
+    (_http_error("HfHubHTTPError", 401), "failed"),
+    (_http_error("GatedRepoError", 403), "failed"),
     (_named("ConnectionError", _named("RequestException", OSError))("refused"), "network"),
     (OSError("disk full"), "failed"),
 ])
@@ -660,7 +652,7 @@ def test_download_through_xet_that_fails_too_reports_that_failure(tmp_path):
         with pytest.raises(model_service.ModelDownloadError) as raised:
             svc.download_model("tiny")
     assert attempts == [False, True]
-    assert raised.value.code == "no_token"
+    assert raised.value.code == "failed"
     assert svc.is_installed("tiny") is False
 
 
@@ -704,20 +696,10 @@ def _recording_listing(calls):
     return listing
 
 
-@pytest.mark.parametrize("model_id", ["tiny", "diarize", "ru"])
-def test_download_uses_the_token_of_the_request(tmp_path, monkeypatch, model_id):
-    from unittest.mock import patch
-    monkeypatch.setenv("HF_TOKEN", "hf_from_environment")
-    calls = []
-    with patch("app.services.model_service.huggingface_hub.snapshot_download", side_effect=_recording_snapshot(calls)), \
-         patch("app.services.model_service.huggingface_hub.list_repo_files", side_effect=_recording_listing(calls)):
-        ModelService(tmp_path / "whisper").download_model(model_id, hf_token="hf_from_request")
-    assert calls and all(token == "hf_from_request" for _call, token in calls)
-
-
-@pytest.mark.parametrize("model_id", ["tiny", "diarize", "ru"])
-def test_download_without_a_token_uses_no_credentials(tmp_path, monkeypatch, model_id):
-    """token=False keeps huggingface_hub from reading HF_TOKEN or a saved login."""
+@pytest.mark.parametrize("model_id", ["tiny", "ru"])
+def test_download_uses_no_credentials(tmp_path, monkeypatch, model_id):
+    """Every model the app downloads is public: token=False keeps huggingface_hub
+    from sending HF_TOKEN or a saved login."""
     from unittest.mock import patch
     monkeypatch.setenv("HF_TOKEN", "hf_from_environment")
     calls = []
@@ -727,32 +709,13 @@ def test_download_without_a_token_uses_no_credentials(tmp_path, monkeypatch, mod
     assert calls and all(token is False for _call, token in calls)
 
 
-def test_download_progress_asks_the_size_with_the_token_of_the_request(tmp_path, monkeypatch):
-    import threading
-    from unittest.mock import patch
-    monkeypatch.setenv("HF_TOKEN", "hf_from_environment")
-    asked = threading.Event()
-    tokens = []
-
-    def model_info(repo, **kw):
-        tokens.append(kw.get("token"))
-        asked.set()
-        raise ConnectionError("offline")  # the catalog size stands in
-
-    record = _recording_snapshot([])
-
-    def snapshot(repo, cache_dir, **kw):
-        assert asked.wait(5), "the progress never asked the size"
-        record(repo, cache_dir, **kw)
-
-    with patch("app.services.model_service.huggingface_hub.model_info", side_effect=model_info), \
-         patch("app.services.model_service.huggingface_hub.snapshot_download", side_effect=snapshot):
-        ModelService(tmp_path / "whisper").download_model("tiny", on_progress=lambda _e: None, hf_token="hf_from_request")
-    assert tokens == ["hf_from_request"]
+def test_download_takes_no_token():
+    import inspect
+    assert "hf_token" not in inspect.signature(ModelService.download_model).parameters
 
 
-@pytest.mark.parametrize("model_id", ["tiny", "diarize", "ru"])
-def test_size_without_a_token_uses_no_credentials(tmp_path, monkeypatch, model_id):
+@pytest.mark.parametrize("model_id", ["tiny", "ru"])
+def test_size_uses_no_credentials(tmp_path, monkeypatch, model_id):
     from unittest.mock import patch
     monkeypatch.setenv("HF_TOKEN", "hf_from_environment")
     tokens = []
@@ -762,7 +725,7 @@ def test_size_without_a_token_uses_no_credentials(tmp_path, monkeypatch, model_i
         raise ConnectionError("offline")
 
     with patch("app.services.model_service.huggingface_hub.model_info", side_effect=model_info):
-        ModelService(tmp_path / "whisper")._get_total_bytes(model_id, token=False)
+        ModelService(tmp_path / "whisper")._get_total_bytes(model_id)
     assert tokens and all(token is False for token in tokens)
 
 

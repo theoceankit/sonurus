@@ -10,8 +10,8 @@ from fastapi.responses import JSONResponse
 
 import app.config as config
 from app.api.dependencies import get_transcription_queue
-from app.api.schemas import DownloadRequest, ModelInfo, ModelsFolder
-from app.services.model_service import ModelDownloadError, ModelService, WHISPER_CATALOG, DIARIZATION_CATALOG, ALIGNMENT_CATALOG
+from app.api.schemas import ModelInfo, ModelsFolder
+from app.services.model_service import BundledModelError, ModelDownloadError, ModelService, WHISPER_CATALOG, DIARIZATION_CATALOG, ALIGNMENT_CATALOG
 from app.logger import get_logger
 
 log = get_logger("models")
@@ -73,7 +73,7 @@ def shutdown_executor():
 
 
 def _make_service() -> ModelService:
-    return ModelService(config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR)
+    return ModelService(config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR)
 
 
 @router.get("/models", response_model=list[ModelInfo])
@@ -89,11 +89,12 @@ def models_folder():
 
 @router.delete("/models/{model_id}")
 def delete_model(model_id: str, queue=Depends(get_transcription_queue)):
+    if model_id in DIARIZATION_CATALOG:
+        return JSONResponse({"detail": str(BundledModelError(model_id))}, status_code=400)
     running = queue.running_job()
-    # The running job has loaded these files; it may still need them (e.g. the
-    # diarization model late in the pipeline). Its alignment model is known only
-    # for an explicit language.
-    in_use = (running["whisper_model"], running["language"], *(("diarize",) if running["diarize"] else ())) if running else ()
+    # The running job has loaded these files; it may still need them. Its
+    # alignment model is known only for an explicit language.
+    in_use = (running["whisper_model"], running["language"]) if running else ()
     if model_id in in_use:
         return JSONResponse({"detail": "In use by the running transcription"}, status_code=409)
     try:
@@ -106,12 +107,14 @@ def delete_model(model_id: str, queue=Depends(get_transcription_queue)):
 
 
 @router.post("/models/{model_id}/download")
-async def download_model(model_id: str, body: DownloadRequest = DownloadRequest()):
+async def download_model(model_id: str):
     svc = _make_service()
     try:
         svc.is_installed(model_id)
     except ValueError:
         return JSONResponse({"detail": f"Unknown model '{model_id}'"}, status_code=422)
+    if model_id in DIARIZATION_CATALOG:
+        return JSONResponse({"detail": str(BundledModelError(model_id))}, status_code=400)
 
     with _running_lock:
         running = _running_downloads.get(model_id)
@@ -124,13 +127,12 @@ async def download_model(model_id: str, body: DownloadRequest = DownloadRequest(
         _download_jobs[job_id] = q
         _cancel_events[job_id] = cancel_event
         _running_downloads[model_id] = job_id
-    hf_token = body.hf_token or None
 
     def _run():
         log.info(f"Download started: {model_id} (job {job_id})")
         try:
             service = _make_service()
-            service.download_model(model_id, cancel_event=cancel_event, on_progress=q.put, hf_token=hf_token)
+            service.download_model(model_id, cancel_event=cancel_event, on_progress=q.put)
             q.put({"type": "done"})
             log.info(f"Download complete: {model_id}")
         except CancelledError:

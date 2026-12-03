@@ -1182,11 +1182,6 @@ export interface components {
             /** Transcripts */
             transcripts: number;
         };
-        /** DownloadRequest */
-        DownloadRequest: {
-            /** Hf Token */
-            hf_token?: string | null;
-        };
         /**
          * EventsConnectedEvent
          * @description WS /ws/events: the first message, once the socket hears every event. What
@@ -2030,7 +2025,7 @@ export interface components {
          * TranscribeRequest
          * @description POST /queue/jobs. language null or "auto" = auto-detect; no title =
          *     the file name without its extension. diarize false = no speakers, and
-         *     neither the diarization model nor a token is needed.
+         *     the diarization model is not used.
          */
         TranscribeRequest: {
             /** Audio Path */
@@ -2100,9 +2095,12 @@ export interface components {
         };
         /**
          * TranscriptionModelInfo
-         * @description GET /models: a Whisper or diarization model of the catalog.
+         * @description GET /models: a Whisper or diarization model of the catalog. bundled: part
+         *     of the app (the diarization model), never downloaded or deleted.
          */
         TranscriptionModelInfo: {
+            /** Bundled */
+            bundled: boolean;
             /** Id */
             id: string;
             /** Installed */
@@ -2682,11 +2680,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["DownloadRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

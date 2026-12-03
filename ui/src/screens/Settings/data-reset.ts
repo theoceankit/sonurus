@@ -2,9 +2,9 @@ import type { DataResetSummary } from '../../api/types'
 import type { ElectronSettings } from '../../platform/electron-api'
 
 // Reset to defaults: every preference back to its default, except what is not a
-// preference: the HuggingFace token and the recordings opened last.
+// preference: the recordings opened last.
 export function defaultSettingsPatch(defaults: ElectronSettings): Partial<ElectronSettings> {
-  const { hfToken: _token, recentTranscriptIds: _recent, ...preferences } = defaults
+  const { recentTranscriptIds: _recent, ...preferences } = defaults
   return structuredClone(preferences)
 }
 

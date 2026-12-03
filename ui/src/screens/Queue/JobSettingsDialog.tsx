@@ -69,7 +69,6 @@ export function JobSettingsDialog({
             available={diarizeAvailable}
             disabled={saving}
             onChange={diarize => onChange({ ...form, diarize })}
-            onOpenSettings={onOpenSettings}
           />
           {refusal && <RefusalNote refusal={refusal} onOpenSettings={onOpenSettings} />}
         </Stack>

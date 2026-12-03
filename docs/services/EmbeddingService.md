@@ -6,7 +6,7 @@ sidebar_position: 1
 
 `EmbeddingService` extracts speaker embeddings from audio using diarization output.
 
-The model is WeSpeaker ResNet34-LM (256 values per embedding) — the embedding model of the diarization pipeline itself, read from the `embedding` subfolder of `pyannote/speaker-diarization-community-1`, which the diarization download already brings. No other repo is needed and nothing is fetched at run time (`config.EMBEDDING_REPO`, `EMBEDDING_SUBFOLDER`).
+The model is WeSpeaker ResNet34-LM (256 values per embedding) — the embedding model of the diarization pipeline itself, read from the `embedding` subfolder of `pyannote/speaker-diarization-community-1`, which ships with the app in `models/speaker-diarization-community-1` (`app/diarization_model.py`). No other model is needed and nothing is downloaded (`config.EMBEDDING_SUBFOLDER`). These are the files earlier versions downloaded from the Hub at the same revision, so `EMBEDDING_MODEL_ID` is unchanged and stored voices stay comparable.
 
 Converts speech segments into voice vector representations (`np.array`) used for:
 - matching speakers within a session
@@ -58,9 +58,9 @@ diarize_segments — DataFrame: start | end | speaker
 
 ## Methods
 
-### `__init__(device, sample_rate=EMBEDDING_SAMPLE_RATE, min_duration=EMBEDDING_MIN_DURATION, models_dir=MODELS_DIR)`
+### `__init__(device, sample_rate=EMBEDDING_SAMPLE_RATE, min_duration=EMBEDDING_MIN_DURATION)`
 
-Initialises the service and loads WeSpeaker ResNet34-LM with `Model.from_pretrained(EMBEDDING_REPO, subfolder="embedding", cache_dir=models_dir / "hf")`, wrapped in `Inference(window="whole")`: one embedding per audio slice. A model that cannot be loaded raises `RuntimeError`.
+Initialises the service and loads WeSpeaker ResNet34-LM with `Model.from_pretrained(<model folder>, subfolder="embedding")`, wrapped in `Inference(window="whole")`: one embedding per audio slice. A model folder without its files (a broken installation) raises `DiarizationModelMissingError` before anything loads; a model that cannot be loaded raises `RuntimeError`.
 
 **Parameters:**
 - `device` — torch device (`cuda` / `cpu`)

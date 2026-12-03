@@ -21,9 +21,10 @@ npm ci
 npm --prefix ui ci && npm run build:ui
 ```
 
-Downloading the gated PyAnnote diarization model needs a HuggingFace token with access to it, entered in
-Settings → API Keys. The UI sends it with each download request, also to a backend started with uvicorn;
-the backend reads no `.env` and no `HF_TOKEN`. Transcription itself runs offline.
+The PyAnnote diarization model ships in the repository (`models/speaker-diarization-community-1`, with
+its `LICENSE`, `NOTICE` and `SHA256SUMS`; see `app/diarization_model.py`), so no HuggingFace account or
+token is needed: the backend downloads only public models, without credentials, and reads no `.env`
+and no `HF_TOKEN`. Transcription itself runs offline.
 
 Unit tests need none of the ML libraries or a token — see [Tests](#tests).
 
@@ -177,4 +178,5 @@ App rules:
   change. Docs describe how the system works; planned work, open bugs and ideas do not go in
   `docs/` — known limitations with workarounds go in `docs/known-issues.md`.
 - **Never commit** `.env`, `opencode.json` or other local tool configs, model weights, recordings or
-  databases.
+  databases. The one exception is the diarization model the app ships,
+  `models/speaker-diarization-community-1/` (with its `LICENSE`, `NOTICE` and `SHA256SUMS`).

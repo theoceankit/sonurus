@@ -103,3 +103,11 @@ def _isolated_app_settings(tmp_path_factory):
     app.dependency_overrides[get_app_settings] = lambda: settings
     yield
     app.dependency_overrides.pop(get_app_settings, None)
+
+
+@pytest.fixture
+def broken_diarization_model(tmp_path_factory, monkeypatch):
+    """An installation without the diarization model the app ships
+    (app/diarization_model.py): its folder is gone."""
+    import app.diarization_model as diarization_model
+    monkeypatch.setattr(diarization_model, "DIARIZATION_MODEL_DIR", tmp_path_factory.mktemp("no-model") / "gone")

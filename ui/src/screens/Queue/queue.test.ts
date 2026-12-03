@@ -45,7 +45,7 @@ describe('job card', () => {
     expect(failed({ error_code: 'whisper_model_missing', error: 'Whisper model "tiny" is not installed. Download it in Settings.' }))
       .toBe('Whisper model "tiny" is not installed')
     expect(failed({ error_code: 'whisper_model_missing' })).toBe('Whisper model is not installed')
-    expect(failed({ error_code: 'diarization_model_missing' })).toBe('Diarization model is not installed')
+    expect(failed({ error_code: 'diarization_model_missing' })).toBe('Diarization model is missing, reinstall Sonorus')
   })
 
   test('a language without an alignment model is named; there is nothing to download', () => {

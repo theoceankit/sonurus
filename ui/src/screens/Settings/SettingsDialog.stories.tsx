@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { GpuStatus } from '../../api/types'
 import { Button } from '../../components/Button/Button'
-import { waitFor } from '../Editor/story-helpers'
 import { SettingsDialog, type SettingsDialogProps } from './SettingsDialog'
 import { SettingsProvider, useSettingsDialog } from './SettingsProvider'
 import type { SettingsSection } from './sections'
@@ -57,12 +56,12 @@ export const Models: Story = { args: { section: 'models' }, decorators: [withSet
 
 export const ModelsNothingInstalled: Story = { args: { section: 'models' }, parameters: { api: { noModels: true, downloadStepMs: 1500 } } }
 
-export const ModelsWithoutDiarization: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small'] } } }
+// A broken installation without the diarization model the app ships: the hint says to reinstall.
+export const ModelsBrokenInstall: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small'], brokenInstall: true } } }
 
 // Download any model to see its row fail with the backend's reason and Retry.
 export const ModelsDownloadFails: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small', 'diarize'], downloadStepMs: 300, downloadFails: true } } }
-export const ModelsDownloadNeedsToken: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small'], downloadStepMs: 300, downloadFails: 'no_token' } } }
-export const ModelsDownloadNoAccess: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small'], downloadStepMs: 300, downloadFails: 'no_access' } } }
+export const ModelsDownloadDidNotFinish: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small', 'diarize'], downloadStepMs: 300, downloadFails: 'failed' } } }
 
 // .models clicked: the file manager could not open the folder, said in a toast.
 export const ModelsFolderDoesNotOpen: Story = {
@@ -128,8 +127,6 @@ export const GpuTooOld: Story = gpuStory({ blocked_reason: 'gpu_too_old', gpu: {
 export const GpuNoNvidia: Story = gpuStory({ blocked_reason: 'no_nvidia', gpu: null })
 export const GpuDevelopmentBuild: Story = gpuStory({ blocked_reason: 'not_packaged', cuda_available: true, device: 'cuda', torch: '2.8.0+cu128' })
 
-export const ApiKeys: Story = { args: { section: 'apiKeys' }, decorators: [withSettings({ hfToken: 'hf_storybookExampleToken' })] }
-
 export const IntegrationsOff: Story = { args: { section: 'integrations' } }
 export const IntegrationsOn: Story = { args: { section: 'integrations' }, parameters: { api: { overrides: { getMcpEnabled: async () => true } } } }
 // The backend did not take the switch: it goes back, with a toast.
@@ -137,15 +134,6 @@ export const IntegrationsSwitchFails: Story = {
   args: { section: 'integrations' },
   parameters: { api: { overrides: { setMcpEnabled: async () => { throw new Error('Backend error') } } } },
 }
-
-// The token shown: the eye button has been clicked, and its eye is open.
-export const ApiKeysTokenShown: Story = {
-  args: { section: 'apiKeys' },
-  decorators: [withSettings({ hfToken: 'hf_storybookExampleToken' })],
-  play: async () => { (await waitFor(() => document.querySelector('button[aria-label="Show token"]'))).click() },
-}
-
-export const ApiKeysEmpty: Story = { args: { section: 'apiKeys' } }
 
 export const Export: Story = { args: { section: 'export' } }
 

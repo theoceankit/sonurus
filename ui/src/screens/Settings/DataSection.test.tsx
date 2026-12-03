@@ -22,7 +22,7 @@ async function setup(options: FixtureOptions = {}) {
   const setZoom = vi.fn(async () => {})
   const bridge = createMockElectronAPI({ setZoom })
   await bridge.writeSettings({
-    ...DEFAULT_SETTINGS, scale: 150, transcribeLang: 'de', transcribeModel: 'small', transcribeModelHistory: ['small'], hfToken: 'hf_kept', recentTranscriptIds: [3, 1],
+    ...DEFAULT_SETTINGS, scale: 150, transcribeLang: 'de', transcribeModel: 'small', transcribeModelHistory: ['small'], recentTranscriptIds: [3, 1],
   })
   vi.stubGlobal('electronAPI', bridge)
   render(<ApiProvider client={client}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
@@ -37,7 +37,7 @@ async function openData() {
 }
 const confirmDialog = () => screen.queryByRole('alertdialog')
 
-test('Reset asks over Settings, then puts every preference back but the token and the recent recordings', async () => {
+test('Reset asks over Settings, then puts every preference back but the recent recordings', async () => {
   const { bridge, client, setZoom } = await setup()
   await client.setHandleFormat('f.last')
   await client.setMcpEnabled(true)
@@ -45,11 +45,12 @@ test('Reset asks over Settings, then puts every preference back but the token an
   await openData()
   await userEvent.click(within(settings()).getByRole('button', { name: 'Reset' }))
   const confirm = await screen.findByRole('alertdialog', { name: 'Reset preferences?' })
-  expect(confirm.textContent).toContain('your HuggingFace token are kept')
+  expect(confirm.textContent).toContain('Transcripts, downloaded models and recordings are kept.')
+  expect(confirm.textContent).not.toMatch(/token/i)
   await userEvent.click(within(confirm).getByRole('button', { name: 'Reset' }))
   await waitFor(() => expect(confirmDialog()).toBeNull())
   expect(await screen.findByText('Preferences reset to defaults.')).toBeTruthy()
-  expect(await bridge.readSettings()).toEqual({ ...DEFAULT_SETTINGS, hfToken: 'hf_kept', recentTranscriptIds: [3, 1] })
+  expect(await bridge.readSettings()).toEqual({ ...DEFAULT_SETTINGS, recentTranscriptIds: [3, 1] })
   expect(setZoom).toHaveBeenLastCalledWith(1)
   expect(await client.getHandleFormat()).toBe('first.last')
   expect(await client.getMcpEnabled()).toBe(false)

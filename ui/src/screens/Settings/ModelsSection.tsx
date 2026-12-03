@@ -14,19 +14,10 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { useModelDelete } from './model-delete-action'
 import { useModelDownloads, type ModelDownloads } from '../../transcribe/model-downloads'
 import { modelState, settingsModelHint } from '../../transcribe/models'
-import { downloadFailureText, type DownloadFailure } from '../../transcribe/download-errors'
-import { useSettingsDialog } from './SettingsProvider'
+import { downloadFailureText } from '../../transcribe/download-errors'
 import styles from './Settings.module.css'
 
 type TranscriptionModel = Extract<ModelInfo, { kind: 'whisper' | 'diarization' }>
-
-// Why a download failed, with a link to API Keys where the token is the reason.
-function DownloadFailureText({ failure }: { failure: DownloadFailure }) {
-  const settingsDialog = useSettingsDialog()
-  const { text, apiKeys } = downloadFailureText(failure)
-  if (!apiKeys) return <>{text}</>
-  return <>{text}{' '}<button type="button" className={styles.link} onClick={() => settingsDialog.open('apiKeys')}>API Keys</button>.</>
-}
 
 // What a row shows of a model: installed per GET /models, downloading or failed per
 // the downloads of the app (GET /models knows of neither).
@@ -35,7 +26,7 @@ export function rowState(installed: boolean, modelId: string, downloads: ModelDo
   const download = downloads.download(modelId)
   if (download) return { state: 'downloading', pct: download.pct }
   const failure = downloads.failure(modelId)
-  return failure ? { state: 'failed', error: <DownloadFailureText failure={failure} /> } : { state: 'available' }
+  return failure ? { state: 'failed', error: downloadFailureText(failure) } : { state: 'available' }
 }
 
 export function Loading({ models }: { models: ReturnType<typeof useModels> }) {
@@ -78,7 +69,6 @@ export function ModelsSection() {
   const models = useModels()
   const settings = useSettings()
   const downloads = useModelDownloads()
-  const settingsDialog = useSettingsDialog()
   const deletion = useModelDelete()
   const confirmation = useLingering(deletion.toConfirm)
   if (!models.data || !settings) return <Loading models={models} />
@@ -94,7 +84,10 @@ export function ModelsSection() {
         name={model.name}
         // The size and the speed; a model without a speed of its own (diarization) shows "—".
         meta={[model.size, model.speed].filter(item => item && item !== '—')}
-        {...rowState(model.installed, model.id, downloads)}
+        // A bundled model (diarization) comes with the app: its row is installed and built in.
+        // Only a broken installation lacks it, which the hint over the cards says.
+        {...(model.bundled ? { state: 'installed' as const } : rowState(model.installed, model.id, downloads))}
+        builtIn={model.bundled}
         selected={isDefault}
         onDownload={() => void downloads.start(model.id)}
         onCancel={() => void downloads.cancel(model.id)}
@@ -120,12 +113,7 @@ export function ModelsSection() {
       </SectionCard>
       <SectionCard
         title="Speaker diarization"
-        description={(
-          <>
-            Tells the speakers apart. Without it recordings are transcribed with no speakers. Its download needs a HuggingFace token, set in{' '}
-            <button type="button" className={styles.link} onClick={() => settingsDialog.open('apiKeys')}>API Keys</button>.
-          </>
-        )}
+        description="Tells the speakers apart and recognizes their voices in other recordings. It comes with Sonorus: nothing to download."
       >
         {rows.filter(model => model.kind === 'diarization').map(row)}
       </SectionCard>

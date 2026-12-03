@@ -49,6 +49,24 @@ test('opens from the titlebar on General, with the sections at the side and the 
   expect(await within(settings).findByText('Sonorus 0.3.0')).toBeTruthy()
 })
 
+test('Third-party components under the version opens its page in the browser', async () => {
+  const { bridge } = await setup()
+  const open = vi.spyOn(bridge, 'openThirdPartyComponents')
+  const settings = await openSettings()
+  await userEvent.click(within(settings).getByRole('button', { name: 'Third-party components' }))
+  expect(open).toHaveBeenCalledOnce()
+})
+
+test('there is no section for credentials, and a token an earlier version saved is ignored', async () => {
+  // Not a setting any more: the file of an earlier version still has it.
+  await setup({}, { hfToken: 'hf_saved_by_0_3_3' } as Partial<ElectronSettings>)
+  const settings = await openSettings()
+  const tabs = within(settings).getAllByRole('tab').map(tab => tab.textContent)
+  expect(tabs).not.toContain('API Keys')
+  expect(tabs).not.toContain('Credentials')
+  expect(settings.textContent).not.toMatch(/token/i)
+})
+
 test('Escape and the close button close it', async () => {
   await setup()
   await openSettings()
@@ -84,7 +102,7 @@ test('a language without its alignment model says so; Download starts it, with t
   expect(notice.textContent).toContain('Alignment model for Czech is not installed')
   const start = vi.spyOn(client, 'startModelDownload')
   await userEvent.click(within(notice).getByRole('button', { name: 'Download (~1.3 GB)' }))
-  expect(start).toHaveBeenCalledWith('cs', null)
+  expect(start).toHaveBeenCalledWith('cs')
   const status = () => within(settings).getByRole('status')
   await waitFor(() => expect(status().textContent).toContain('downloading 0%'))
   const cancel = vi.spyOn(client, 'cancelModelDownload')

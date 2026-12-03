@@ -1,6 +1,6 @@
 """A recording transcribed without diarization: no speakers, no diarization
 model or token needed, nothing written to speaker memory."""
-import shutil
+from pathlib import Path
 import sqlite3
 import threading
 from unittest.mock import MagicMock, patch
@@ -20,7 +20,7 @@ from app.services import service_factory
 from app.services.commit_service import CommitService
 from app.services.job_store import JobStore
 from app.services.model_service import (
-    ALIGNMENT_CATALOG, DIARIZATION_CATALOG, WHISPER_CATALOG, ModelService, require_job_models,
+    ALIGNMENT_CATALOG, WHISPER_CATALOG, ModelService, require_job_models,
 )
 from app.services.speaker_memory_service import SpeakerMemoryService
 from app.services.transcript_storage_service import TranscriptStorageService
@@ -42,10 +42,10 @@ def _install(root, repo):
 
 
 @pytest.fixture
-def api(tmp_path):
-    saved = (config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR)
+def api(tmp_path, broken_diarization_model):
+    """An installation without the diarization model (a broken one: the app ships it)."""
+    saved = (config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR)
     config.WHISPER_MODELS_DIR = tmp_path / "whisper"
-    config.HF_MODELS_DIR = tmp_path / "hf"
     config.ALIGNMENT_MODELS_DIR = tmp_path / "alignment"
     config.RECORDINGS_DIR = tmp_path / "data" / "recordings"
     _install(config.WHISPER_MODELS_DIR, WHISPER_CATALOG["small"]["hf_repo"])
@@ -64,7 +64,7 @@ def api(tmp_path):
     yield TestClient(app), queue, str(audio), db
     queue.stop_worker()
     app.dependency_overrides.clear()
-    (config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR) = saved
+    (config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR) = saved
 
 
 def _job(client, audio, **body):
@@ -81,38 +81,33 @@ def test_a_job_without_diarization_needs_no_diarization_model(api):
     assert r.json()["diarize"] is False
 
 
-def test_turning_diarization_on_needs_the_model(api):
+def test_turning_diarization_on_needs_the_model(api, monkeypatch):
+    import app.diarization_model as diarization_model
     client, _, audio, _ = api
     job = _job(client, audio, diarize=False).json()
     r = client.patch(f"/queue/jobs/{job['id']}", json={"diarize": True})
     assert r.status_code == 400 and r.json()["code"] == "diarization_model_missing"
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        _install(config.HF_MODELS_DIR, repo)
+    shipped = Path(__file__).resolve().parents[1] / "models" / "speaker-diarization-community-1"
+    monkeypatch.setattr(diarization_model, "DIARIZATION_MODEL_DIR", shipped)
     assert client.patch(f"/queue/jobs/{job['id']}", json={"diarize": True}).json()["diarize"] is True
 
 
 def test_a_failed_job_turned_off_can_be_retried_without_the_model(api):
     client, queue, audio, _ = api
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        _install(config.HF_MODELS_DIR, repo)
-    job = _job(client, audio).json()
-    queue._store.update(job["id"], status="failed", error="gone", error_code="diarization_model_missing")
-    shutil.rmtree(config.HF_MODELS_DIR)
+    job = _job(client, audio, diarize=False).json()
+    queue._store.update(job["id"], status="failed", error="gone", error_code="diarization_model_missing",
+                        diarize=True)
     assert client.post(f"/queue/jobs/{job['id']}/retry").status_code == 400
     assert client.patch(f"/queue/jobs/{job['id']}", json={"diarize": False}).status_code == 200
     r = client.post(f"/queue/jobs/{job['id']}/retry")
     assert r.status_code == 200 and r.json()["diarize"] is False
 
 
-def test_the_diarization_model_can_be_deleted_under_a_job_that_does_not_use_it(api):
+def test_the_diarization_model_is_never_deleted(api):
     client, queue, audio, _ = api
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        _install(config.HF_MODELS_DIR, repo)
     running = {"whisper_model": "small", "language": "en", "diarize": True}
     with patch.object(queue, "running_job", return_value=running):
-        assert client.delete("/models/diarize").status_code == 409
-    with patch.object(queue, "running_job", return_value={**running, "diarize": False}):
-        assert client.delete("/models/diarize").status_code == 200
+        assert client.delete("/models/diarize").status_code == 400
 
 
 def test_the_mode_survives_a_new_store(tmp_path):

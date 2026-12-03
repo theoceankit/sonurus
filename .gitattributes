@@ -1,0 +1,2 @@
+# Bytes of the bundled diarization model stay as published: SHA256SUMS checks them.
+models/speaker-diarization-community-1/** -text

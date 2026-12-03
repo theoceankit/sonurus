@@ -265,7 +265,7 @@ describe('getWaveform', () => {
 describe('listModels', () => {
   test('asks GET /models and answers the catalog as it is', async () => {
     const models = [
-      { id: 'small', kind: 'whisper', name: 'Whisper Small', size: '244 MB', speed: '', installed: true },
+      { id: 'small', kind: 'whisper', bundled: false, name: 'Whisper Small', size: '244 MB', speed: '', installed: true },
       { id: 'ru', kind: 'alignment', installed: false, size: '~1.3 GB' },
     ]
     const { client, sent } = setup(() => json(models))
@@ -275,10 +275,10 @@ describe('listModels', () => {
 })
 
 describe('model downloads', () => {
-  test('a download starts with the token and answers its job', async () => {
+  test('a download starts with no body and answers its job', async () => {
     const { client, sent } = setup(() => json({ job_id: 'j1' }))
-    await expect(client.startModelDownload('cs', 'hf_x')).resolves.toBe('j1')
-    expect(sent).toEqual([{ url: 'http://localhost:8000/models/cs/download', method: 'POST', body: { hf_token: 'hf_x' } }])
+    await expect(client.startModelDownload('cs')).resolves.toBe('j1')
+    expect(sent).toEqual([{ url: 'http://localhost:8000/models/cs/download', method: 'POST', body: undefined }])
   })
 
   test('a cancel asks to stop that job', async () => {

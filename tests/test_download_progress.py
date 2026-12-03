@@ -10,7 +10,6 @@ from snapshot_fakes import complete_snapshot
 from app.services.model_service import (
     ModelService,
     WHISPER_CATALOG,
-    DIARIZATION_CATALOG,
     _count_cache_bytes,
     _matches_allow_patterns,
     _WHISPER_ALLOW_PATTERNS,
@@ -95,7 +94,7 @@ def test_count_cache_bytes_sums_multiple_dirs(tmp_path):
 # ---------------------------------------------------------------------------
 
 def _make_service(tmp_path: Path) -> ModelService:
-    return ModelService(tmp_path / "whisper", tmp_path / "hf")
+    return ModelService(tmp_path / "whisper", tmp_path / "alignment")
 
 
 def _make_sibling(rfilename: str, size: int) -> MagicMock:
@@ -145,30 +144,8 @@ def test_get_total_bytes_falls_back_to_catalog_on_api_error(tmp_path):
     assert total == WHISPER_CATALOG["small"]["size_bytes"]
 
 
-def test_get_total_bytes_diarize_sums_the_repo_files(tmp_path):
-    svc = _make_service(tmp_path)
-
-    info = MagicMock()
-    info.siblings = [
-        _make_sibling("config.yaml", 1_000),
-        _make_sibling("segmentation/pytorch_model.bin", 6_000_000),
-        _make_sibling("embedding/pytorch_model.bin", 27_000_000),
-    ]
-
-    with patch("app.services.model_service.huggingface_hub.model_info", return_value=info) as model_info:
-        total = svc._get_total_bytes("diarize")
-
-    assert total == 1_000 + 6_000_000 + 27_000_000
-    assert [c.args[0] for c in model_info.call_args_list] == ["pyannote/speaker-diarization-community-1"]
 
 
-def test_get_total_bytes_diarize_falls_back_to_catalog_on_error(tmp_path):
-    svc = _make_service(tmp_path)
-
-    with patch("app.services.model_service.huggingface_hub.model_info", side_effect=Exception("timeout")):
-        total = svc._get_total_bytes("diarize")
-
-    assert total == DIARIZATION_CATALOG["diarize"]["size_bytes"]
 
 
 # ---------------------------------------------------------------------------
@@ -221,36 +198,6 @@ def test_download_model_no_progress_when_callback_none(tmp_path):
     assert called == []
 
 
-def test_download_diarize_emits_progress_events(tmp_path):
-    svc = _make_service(tmp_path)
-
-    total = 20_000
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        _install_bytes_in_cache(svc._hf_cache_dir(repo), total // 4)
-
-    events = []
-
-    # The poller's first event comes only after it asks for the total size: a
-    # download that ends before that leaves no progress at all, so this one
-    # lasts until the first event, however slow the machine.
-    def snapshot_until_progress(*args, **kwargs):
-        deadline = time.monotonic() + 5
-        while not any(e.get("type") == "progress" for e in events) and time.monotonic() < deadline:
-            time.sleep(0.01)
-
-    info_a = MagicMock()
-    info_a.siblings = [_make_sibling("pytorch_model.bin", total // 2)]
-    info_b = MagicMock()
-    info_b.siblings = [_make_sibling("pytorch_model.bin", total // 2)]
-
-    with patch("app.services.model_service.huggingface_hub.snapshot_download",
-               side_effect=complete_snapshot(snapshot_until_progress)):
-        with patch("app.services.model_service.huggingface_hub.model_info", side_effect=[info_a, info_b]):
-            svc.download_model("diarize", on_progress=events.append)
-
-    progress = [e for e in events if e.get("type") == "progress"]
-    assert len(progress) > 0
-    assert all("pct" in e for e in progress)
 
 
 def test_download_model_progress_pct_capped_at_99(tmp_path):

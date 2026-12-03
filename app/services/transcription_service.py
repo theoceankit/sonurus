@@ -5,6 +5,7 @@ import torch
 from pathlib import Path
 
 from app.config import MODELS_DIR, WHISPER_MODEL, WHISPER_BATCH_SIZE, WHISPER_COMPUTE_TYPE_CUDA, WHISPER_COMPUTE_TYPE_CPU
+from app.diarization_model import diarization_model_dir
 # The two errors are imported from here by the queue and the pipeline child.
 from app.services.model_service import (  # noqa: F401
     ALIGNMENT_CATALOG, AlignmentModelMissingError, LanguageNotSupportedError, ModelService, require_alignment,
@@ -147,9 +148,10 @@ class TranscriptionService:
         # whisperx imports its diarize module only when Whisper loads, and a
         # recording whose speakers are identified loads none.
         importlib.import_module("whisperx.diarize")
+        # The app's own copy, loaded from its folder: nothing is downloaded.
         diarize_model = whisperx.diarize.DiarizationPipeline(
+            model_name=str(diarization_model_dir()),
             device=self.device,
-            cache_dir=str(self.models_dir / "hf"),
         )
 
         # Segments take their speaker from the regular diarization (the

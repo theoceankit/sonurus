@@ -270,7 +270,7 @@ class RefusalResponse(BaseModel):
 class TranscribeRequest(BaseModel):
     """POST /queue/jobs. language null or "auto" = auto-detect; no title =
     the file name without its extension. diarize false = no speakers, and
-    neither the diarization model nor a token is needed."""
+    the diarization model is not used."""
     audio_path: str
     whisper_model: str | None = None
     language: str | None = None
@@ -527,9 +527,11 @@ class HighlightCommentRequest(BaseModel):
 
 
 class TranscriptionModelInfo(BaseModel):
-    """GET /models: a Whisper or diarization model of the catalog."""
+    """GET /models: a Whisper or diarization model of the catalog. bundled: part
+    of the app (the diarization model), never downloaded or deleted."""
     id: str
     installed: bool
+    bundled: bool
     name: str
     size: str
     speed: str
@@ -551,10 +553,6 @@ class ModelsFolder(BaseModel):
     """GET /models/folder: where this backend keeps every downloaded model."""
     path: str
     exists: bool
-
-
-class DownloadRequest(BaseModel):
-    hf_token: str | None = None
 
 
 class DataResetResponse(BaseModel):

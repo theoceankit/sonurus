@@ -5,11 +5,11 @@ import { NavTab } from '../../components/NavTab/NavTab'
 import { SearchField } from '../../components/SearchField/SearchField'
 import { markNotImplemented } from '../../not-implemented'
 import { ScrollBar } from '../../components/ScrollBar/ScrollBar'
+import { Stack } from '../../components/Stack/Stack'
 import { TabPanel, Tabs } from '../../components/Tabs/Tabs'
 import { AlignmentSection } from './AlignmentSection'
 import { AppearanceSection } from './AppearanceSection'
 import { AudioSection } from './AudioSection'
-import { ApiKeysSection } from './ApiKeysSection'
 import { DataSection } from './DataSection'
 import { ExportSection } from './ExportSection'
 import { GeneralSection } from './GeneralSection'
@@ -38,7 +38,6 @@ const PANELS: Record<SettingsSection, ComponentType> = {
   audio: AudioSection,
   notifications: NotificationsSection,
   gpu: GpuSection,
-  apiKeys: ApiKeysSection,
   integrations: IntegrationsSection,
   export: ExportSection,
   data: DataSection,
@@ -94,7 +93,16 @@ export function SettingsDialog({ open, section, onSectionChange, onClose, previe
         )}
         // Opening starts on the section, not on its first control.
         tabs={sections.map(entry => <NavTab key={entry.id} value={entry.id} icon={entry.icon} {...(entry.id === current.id ? { 'data-modal-start': true } : {})}>{entry.label}</NavTab>)}
-        footer={<span className={styles.version}>{version}</span>}
+        footer={(
+          <Stack gap={1}>
+            <span className={styles.version}>{version}</span>
+            {/* The attribution the licences of the bundled parts ask for: a page of the
+                documentation, which main opens in the browser (electron/links.js). */}
+            <button type="button" className={styles.thirdParty} onClick={() => void window.electronAPI?.openThirdPartyComponents()}>
+              Third-party components
+            </button>
+          </Stack>
+        )}
       >
         <div className={styles.content}>
           <TabPanel key={current.id} value={current.id} ref={setArea} className={styles.panel} data-modal-body>

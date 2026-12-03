@@ -20,6 +20,8 @@ __pycache__/
 *.bin
 *.onnx
 *.safetensors
+# The diarization model shipped with the app (models/speaker-diarization-community-1/NOTICE)
+!models/speaker-diarization-community-1/**
 
 # Audio/video files
 testdata/

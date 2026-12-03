@@ -39,14 +39,14 @@ test('a change shows at once and goes on top of the file as it is then', async (
   const store = createSettingsStore(bridge)
   await store.read()
   // Written by another window in the meantime.
-  await bridge.writeSettings({ ...DEFAULT_SETTINGS, hfToken: 'hf_other' })
+  await bridge.writeSettings({ ...DEFAULT_SETTINGS, theme: 'dark' })
   const listener = vi.fn()
   store.subscribe(listener)
   const written = store.patch({ scale: 150 })
   expect(store.current()?.scale).toBe(150)
   expect(listener).toHaveBeenCalled()
   await written
-  expect(await bridge.readSettings()).toMatchObject({ scale: 150, hfToken: 'hf_other' })
+  expect(await bridge.readSettings()).toMatchObject({ scale: 150, theme: 'dark' })
 })
 
 test('changes are written one after another, none lost', async () => {

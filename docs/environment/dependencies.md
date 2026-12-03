@@ -10,12 +10,12 @@ Complete list of project dependencies — ML models, Python packages, and system
 
 ## ML Models
 
-Models are downloaded from HuggingFace Hub only when the user starts a download (Settings → Models, or the alignment model dialog), never by a job, and kept in the data directory: `$SONORUS_DATA_DIR/.models/` (`config.MODELS_DIR`), with `whisper/`, `hf/` (diarization and speaker embedding) and `alignment/`. Jobs read them from there only ([Transcription Queue](../services/TranscriptionQueue.md)).
+Whisper and alignment models are downloaded from HuggingFace Hub only when the user starts a download (Settings → Models, or the alignment model dialog), never by a job, and kept in the data directory: `$SONORUS_DATA_DIR/.models/` (`config.MODELS_DIR`), with `whisper/` and `alignment/`. The diarization model ships with the app: it is committed in `models/speaker-diarization-community-1` and copied into every installer. Jobs read them from there only ([Transcription Queue](../services/TranscriptionQueue.md)).
 
 | Model | HuggingFace ID | Size | License | Access |
 |---|---|---|---|---|
 | Whisper (CTranslate2): tiny, base, small, medium, large-v3 | `Systran/faster-whisper-{tiny,base,small,medium,large-v3}` | 39 MB – 1.55 GB; large-v3, the default, 1.55 GB | MIT | Public |
-| Speaker Diarization | `pyannote/speaker-diarization-community-1` | ~34 MB | CC-BY-4.0 | **Gated** — requires a HuggingFace token |
+| Speaker Diarization | `pyannote/speaker-diarization-community-1`, revision `3533c8cf8e369892e6b79ff1bf80f7b0286a54ee` | ~33 MB | CC-BY-4.0 | Ships with the app, nothing to download |
 | Speaker Embedding (speaker memory) | `embedding` subfolder of `pyannote/speaker-diarization-community-1` — WeSpeaker ResNet34-LM | (included above) | CC-BY-4.0 | Comes with diarization |
 | Voice Activity Detection | PyAnnote segmentation weights bundled with the `whisperx` package (`whisperx/assets/`) | (in the package) | BSD-2-Clause (WhisperX) | Installed with the package, nothing to download |
 | Alignment EN | `facebook/wav2vec2-base-960h` | ~378 MB | Apache 2.0 | Public |
@@ -23,18 +23,19 @@ Models are downloaded from HuggingFace Hub only when the user starts a download 
 | Alignment RU | `jonatasgrosman/wav2vec2-large-xlsr-53-russian` | ~1.2 GB | Apache 2.0 | Public |
 | Alignment, other languages | one wav2vec2 checkpoint per language, see `ALIGNMENT_CATALOG` | ~1.2 GB each | per repo | Public |
 
-> The speaker embedding model is WeSpeaker ResNet34-LM trained on VoxCeleb: H. Wang, C. Liang, S. Wang, Z. Chen, B. Zhang, X. Xiang, Y. Deng, Y. Qian, "Wespeaker: A research and production oriented speaker embedding learning toolkit", ICASSP 2023. Its weights follow the VoxCeleb licence, CC-BY-4.0. The app does not ship any model weights: they are downloaded from HuggingFace, the gated diarization model with the user's token.
+> The speaker embedding model is WeSpeaker ResNet34-LM trained on VoxCeleb: H. Wang, C. Liang, S. Wang, Z. Chen, B. Zhang, X. Xiang, Y. Deng, Y. Qian, "Wespeaker: A research and production oriented speaker embedding learning toolkit", ICASSP 2023. Its weights follow the VoxCeleb licence, CC-BY-4.0. The diarization model is the only one the app ships; every other model is downloaded from HuggingFace.
 
 > Alignment models come from the app's own catalog, `ALIGNMENT_CATALOG` in `app/services/model_service.py` (40 languages, one model each), never from WhisperX's defaults. The model of a recording's language is loaded once the language is known (named by the job, or detected).
 
-### Gated PyAnnote Models
+### The bundled diarization model
 
-The gated PyAnnote models require:
-1. A registered account at [huggingface.co](https://huggingface.co)
-2. Accepting the terms of use on each model's page
-3. The token of that account in **Settings → API Keys**
+On the Hub `pyannote/speaker-diarization-community-1` is gated: its page asks for contact details before the files can be downloaded. The gate is not a condition of the licence: CC-BY-4.0 allows the weights to be redistributed with attribution. The app ships the files the pipeline loads (`config.yaml`, `segmentation/`, `embedding/`, `plda/` with their READMEs; not the model card or `diarization.gif`), unchanged, with:
 
-Without a token, the download fails with `no_token`.
+- `LICENSE` — the text of CC-BY-4.0;
+- `NOTICE` — the authors (pyannote: Hervé Bredin, Alexis Plaquet; WeSpeaker; BUT Speech@FIT for the PLDA of VBx), the source and revision, "no changes", and the disclaimer of warranties;
+- `SHA256SUMS` — what the installer build checks the files against ([Packaging](../distribution/packaging.md)).
+
+The same attribution is on the [Third-party components](../third-party-components.md) page, linked from Settings. Users need no Hugging Face account or token. Updating the model means committing the files of a new revision with new sums: it changes only with a new version of the app.
 
 ---
 
