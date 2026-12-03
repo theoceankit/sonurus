@@ -17,7 +17,7 @@ from app.models.segment import Segment
 from app.models.transcript import Transcript
 from app.services.commit_service import CommitService
 from app.services.job_store import JobStore
-from app.services.model_service import ALIGNMENT_CATALOG, DIARIZATION_CATALOG, WHISPER_CATALOG
+from app.services.model_service import ALIGNMENT_CATALOG, WHISPER_CATALOG
 from app.services.speaker_memory_service import SpeakerMemoryService
 from app.services.transcript_storage_service import TranscriptStorageService
 from app.services.transcription_job import make_job_runner
@@ -223,15 +223,12 @@ def _install(root, repo):
 
 @pytest.fixture
 def api(world, db, tmp_path):
-    saved = (config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR)
+    saved = (config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR)
     config.WHISPER_MODELS_DIR = tmp_path / "whisper"
-    config.HF_MODELS_DIR = tmp_path / "hf"
     config.ALIGNMENT_MODELS_DIR = tmp_path / "alignment"
     config.RECORDINGS_DIR = tmp_path / "recordings"
     _install(config.WHISPER_MODELS_DIR, WHISPER_CATALOG["small"]["hf_repo"])
     _install(config.ALIGNMENT_MODELS_DIR, ALIGNMENT_CATALOG["en"]["hf_repo"])
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        _install(config.HF_MODELS_DIR, repo)
     queue = TranscriptionQueue(JobStore(db_path=db), Runner(), recordings_dir=config.RECORDINGS_DIR)
     queue.pause()
     storage, memory, weekly, other, audio = world
@@ -240,7 +237,7 @@ def api(world, db, tmp_path):
     app.dependency_overrides[get_memory_service] = lambda: memory
     yield TestClient(app), queue, weekly, other
     app.dependency_overrides.clear()
-    (config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR) = saved
+    (config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR) = saved
 
 
 def test_transcribe_again_queues_a_job_over_the_recording(api):

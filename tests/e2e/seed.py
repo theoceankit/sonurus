@@ -16,12 +16,12 @@ from pathlib import Path
 
 import numpy as np
 
-from app.config import ALIGNMENT_MODELS_DIR, DB_PATH, HF_MODELS_DIR, RECORDINGS_DIR, WHISPER_MODELS_DIR
+from app.config import ALIGNMENT_MODELS_DIR, DB_PATH, RECORDINGS_DIR, WHISPER_MODELS_DIR
 from app.models.segment import Segment
 from app.models.transcript import Transcript
 from app.services.commit_service import CommitService
 from app.services.job_store import JobStore
-from app.services.model_service import DIARIZATION_CATALOG, ModelService
+from app.services.model_service import ModelService
 from app.services.speaker_memory_service import SpeakerMemoryService
 from app.services.transcript_storage_service import TranscriptStorageService
 
@@ -36,10 +36,9 @@ def fake_model(cache_dir: Path) -> None:
 
 
 def install_models() -> None:
-    models = ModelService(WHISPER_MODELS_DIR, HF_MODELS_DIR, ALIGNMENT_MODELS_DIR)
+    models = ModelService(WHISPER_MODELS_DIR, ALIGNMENT_MODELS_DIR)
     fake_model(models._cache_dir("small"))
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        fake_model(models._hf_cache_dir(repo))
+    # The diarization model ships with the app (models/speaker-diarization-community-1).
 
 
 def tone(path: Path, seconds: float) -> None:

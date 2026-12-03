@@ -27,7 +27,7 @@ def require_models(whisper_model: str | None = None, language: str | None = None
             require_whisper_model(whisper_model)
         except WhisperModelUnknownError as exc:
             raise Refusal("whisper_model_unknown", str(exc)) from exc
-    ms = ModelService(config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR)
+    ms = ModelService(config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR)
     if whisper_model is not None and not ms.is_installed(whisper_model):
         raise Refusal("whisper_model_missing", str(ModelNotInstalledError("whisper_model_missing", whisper_model)))
     if check_diarize and not ms.is_installed("diarize"):

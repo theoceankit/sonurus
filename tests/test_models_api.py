@@ -35,16 +35,13 @@ def client(tmp_path):
     # Patch all model dirs so ModelService uses tmp_path — no real model files on disk.
     import app.config as config
     original_whisper = config.WHISPER_MODELS_DIR
-    original_hf = config.HF_MODELS_DIR
     original_alignment = config.ALIGNMENT_MODELS_DIR
     config.WHISPER_MODELS_DIR = tmp_path
-    config.HF_MODELS_DIR = tmp_path / "hf"
     config.ALIGNMENT_MODELS_DIR = tmp_path / "alignment"
 
     yield TestClient(app)
 
     config.WHISPER_MODELS_DIR = original_whisper
-    config.HF_MODELS_DIR = original_hf
     config.ALIGNMENT_MODELS_DIR = original_alignment
     app.dependency_overrides.clear()
 
@@ -79,11 +76,11 @@ def test_list_models_rows_keep_their_exact_keys(client):
     assert rows["vi"]["size"] == "~385 MB"
     assert rows["no"]["size"] == "~3.9 GB"
     assert rows["tiny"] == {
-        "id": "tiny", "installed": False, "name": "Whisper Tiny", "size": "39 MB",
+        "id": "tiny", "installed": False, "bundled": False, "name": "Whisper Tiny", "size": "39 MB",
         "speed": "~10× realtime", "kind": "whisper",
     }
     assert rows["diarize"] == {
-        "id": "diarize", "installed": False, "name": "Pyannote Community 1", "size": "34 MB",
+        "id": "diarize", "installed": True, "bundled": True, "name": "Pyannote Community 1", "size": "34 MB",
         "speed": "—", "kind": "diarization",
     }
 
@@ -127,10 +124,11 @@ def test_list_models_ids_match_catalog(client):
 
 
 def test_list_models_installed_false_when_no_files_on_disk(client):
-    """All models report installed=False when no model files exist under MODELS_DIR."""
+    """Every downloadable model reports installed=False when no model files exist
+    under MODELS_DIR; the diarization model ships with the app."""
     r = client.get("/models")
     for entry in r.json():
-        assert entry["installed"] is False, (
+        assert entry["installed"] is (entry["id"] == "diarize"), (
             f"Model {entry['id']!r} should not be installed on a clean tmp_path, "
             f"but got installed={entry['installed']}"
         )
@@ -140,9 +138,7 @@ def test_list_models_installed_true_when_cache_dir_exists(tmp_path):
     """A model reports installed=True when its HF cache dir exists on disk."""
     import app.config as config
     original_models_dir = config.WHISPER_MODELS_DIR
-    original_hf_models_dir = config.HF_MODELS_DIR
     config.WHISPER_MODELS_DIR = tmp_path
-    config.HF_MODELS_DIR = tmp_path / "hf"
 
     transcript_db = str(tmp_path / "transcripts.db")
     memory_db     = str(tmp_path / "memory.db")
@@ -167,13 +163,12 @@ def test_list_models_installed_true_when_cache_dir_exists(tmp_path):
             "small should be installed=True after creating its cache dir"
         )
         # All others should still be False
-        for mid in CATALOG_IDS - {"small"}:
+        for mid in CATALOG_IDS - {"small", "diarize"}:
             assert entries[mid] is False, (
                 f"{mid!r} should be installed=False, got {entries[mid]}"
             )
     finally:
         config.WHISPER_MODELS_DIR = original_models_dir
-        config.HF_MODELS_DIR = original_hf_models_dir
         app.dependency_overrides.clear()
 
 
@@ -183,9 +178,7 @@ def test_delete_installed_model_returns_200(tmp_path):
     """DELETE /models/{model_id} returns 200 when the model is installed."""
     import app.config as config
     original_models_dir = config.WHISPER_MODELS_DIR
-    original_hf_models_dir = config.HF_MODELS_DIR
     config.WHISPER_MODELS_DIR = tmp_path
-    config.HF_MODELS_DIR = tmp_path / "hf"
 
     app.dependency_overrides[get_storage_service] = lambda: TranscriptStorageService(
         db_path=str(tmp_path / "transcripts.db")
@@ -201,7 +194,6 @@ def test_delete_installed_model_returns_200(tmp_path):
         assert r.status_code == 200, f"Expected 200, got {r.status_code}: {r.text}"
     finally:
         config.WHISPER_MODELS_DIR = original_models_dir
-        config.HF_MODELS_DIR = original_hf_models_dir
         app.dependency_overrides.clear()
 
 
@@ -211,9 +203,7 @@ def test_delete_installed_model_removes_directory(tmp_path):
     from app.services.model_service import WHISPER_CATALOG
 
     original_models_dir = config.WHISPER_MODELS_DIR
-    original_hf_models_dir = config.HF_MODELS_DIR
     config.WHISPER_MODELS_DIR = tmp_path
-    config.HF_MODELS_DIR = tmp_path / "hf"
 
     app.dependency_overrides[get_storage_service] = lambda: TranscriptStorageService(
         db_path=str(tmp_path / "transcripts.db")
@@ -235,7 +225,6 @@ def test_delete_installed_model_removes_directory(tmp_path):
         )
     finally:
         config.WHISPER_MODELS_DIR = original_models_dir
-        config.HF_MODELS_DIR = original_hf_models_dir
         app.dependency_overrides.clear()
 
 
@@ -248,9 +237,7 @@ def test_delete_model_not_installed_returns_404(tmp_path):
     """
     import app.config as config
     original_models_dir = config.WHISPER_MODELS_DIR
-    original_hf_models_dir = config.HF_MODELS_DIR
     config.WHISPER_MODELS_DIR = tmp_path
-    config.HF_MODELS_DIR = tmp_path / "hf"
 
     app.dependency_overrides[get_storage_service] = lambda: TranscriptStorageService(
         db_path=str(tmp_path / "transcripts.db")
@@ -274,7 +261,6 @@ def test_delete_model_not_installed_returns_404(tmp_path):
         )
     finally:
         config.WHISPER_MODELS_DIR = original_models_dir
-        config.HF_MODELS_DIR = original_hf_models_dir
         app.dependency_overrides.clear()
 
 
@@ -357,10 +343,8 @@ def test_delete_alignment_model_installed_returns_200(tmp_path):
     from app.services.model_service import ALIGNMENT_CATALOG
 
     original_whisper = config.WHISPER_MODELS_DIR
-    original_hf = config.HF_MODELS_DIR
 
     config.WHISPER_MODELS_DIR = tmp_path / "whisper"
-    config.HF_MODELS_DIR = tmp_path / "hf"
 
     # Also patch ALIGNMENT_MODELS_DIR if it exists in config
     original_alignment = getattr(config, "ALIGNMENT_MODELS_DIR", None)
@@ -388,7 +372,6 @@ def test_delete_alignment_model_installed_returns_200(tmp_path):
         )
     finally:
         config.WHISPER_MODELS_DIR = original_whisper
-        config.HF_MODELS_DIR = original_hf
         if original_alignment is not None:
             config.ALIGNMENT_MODELS_DIR = original_alignment
         elif hasattr(config, "ALIGNMENT_MODELS_DIR"):
@@ -461,7 +444,7 @@ def _failed_download_event(client, raised: BaseException) -> dict:
         raise raised
 
     with patch.object(ModelService, "download_model", fake_download):
-        job = client.post("/models/diarize/download").json()["job_id"]
+        job = client.post("/models/tiny/download").json()["job_id"]
         with client.websocket_connect(f"/ws/models/{job}") as ws:
             connected.set()
             return ws.receive_json()

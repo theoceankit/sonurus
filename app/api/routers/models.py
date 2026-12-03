@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 import app.config as config
 from app.api.dependencies import get_transcription_queue
 from app.api.schemas import DownloadRequest, ModelInfo, ModelsFolder
-from app.services.model_service import ModelDownloadError, ModelService, WHISPER_CATALOG, DIARIZATION_CATALOG, ALIGNMENT_CATALOG
+from app.services.model_service import BundledModelError, ModelDownloadError, ModelService, WHISPER_CATALOG, DIARIZATION_CATALOG, ALIGNMENT_CATALOG
 from app.logger import get_logger
 
 log = get_logger("models")
@@ -73,7 +73,7 @@ def shutdown_executor():
 
 
 def _make_service() -> ModelService:
-    return ModelService(config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR)
+    return ModelService(config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR)
 
 
 @router.get("/models", response_model=list[ModelInfo])
@@ -89,11 +89,12 @@ def models_folder():
 
 @router.delete("/models/{model_id}")
 def delete_model(model_id: str, queue=Depends(get_transcription_queue)):
+    if model_id in DIARIZATION_CATALOG:
+        return JSONResponse({"detail": str(BundledModelError(model_id))}, status_code=400)
     running = queue.running_job()
-    # The running job has loaded these files; it may still need them (e.g. the
-    # diarization model late in the pipeline). Its alignment model is known only
-    # for an explicit language.
-    in_use = (running["whisper_model"], running["language"], *(("diarize",) if running["diarize"] else ())) if running else ()
+    # The running job has loaded these files; it may still need them. Its
+    # alignment model is known only for an explicit language.
+    in_use = (running["whisper_model"], running["language"]) if running else ()
     if model_id in in_use:
         return JSONResponse({"detail": "In use by the running transcription"}, status_code=409)
     try:
@@ -112,6 +113,8 @@ async def download_model(model_id: str, body: DownloadRequest = DownloadRequest(
         svc.is_installed(model_id)
     except ValueError:
         return JSONResponse({"detail": f"Unknown model '{model_id}'"}, status_code=422)
+    if model_id in DIARIZATION_CATALOG:
+        return JSONResponse({"detail": str(BundledModelError(model_id))}, status_code=400)
 
     with _running_lock:
         running = _running_downloads.get(model_id)

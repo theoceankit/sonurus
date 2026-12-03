@@ -2472,8 +2472,12 @@
         "type": "object"
       },
       "TranscriptionModelInfo": {
-        "description": "GET /models: a Whisper or diarization model of the catalog.",
+        "description": "GET /models: a Whisper or diarization model of the catalog. bundled: part\nof the app (the diarization model), never downloaded or deleted.",
         "properties": {
+          "bundled": {
+            "title": "Bundled",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2506,6 +2510,7 @@
         "required": [
           "id",
           "installed",
+          "bundled",
           "name",
           "size",
           "speed",

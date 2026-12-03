@@ -265,7 +265,7 @@ describe('getWaveform', () => {
 describe('listModels', () => {
   test('asks GET /models and answers the catalog as it is', async () => {
     const models = [
-      { id: 'small', kind: 'whisper', name: 'Whisper Small', size: '244 MB', speed: '', installed: true },
+      { id: 'small', kind: 'whisper', bundled: false, name: 'Whisper Small', size: '244 MB', speed: '', installed: true },
       { id: 'ru', kind: 'alignment', installed: false, size: '~1.3 GB' },
     ]
     const { client, sent } = setup(() => json(models))

@@ -12,7 +12,7 @@ import app.config as config
 from app.api.dependencies import get_memory_service, get_storage_service, get_transcription_queue
 from app.api.main import app
 from app.services.job_store import JobStore
-from app.services.model_service import ALIGNMENT_CATALOG, DIARIZATION_CATALOG, WHISPER_CATALOG
+from app.services.model_service import ALIGNMENT_CATALOG, WHISPER_CATALOG
 from app.services.speaker_memory_service import SpeakerMemoryService
 from app.services.transcript_storage_service import TranscriptStorageService
 from app.services.transcription_queue import TranscriptionQueue
@@ -27,15 +27,12 @@ def _install(root: Path, repo: str) -> None:
 
 @pytest.fixture
 def api(tmp_path):
-    saved = (config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR)
+    saved = (config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR)
     config.WHISPER_MODELS_DIR = tmp_path / "whisper"
-    config.HF_MODELS_DIR = tmp_path / "hf"
     config.ALIGNMENT_MODELS_DIR = tmp_path / "alignment"
     config.RECORDINGS_DIR = tmp_path / "data" / "recordings"
     for model in ("small", config.WHISPER_MODEL):
         _install(config.WHISPER_MODELS_DIR, WHISPER_CATALOG[model]["hf_repo"])
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        _install(config.HF_MODELS_DIR, repo)
     # English, the language these tests give a job.
     _install(config.ALIGNMENT_MODELS_DIR, ALIGNMENT_CATALOG["en"]["hf_repo"])
 
@@ -54,7 +51,7 @@ def api(tmp_path):
 
     queue.stop_worker()
     app.dependency_overrides.clear()
-    (config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR) = saved
+    (config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR) = saved
 
 
 def _file(tmp_path, name="Team Meeting.wav") -> str:
@@ -458,19 +455,19 @@ def test_retry_refuses_a_job_whose_model_is_not_installed(api):
     assert queue.snapshot()["jobs"][0]["status"] == "failed"
 
 
-def test_retry_refuses_a_job_without_the_diarization_model(api):
+def test_retry_refuses_a_job_without_the_diarization_model(api, monkeypatch):
     tc, queue, runner, tmp_path = api
     runner.outcomes["Team Meeting"] = RuntimeError("boom")
     job = _post(tc, tmp_path)
     tc.post("/queue/start")
     wait_for(lambda: queue.snapshot()["jobs"][0]["status"] == "failed")
     tc.post("/queue/pause")
-    import shutil
-    shutil.rmtree(config.HF_MODELS_DIR)
+    import app.diarization_model as diarization_model
+    monkeypatch.setattr(diarization_model, "DIARIZATION_MODEL_DIR", tmp_path / "gone")
 
     r = tc.post(f"/queue/jobs/{job['id']}/retry")
     assert r.status_code == 400
-    assert "Diarization model is not installed" in r.json()["detail"]
+    assert "Reinstall Sonorus" in r.json()["detail"]
     assert r.json()["code"] == "diarization_model_missing"
 
 
@@ -482,10 +479,9 @@ def test_a_model_the_running_job_uses_cannot_be_deleted(api):
     tc.post("/queue/start")
     wait_for(lambda: queue.snapshot()["running_job_id"] is not None)
 
-    for model_id in ("small", "diarize"):
-        r = tc.delete(f"/models/{model_id}")
-        assert r.status_code == 409, model_id
-        assert r.json()["detail"] == "In use by the running transcription"
+    r = tc.delete("/models/small")
+    assert r.status_code == 409
+    assert r.json()["detail"] == "In use by the running transcription"
     assert tc.delete("/models/base").status_code == 200   # not the running job's model
 
     runner.release("Team Meeting")

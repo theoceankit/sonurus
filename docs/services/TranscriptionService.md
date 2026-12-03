@@ -89,10 +89,10 @@ After loading the align model, `torch.cuda.empty_cache()` is called to free VRAM
 
 Skipped with `diarize_speakers=False`: nothing of the diarization model is loaded, the result has no speakers and `diarization` is `None`.
 ```python
-diarize_model = whisperx.diarize.DiarizationPipeline(device=device, cache_dir=models_dir / "hf")
+diarize_model = whisperx.diarize.DiarizationPipeline(model_name=str(diarization_model_dir()), device=device)
 regular, exclusive = diarize(diarize_model, audio)   # app/services/diarization.py
 ```
-PyAnnote splits the audio into spans and assigns each to a speaker (`SPEAKER_00`, `SPEAKER_01`, …). Its pipeline returns two diarizations with the same labels, and `diarize()` keeps both (whisperx's own call returns only the first):
+The pipeline loads from the folder the app ships (`models/speaker-diarization-community-1`, `app/diarization_model.py`), offline; a folder without its files raises `DiarizationModelMissingError` (`error_code` `diarization_model_missing`). PyAnnote splits the audio into spans and assigns each to a speaker (`SPEAKER_00`, `SPEAKER_01`, …). Its pipeline returns two diarizations with the same labels, and `diarize()` keeps both (whisperx's own call returns only the first):
 
 - **regular** — speakers may overlap: when two people talk at once, both have a span there;
 - **exclusive** — one speaker at a time: overlapped speech goes to one of them.

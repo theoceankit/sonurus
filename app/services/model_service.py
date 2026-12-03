@@ -9,6 +9,7 @@ import huggingface_hub
 from huggingface_hub import constants as hf_constants
 from huggingface_hub import file_download as hf_file_download
 
+from app import diarization_model
 from app.logger import get_logger
 
 log = get_logger("ModelService")
@@ -21,19 +22,12 @@ WHISPER_CATALOG = {
     "large-v3": {"hf_repo": "Systran/faster-whisper-large-v3", "size_bytes": 1_630_000_000, "name": "Whisper Large v3", "size": "1.55 GB", "speed": "~1× realtime",  "kind": "whisper"},
 }
 
-# whisperx uses pyannote/speaker-diarization-community-1 by default (single repo
-# with segmentation and embedding stored as subfolders — no separate sub-repos).
-# EmbeddingService reads the same embedding subfolder (WeSpeaker), so this repo
-# is all speaker separation and speaker memory need. size_bytes: all its files,
-# 2026-11-14.
+# pyannote speaker-diarization-community-1 ships with the app
+# (app/diarization_model.py): installed while its files are where the app put
+# them, never downloaded or deleted. EmbeddingService reads its embedding
+# subfolder (WeSpeaker), so it is all speaker separation and speaker memory need.
 DIARIZATION_CATALOG = {
-    "diarize": {
-        "hf_repos": [
-            "pyannote/speaker-diarization-community-1",
-        ],
-        "size_bytes": 33_700_000,
-        "name": "Pyannote Community 1", "size": "34 MB", "speed": "—", "kind": "diarization",
-    },
+    "diarize": {"name": "Pyannote Community 1", "size": "34 MB", "speed": "—", "kind": "diarization"},
 }
 
 # size_bytes: the files an alignment download takes (_alignment_files), from the
@@ -176,6 +170,14 @@ def _snapshot(kwargs: dict) -> None:
     repo_folder = Path(kwargs["cache_dir"]) / ("models--" + repo_id.replace("/", "--"))
     hf_file_download.are_symlinks_supported(repo_folder)
     huggingface_hub.snapshot_download(repo_id, **kwargs)
+
+
+class BundledModelError(ValueError):
+    """A download or deletion of a model that is part of the app."""
+
+    def __init__(self, model_id: str):
+        self.model_id = model_id
+        super().__init__(f'Model "{model_id}" is part of Sonorus: it is not downloaded or deleted.')
 
 
 class ModelDownloadError(RuntimeError):
@@ -332,17 +334,13 @@ def _poll_and_emit(
 # ---------------------------------------------------------------------------
 
 class ModelService:
-    def __init__(self, models_dir: Path, hf_models_dir: Path | None = None, alignment_models_dir: Path | None = None):
+    def __init__(self, models_dir: Path, alignment_models_dir: Path | None = None):
         self._models_dir = models_dir
-        self._hf_models_dir = hf_models_dir if hf_models_dir is not None else models_dir.parent / "hf"
         self._alignment_models_dir = alignment_models_dir if alignment_models_dir is not None else models_dir.parent / "alignment"
 
     def _cache_dir(self, model_id: str) -> Path:
         hf_repo = WHISPER_CATALOG[model_id]["hf_repo"]
         return self._models_dir / ("models--" + hf_repo.replace("/", "--"))
-
-    def _hf_cache_dir(self, hf_repo: str) -> Path:
-        return self._hf_models_dir / ("models--" + hf_repo.replace("/", "--"))
 
     def _alignment_dir(self, hf_repo: str) -> Path:
         return self._alignment_models_dir / ("models--" + hf_repo.replace("/", "--"))
@@ -351,10 +349,7 @@ class ModelService:
         if model_id in WHISPER_CATALOG:
             return _is_repo_complete(self._cache_dir(model_id))
         if model_id in DIARIZATION_CATALOG:
-            return all(
-                _is_repo_complete(self._hf_cache_dir(repo))
-                for repo in DIARIZATION_CATALOG[model_id]["hf_repos"]
-            )
+            return diarization_model.is_present()
         if model_id in ALIGNMENT_CATALOG:
             hf_repo = ALIGNMENT_CATALOG[model_id]["hf_repo"]
             return _is_repo_complete(self._alignment_dir(hf_repo))
@@ -386,18 +381,13 @@ class ModelService:
 
     def list_models(self) -> list[dict]:
         result = []
-        for mid, entry in WHISPER_CATALOG.items():
-            result.append({
-                "id": mid, "installed": self.is_installed(mid),
-                "name": entry["name"], "size": entry["size"],
-                "speed": entry["speed"], "kind": entry["kind"],
-            })
-        for mid, entry in DIARIZATION_CATALOG.items():
-            result.append({
-                "id": mid, "installed": self.is_installed(mid),
-                "name": entry["name"], "size": entry["size"],
-                "speed": entry["speed"], "kind": entry["kind"],
-            })
+        for catalog, bundled in ((WHISPER_CATALOG, False), (DIARIZATION_CATALOG, True)):
+            for mid, entry in catalog.items():
+                result.append({
+                    "id": mid, "installed": self.is_installed(mid), "bundled": bundled,
+                    "name": entry["name"], "size": entry["size"],
+                    "speed": entry["speed"], "kind": entry["kind"],
+                })
         for mid, entry in ALIGNMENT_CATALOG.items():
             result.append({
                 "id": mid, "installed": self.is_installed(mid),
@@ -412,12 +402,7 @@ class ModelService:
                 raise FileNotFoundError(f"Model cache directory not found: {cache}")
             shutil.rmtree(cache)
         elif model_id in DIARIZATION_CATALOG:
-            if not self.is_installed(model_id):
-                raise FileNotFoundError(f"Diarization model '{model_id}' is not installed")
-            for repo in DIARIZATION_CATALOG[model_id]["hf_repos"]:
-                cache = self._hf_cache_dir(repo)
-                if cache.exists():
-                    shutil.rmtree(cache)
+            raise BundledModelError(model_id)
         elif model_id in ALIGNMENT_CATALOG:
             hf_repo = ALIGNMENT_CATALOG[model_id]["hf_repo"]
             cache = self._alignment_dir(hf_repo)
@@ -453,25 +438,9 @@ class ModelService:
                 return sum(s.size for s in info.siblings if s.size and s.rfilename in wanted)
         except Exception:
             pass
-        if model_id in DIARIZATION_CATALOG:
-            total = 0
-            for repo in DIARIZATION_CATALOG[model_id]["hf_repos"]:
-                try:
-                    info = huggingface_hub.model_info(
-                        repo,
-                        files_metadata=True,
-                        token=token,
-                    )
-                    total += sum(s.size for s in info.siblings if s.size)
-                except Exception:
-                    break
-            if total > 0:
-                return total
         # Fallback to catalog estimate
         if model_id in WHISPER_CATALOG:
             return WHISPER_CATALOG[model_id]["size_bytes"]
-        if model_id in DIARIZATION_CATALOG:
-            return DIARIZATION_CATALOG[model_id]["size_bytes"]
         if model_id in ALIGNMENT_CATALOG:
             return ALIGNMENT_CATALOG[model_id]["size_bytes"]
         return 0
@@ -528,23 +497,7 @@ class ModelService:
                 self._stop_poller(stop, poller)
 
         elif model_id in DIARIZATION_CATALOG:
-            dirs = [self._hf_cache_dir(repo) for repo in DIARIZATION_CATALOG[model_id]["hf_repos"]]
-            stop, poller = self._start_poller(
-                dirs=dirs,
-                model_id=model_id,
-                on_progress=on_progress,
-                cancel_event=cancel_event,
-                token=token,
-            )
-            try:
-                for repo in DIARIZATION_CATALOG[model_id]["hf_repos"]:
-                    self._download_repo(self._hf_cache_dir(repo), dict(
-                        repo_id=repo,
-                        cache_dir=str(self._hf_models_dir),
-                        token=token,
-                    ), cancel_event)
-            finally:
-                self._stop_poller(stop, poller)
+            raise BundledModelError(model_id)
 
         elif model_id in ALIGNMENT_CATALOG:
             hf_repo = ALIGNMENT_CATALOG[model_id]["hf_repo"]
@@ -582,7 +535,8 @@ class ModelNotInstalledError(RuntimeError):
         if code == "whisper_model_missing":
             message = f'Whisper model "{model_id}" is not installed. Download it in Settings.'
         else:
-            message = "Diarization model is not installed. Download it in Settings."
+            # The model ships with the app: only a broken installation lacks it.
+            message = "The speaker diarization model is missing from this installation. Reinstall Sonorus."
         super().__init__(message)
 
 

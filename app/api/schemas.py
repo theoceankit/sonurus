@@ -527,9 +527,11 @@ class HighlightCommentRequest(BaseModel):
 
 
 class TranscriptionModelInfo(BaseModel):
-    """GET /models: a Whisper or diarization model of the catalog."""
+    """GET /models: a Whisper or diarization model of the catalog. bundled: part
+    of the app (the diarization model), never downloaded or deleted."""
     id: str
     installed: bool
+    bundled: bool
     name: str
     size: str
     speed: str

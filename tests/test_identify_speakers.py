@@ -17,7 +17,7 @@ from app.models.segment import Segment
 from app.models.transcript import Transcript
 from app.services import service_factory
 from app.services.job_store import JobStore
-from app.services.model_service import ALIGNMENT_CATALOG, DIARIZATION_CATALOG
+from app.services.model_service import ALIGNMENT_CATALOG
 from app.services.speaker_memory_service import SpeakerMemoryService
 from app.services.transcript_storage_service import TranscriptStorageService
 from app.services.transcription_job import make_job_runner
@@ -171,14 +171,11 @@ def _install(root, repo):
 @pytest.fixture
 def api(world, tmp_path):
     db, _, memory, tid, _ = world
-    saved = (config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR)
+    saved = (config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR)
     config.WHISPER_MODELS_DIR = tmp_path / "whisper"  # no Whisper model: none is needed
-    config.HF_MODELS_DIR = tmp_path / "hf"
     config.ALIGNMENT_MODELS_DIR = tmp_path / "alignment"
     config.RECORDINGS_DIR = tmp_path / "recordings"
     _install(config.ALIGNMENT_MODELS_DIR, ALIGNMENT_CATALOG["en"]["hf_repo"])
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        _install(config.HF_MODELS_DIR, repo)
     queue = TranscriptionQueue(JobStore(db_path=db), Runner(), recordings_dir=config.RECORDINGS_DIR)
     queue.pause()
     app.dependency_overrides[get_transcription_queue] = lambda: queue
@@ -186,7 +183,7 @@ def api(world, tmp_path):
     app.dependency_overrides[get_memory_service] = lambda: memory
     yield TestClient(app), queue, tid, db
     app.dependency_overrides.clear()
-    (config.WHISPER_MODELS_DIR, config.HF_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR) = saved
+    (config.WHISPER_MODELS_DIR, config.ALIGNMENT_MODELS_DIR, config.RECORDINGS_DIR) = saved
 
 
 def test_identify_speakers_queues_a_job_without_whisper(api):
@@ -204,13 +201,14 @@ def test_identify_speakers_queues_a_job_without_whisper(api):
     assert client.post(f"/queue/jobs/{job['id']}/retry").status_code == 200
 
 
-def test_identify_speakers_needs_the_diarization_and_alignment_models(api):
+def test_identify_speakers_needs_the_diarization_and_alignment_models(api, monkeypatch):
+    import app.diarization_model as diarization_model
     client, _, tid, _ = api
-    shutil.rmtree(config.HF_MODELS_DIR)
+    shipped = diarization_model.DIARIZATION_MODEL_DIR
+    monkeypatch.setattr(diarization_model, "DIARIZATION_MODEL_DIR", shipped / "gone")
     r = client.post(f"/transcripts/{tid}/identify-speakers")
     assert r.status_code == 400 and r.json()["code"] == "diarization_model_missing"
-    for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-        _install(config.HF_MODELS_DIR, repo)
+    monkeypatch.setattr(diarization_model, "DIARIZATION_MODEL_DIR", shipped)
     shutil.rmtree(config.ALIGNMENT_MODELS_DIR)
     r = client.post(f"/transcripts/{tid}/identify-speakers")
     assert r.status_code == 400 and r.json()["code"] == "alignment_model_missing"

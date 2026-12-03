@@ -26,7 +26,7 @@ def create_controller(
         db_path = config.DB_PATH
     memory_service        = SpeakerMemoryService(db_path=db_path)
     transcription_service = TranscriptionService(device, MODELS_DIR, model_name=whisper_model)
-    embedding_service     = EmbeddingService(device, models_dir=MODELS_DIR) if diarize else None
+    embedding_service     = EmbeddingService(device) if diarize else None
     storage_service       = TranscriptStorageService(db_path=db_path)
 
     controller = TranscriptionController(

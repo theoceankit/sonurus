@@ -100,27 +100,36 @@ def test_extract_all_segments_match_extract_segments():
         assert np.allclose(a["embedding"], b["embedding"])
 
 
-def test_model_is_wespeaker_from_the_community_one_snapshot(tmp_path):
+def test_model_is_wespeaker_from_the_bundled_diarization_model():
     """Speaker memory uses the WeSpeaker ResNet34-LM in the embedding subfolder
-    of the diarization repo, read from the app's own model cache."""
+    of the diarization model the app ships: nothing is downloaded."""
+    from app.diarization_model import DIARIZATION_MODEL_DIR
     from app.services import embedding_service
 
     with patch.object(embedding_service, "Model") as model, \
             patch.object(embedding_service, "Inference"):
-        embedding_service.EmbeddingService("cpu", models_dir=tmp_path)
+        embedding_service.EmbeddingService("cpu")
 
-    model.from_pretrained.assert_called_once_with(
-        "pyannote/speaker-diarization-community-1",
-        subfolder="embedding",
-        cache_dir=str(tmp_path / "hf"),
-    )
+    model.from_pretrained.assert_called_once_with(str(DIARIZATION_MODEL_DIR), subfolder="embedding")
 
 
-def test_model_load_failure_is_a_runtime_error(tmp_path):
+def test_a_broken_installation_fails_before_loading(tmp_path, monkeypatch):
+    import app.diarization_model as diarization_model
+    from app.services import embedding_service
+    monkeypatch.setattr(diarization_model, "DIARIZATION_MODEL_DIR", tmp_path / "gone")
+
+    with patch.object(embedding_service, "Model") as model, \
+            patch.object(embedding_service, "Inference"):
+        with pytest.raises(diarization_model.DiarizationModelMissingError):
+            embedding_service.EmbeddingService("cpu")
+    model.from_pretrained.assert_not_called()
+
+
+def test_model_load_failure_is_a_runtime_error():
     from app.services import embedding_service
 
     with patch.object(embedding_service, "Model") as model, \
             patch.object(embedding_service, "Inference"):
         model.from_pretrained.side_effect = OSError("not in cache")
         with pytest.raises(RuntimeError, match="embedding model"):
-            embedding_service.EmbeddingService("cpu", models_dir=tmp_path)
+            embedding_service.EmbeddingService("cpu")

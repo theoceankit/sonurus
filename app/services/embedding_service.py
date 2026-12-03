@@ -1,12 +1,10 @@
 import torch
 import numpy as np
 from collections import defaultdict
-from pathlib import Path
 from pyannote.audio import Model, Inference
 
-from app.config import (
-    MODELS_DIR, EMBEDDING_REPO, EMBEDDING_SUBFOLDER, EMBEDDING_SAMPLE_RATE, EMBEDDING_MIN_DURATION,
-)
+from app.config import EMBEDDING_SUBFOLDER, EMBEDDING_SAMPLE_RATE, EMBEDDING_MIN_DURATION
+from app.diarization_model import diarization_model_dir
 from app.logger import get_logger
 from app.services.voice_vector import voice_vector
 
@@ -15,18 +13,17 @@ log = get_logger("EmbeddingService")
 
 class EmbeddingService:
 
-    def __init__(self, device, sample_rate=EMBEDDING_SAMPLE_RATE, min_duration=EMBEDDING_MIN_DURATION, models_dir: Path = MODELS_DIR):
+    def __init__(self, device, sample_rate=EMBEDDING_SAMPLE_RATE, min_duration=EMBEDDING_MIN_DURATION):
         self.device = device
         self.sample_rate = sample_rate
         self.min_duration = min_duration
 
+        # The app's own copy (app/diarization_model.py): a broken installation
+        # fails here with DiarizationModelMissingError, before anything loads.
+        model_dir = diarization_model_dir()
         log.info(f"Loading WeSpeaker embedding model (device={device})")
         try:
-            model = Model.from_pretrained(
-                EMBEDDING_REPO,
-                subfolder=EMBEDDING_SUBFOLDER,
-                cache_dir=str(models_dir / "hf"),
-            )
+            model = Model.from_pretrained(str(model_dir), subfolder=EMBEDDING_SUBFOLDER)
             self.inference = Inference(model, window="whole")
             self.inference.to(torch.device(device))
         except (OSError, RuntimeError) as exc:

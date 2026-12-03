@@ -65,8 +65,9 @@ The most important variable for production deployments. All user data resolves r
 $SONORUS_DATA_DIR/
   .models/
     whisper/          ← Whisper model weights
-    hf/               ← PyAnnote model weights
     alignment/        ← wav2vec2 alignment models
+    hf/               ← Diarization model downloaded by earlier versions; no longer used
+                        or removed (the app ships it, models/speaker-diarization-community-1)
   speaker_memory.db   ← Speaker memory + transcripts
   speaker_memory.db.before-migration
                       ← Copy made before a database of 0.3.2 or earlier was first brought

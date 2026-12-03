@@ -280,11 +280,10 @@ What changed in the app's data, whoever changed it, for the UI to follow ([AppEv
 
 ## Models
 
-Manages the local model cache. A repo counts as installed when its HuggingFace cache dir has `refs/main`, no `.sonorus-downloading` marker and no `blobs/*.incomplete` files. `huggingface_hub` writes `refs/main` before fetching any file, so the marker (created before a download, removed after it succeeds) is what distinguishes an interrupted download from a complete one.
+Manages the local model cache. The diarization model is not in it: it ships with the app (`models/speaker-diarization-community-1` next to `app/`, `app/diarization_model.py`), counts as installed while its files are there, and is never downloaded or deleted. A repo of the cache counts as installed when its HuggingFace cache dir has `refs/main`, no `.sonorus-downloading` marker and no `blobs/*.incomplete` files. `huggingface_hub` writes `refs/main` before fetching any file, so the marker (created before a download, removed after it succeeds) is what distinguishes an interrupted download from a complete one.
 
 Model directories:
 - Whisper: `.models/whisper/`
-- Diarization + PyAnnote embedding: `.models/hf/`
 - Alignment (wav2vec2 per language): `.models/alignment/`
 
 ### `GET /models`
@@ -293,13 +292,13 @@ Returns the full catalog with install status for every model: 5 Whisper + 1 Diar
 
 ```json
 [
-  { "id": "large-v3", "installed": true, "name": "Whisper Large v3", "size": "1.55 GB", "speed": "~1× realtime", "kind": "whisper" },
-  { "id": "diarize", "installed": true, "name": "Pyannote Community 1", "size": "34 MB", "speed": "—", "kind": "diarization" },
+  { "id": "large-v3", "installed": true, "bundled": false, "name": "Whisper Large v3", "size": "1.55 GB", "speed": "~1× realtime", "kind": "whisper" },
+  { "id": "diarize", "installed": true, "bundled": true, "name": "Pyannote Community 1", "size": "34 MB", "speed": "—", "kind": "diarization" },
   { "id": "ru", "installed": false, "size": "~1.3 GB", "kind": "alignment" }
 ]
 ```
 
-Alignment rows have only `id`, `installed`, `size` and `kind`; the UI names the languages itself. `size` is the download, the files an alignment download takes (see below), worked out from the catalog's `size_bytes`: `~1.3 GB`, `~385 MB`.
+`bundled` is `true` for the diarization model, which ships with the app: `installed` is `false` for it only in a broken installation. Alignment rows have only `id`, `installed`, `size` and `kind`; the UI names the languages itself. `size` is the download, the files an alignment download takes (see below), worked out from the catalog's `size_bytes`: `~1.3 GB`, `~385 MB`.
 
 ### `GET /models/folder`
 
@@ -321,10 +320,9 @@ Files come as a plain HTTP download from the Hub's CDN, with Xet switched off (`
 
 Valid `model_id` values:
 - Whisper: `tiny`, `base`, `small`, `medium`, `large-v3`
-- Diarization: `diarize` (downloads `pyannote/speaker-diarization-community-1`; its `embedding` subfolder is also the model of speaker memory. Files of the old `pyannote/embedding`, downloaded by earlier versions, are left where they are and are neither used nor deleted)
 - Alignment: two-letter language code from `ALIGNMENT_CATALOG` — `en`, `ru`, `es`, `de`, `fr`, `it`, `zh`, `ja`, `ko`, `uk`, `pt`, `ar`, `nl`, `pl`, `hi`, `cs`, `tr`, `hu`, `fi`, `fa`, `el`, `da`, `he`, `vi`, `ur`, `te`, `ca`, `ml`, `no`, `nn`, `sk`, `sl`, `hr`, `ro`, `eu`, `gl`, `ka`, `lv`, `tl`, `sv`
 
-Unknown `model_id` returns `422`. One download per model: a `POST` while that model is downloading starts nothing and returns the running download's `job_id` (two downloads would write into the same cache), so a client that lost its connection can follow the same download again.
+Unknown `model_id` returns `422`; `diarize` returns `400`: the model is part of the app. A copy earlier versions downloaded into `.models/hf/` is neither used nor deleted. One download per model: a `POST` while that model is downloading starts nothing and returns the running download's `job_id` (two downloads would write into the same cache), so a client that lost its connection can follow the same download again.
 
 ```json
 { "job_id": "a1b2c3d4-..." }
@@ -366,13 +364,12 @@ An `Unknown job` error (the job never was, or ended long ago) has no `code`.
 
 ### `DELETE /models/{model_id}`
 
-The diarization model counts as in use only while the running job looks for speakers.
-
 Removes the model's HuggingFace cache directory from disk.
 
 - `200 {"deleted": "large-v3"}` — success
+- `400` — `diarize`: the diarization model is part of the app and is never deleted
 - `404` — model is not installed
-- `409 {"detail": "In use by the running transcription"}` — the running job uses it (its Whisper model, the diarization model, or the alignment model of its explicit language)
+- `409 {"detail": "In use by the running transcription"}` — the running job uses it (its Whisper model, or the alignment model of its explicit language)
 - `422` — unknown `model_id`
 
 ---

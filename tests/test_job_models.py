@@ -9,8 +9,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import app.diarization_model as diarization_model
+
 from app.services.model_service import (
-    ALIGNMENT_CATALOG, DIARIZATION_CATALOG, WHISPER_CATALOG, AlignmentModelMissingError,
+    ALIGNMENT_CATALOG, WHISPER_CATALOG, AlignmentModelMissingError,
     ModelNotInstalledError, ModelService, require_job_models,
 )
 from app.services.pipeline_process import _pipeline_worker
@@ -26,14 +28,19 @@ def _install(root: Path, repo: str) -> None:
 
 
 @pytest.fixture
-def models(tmp_path):
-    service = ModelService(tmp_path / "whisper", tmp_path / "hf", tmp_path / "alignment")
+def models(tmp_path, monkeypatch):
+    """install("diarize") puts the files of the model the app ships in place:
+    without it the installation is a broken one."""
+    service = ModelService(tmp_path / "whisper", tmp_path / "alignment")
+    model_dir = tmp_path / "diarization-model"
+    monkeypatch.setattr(diarization_model, "DIARIZATION_MODEL_DIR", model_dir)
 
     def install(*ids):
         for model_id in ids:
             if model_id == "diarize":
-                for repo in DIARIZATION_CATALOG["diarize"]["hf_repos"]:
-                    _install(tmp_path / "hf", repo)
+                for name in diarization_model.PIPELINE_FILES:
+                    (model_dir / name).parent.mkdir(parents=True, exist_ok=True)
+                    (model_dir / name).write_bytes(b"")
             elif model_id in ALIGNMENT_CATALOG:
                 _install(tmp_path / "alignment", ALIGNMENT_CATALOG[model_id]["hf_repo"])
             else:
@@ -57,7 +64,7 @@ def test_a_missing_diarization_model(models):
     with pytest.raises(ModelNotInstalledError) as exc:
         require_job_models(service, "small")
     assert (exc.value.code, exc.value.model_id) == ("diarization_model_missing", "diarize")
-    assert str(exc.value) == "Diarization model is not installed. Download it in Settings."
+    assert str(exc.value) == "The speaker diarization model is missing from this installation. Reinstall Sonorus."
 
 
 def test_all_models_installed(models):

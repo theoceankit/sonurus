@@ -2100,9 +2100,12 @@ export interface components {
         };
         /**
          * TranscriptionModelInfo
-         * @description GET /models: a Whisper or diarization model of the catalog.
+         * @description GET /models: a Whisper or diarization model of the catalog. bundled: part
+         *     of the app (the diarization model), never downloaded or deleted.
          */
         TranscriptionModelInfo: {
+            /** Bundled */
+            bundled: boolean;
             /** Id */
             id: string;
             /** Installed */

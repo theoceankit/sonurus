@@ -179,11 +179,12 @@ def test_list_models_contains_all_model_ids(tmp_path):
 
 
 def test_list_models_installed_false_when_nothing_on_disk(tmp_path):
-    """All entries show installed=False when no models are on disk."""
+    """All downloadable entries show installed=False when no models are on disk;
+    the diarization model ships with the app."""
     svc = make_service(tmp_path)
     result = svc.list_models()
     for entry in result:
-        assert entry["installed"] is False, f"{entry['id']} should not be installed"
+        assert entry["installed"] is (entry["id"] == "diarize"), f"{entry['id']}"
 
 
 def test_list_models_installed_reflects_disk_state(tmp_path):
@@ -355,7 +356,7 @@ def _incomplete_snapshot(repo, cache_dir, **_kw):
     (cache / "blobs" / "abc.incomplete").write_bytes(b"partial")
 
 
-@pytest.mark.parametrize("model_id", ["tiny", "diarize", "ru"])
+@pytest.mark.parametrize("model_id", ["tiny", "ru"])
 def test_download_that_leaves_the_model_incomplete_fails(tmp_path, model_id):
     from unittest.mock import patch
     from app.services.model_service import ModelDownloadError
@@ -613,17 +614,6 @@ def test_download_retries_through_xet_when_the_server_refuses(tmp_path, model_id
     assert svc.is_installed(model_id) is True
 
 
-def test_diarization_retries_each_repo_through_xet(tmp_path):
-    from unittest.mock import patch
-    from app.services.model_service import DIARIZATION_CATALOG
-    svc = ModelService(tmp_path / "whisper")
-    attempts = []
-    with patch("app.services.model_service.huggingface_hub.snapshot_download",
-               side_effect=_snapshot_refusing_plain(attempts)):
-        svc.download_model("diarize")
-    repos = DIARIZATION_CATALOG["diarize"]["hf_repos"]
-    assert [(repo, xet) for repo, xet, _partial in attempts] == [(r, x) for r in repos for x in (False, True)]
-    assert svc.is_installed("diarize") is True
 
 
 @pytest.mark.parametrize("error, code", [
@@ -704,7 +694,7 @@ def _recording_listing(calls):
     return listing
 
 
-@pytest.mark.parametrize("model_id", ["tiny", "diarize", "ru"])
+@pytest.mark.parametrize("model_id", ["tiny", "ru"])
 def test_download_uses_the_token_of_the_request(tmp_path, monkeypatch, model_id):
     from unittest.mock import patch
     monkeypatch.setenv("HF_TOKEN", "hf_from_environment")
@@ -715,7 +705,7 @@ def test_download_uses_the_token_of_the_request(tmp_path, monkeypatch, model_id)
     assert calls and all(token == "hf_from_request" for _call, token in calls)
 
 
-@pytest.mark.parametrize("model_id", ["tiny", "diarize", "ru"])
+@pytest.mark.parametrize("model_id", ["tiny", "ru"])
 def test_download_without_a_token_uses_no_credentials(tmp_path, monkeypatch, model_id):
     """token=False keeps huggingface_hub from reading HF_TOKEN or a saved login."""
     from unittest.mock import patch
@@ -751,7 +741,7 @@ def test_download_progress_asks_the_size_with_the_token_of_the_request(tmp_path,
     assert tokens == ["hf_from_request"]
 
 
-@pytest.mark.parametrize("model_id", ["tiny", "diarize", "ru"])
+@pytest.mark.parametrize("model_id", ["tiny", "ru"])
 def test_size_without_a_token_uses_no_credentials(tmp_path, monkeypatch, model_id):
     from unittest.mock import patch
     monkeypatch.setenv("HF_TOKEN", "hf_from_environment")

@@ -9,7 +9,6 @@ os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 DATA_DIR = Path(os.getenv("SONORUS_DATA_DIR", ".")).resolve()
 MODELS_DIR = DATA_DIR / ".models"
 WHISPER_MODELS_DIR = MODELS_DIR / "whisper"
-HF_MODELS_DIR = MODELS_DIR / "hf"
 ALIGNMENT_MODELS_DIR = MODELS_DIR / "alignment"
 
 # App-owned audio referenced by transcriptions.audio_file: live recordings
@@ -63,8 +62,8 @@ LANGUAGE_MAX_WINDOWS = 3
 NO_SPEECH_THRESHOLD = 0.8
 
 # EmbeddingService: WeSpeaker ResNet34-LM (256 values), the embedding model of
-# the diarization pipeline, read from its subfolder of the diarization repo.
-EMBEDDING_REPO = "pyannote/speaker-diarization-community-1"
+# the diarization pipeline, read from its subfolder of the model the app ships
+# (app/diarization_model.py).
 EMBEDDING_SUBFOLDER = "embedding"
 # Stored in the database next to the voices it computed: voices of another
 # model cannot be compared with these (SpeakerMemoryService resets them).
