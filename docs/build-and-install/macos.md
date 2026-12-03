@@ -58,10 +58,9 @@ Microphone and System Audio Recording again on its first recording.
 ## First launch
 
 1. The main screen opens right away — there is no setup step.
-2. **Settings → API Keys**: enter a HuggingFace token (needed to download the diarization model,
-   see [Setup → HuggingFace token](../environment/setup.md#huggingface-token)).
-3. **Settings → Models**: download a Whisper model and the diarization model.
-4. The first live recording asks for **Microphone** access and, with system audio, for
+2. **Settings → Models**: download a Whisper model. The diarization model comes with the app; no
+   HuggingFace account or token is needed.
+3. The first live recording asks for **Microphone** access and, with system audio, for
    **System Audio Recording**. Both are listed under System Settings → Privacy & Security (system
    audio under Screen & System Audio Recording, in its System Audio Recording Only part). A refused
    system audio permission gives no error: the recording is saved with silent system audio, and

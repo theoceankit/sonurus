@@ -2260,7 +2260,7 @@
         "type": "object"
       },
       "TranscribeRequest": {
-        "description": "POST /queue/jobs. language null or \"auto\" = auto-detect; no title =\nthe file name without its extension. diarize false = no speakers, and\nneither the diarization model nor a token is needed.",
+        "description": "POST /queue/jobs. language null or \"auto\" = auto-detect; no title =\nthe file name without its extension. diarize false = no speakers, and\nthe diarization model is not used.",
         "properties": {
           "audio_path": {
             "title": "Audio Path",

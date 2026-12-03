@@ -6,7 +6,7 @@ sidebar_position: 2
 
 Sonorus is configured through two layers:
 
-- **Settings UI** — user-facing settings stored in `settings.json` (HF token, model choice, language, export format, etc.)
+- **Settings UI** — user-facing settings stored in `settings.json` (model choice, language, export format, etc.)
 - **Environment variables** — low-level server configuration, primarily relevant in dev mode
 
 ---
@@ -25,7 +25,6 @@ These are the paths of the installed app. Dev mode (`npm start`) uses `sonorus-d
 
 | Setting | Key | Description |
 |---|---|---|
-| HuggingFace token | `hfToken` | Required for PyAnnote diarization |
 | Transcription language | `transcribeLang` | Whisper language code, or `"auto"` |
 | Whisper model | `transcribeModel` | Default model ID (e.g. `"small"`, `"large-v3"`); `null` until a Whisper model is installed — there is no built-in default |
 | Previous Whisper models | `transcribeModelHistory` | The last five default models, oldest first; a deleted default falls back to the latest one still installed |
@@ -97,9 +96,9 @@ If a backend already answers on port 8000 when the app starts, Electron reuses i
 
 Live recordings end up in the `recordings/` of the backend in use: the backend records them itself and is the only writer of that folder.
 
-### HuggingFace token
+### No HuggingFace token
 
-The token is not a variable: it is entered in **Settings → API Keys** and sent with each model download request (`hf_token` of [`POST /models/{model_id}/download`](../api/endpoints.md#post-modelsmodel_iddownload)). The backend reads no `.env` file and no `HF_TOKEN`; a backend started by hand gets the token the same way, from the UI or in the body of the request. Set the variables above in the shell that starts it.
+The app needs none: the diarization model ships with it (`models/speaker-diarization-community-1` next to `app/`) and every model it downloads is public, asked for without credentials. The backend reads no `.env` file and no `HF_TOKEN`; a `hfToken` an earlier version saved in `settings.json` is ignored. Set the variables above in the shell that starts the backend.
 
 ---
 

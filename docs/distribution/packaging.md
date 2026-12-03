@@ -21,11 +21,14 @@ Sonorus.app (or .exe / .AppImage)
         ├── python-dist/           ← python-build-standalone + every backend library (CPU)
         │   └── nltk_data/         ← NLTK punkt_tab sentence data for alignment
         ├── app/                   ← Python source (FastAPI app)
+        ├── models/speaker-diarization-community-1/
+        │                          ← the diarization model, with LICENSE, NOTICE and SHA256SUMS
         └── bin/ffmpeg             ← ffmpeg binary (ffmpeg-static)
 ```
 
 The installer is self-contained: the app installs nothing on first launch and needs no internet to
-start. Only model weights are downloaded later, on demand (Settings → Models).
+start. The diarization model is part of it; only Whisper and alignment models are downloaded later,
+on demand (Settings → Models).
 
 User data lives outside the bundle in `app.getPath('userData')` and is never packaged:
 
@@ -66,7 +69,14 @@ Assembles `backend-dist/` for the current platform:
    cached in `backend-dist/` (`*.zip` is left out of the installers). The pipeline process reads NLTK
    data only from there (`app/nltk_data.py`); a missing file fails the job with a clear error, never a
    download.
-5. Copies `app/`.
+5. Copies `app/`, and next to it the diarization model `models/speaker-diarization-community-1`
+   (pyannote, CC BY 4.0, ≈ 33 MB), which is committed to the repository without Git LFS. Only the
+   files `SHA256SUMS` lists go, with `LICENSE`, `NOTICE` and the sums; a file that differs from its
+   sum (a broken checkout, a Git LFS pointer) or a missing `NOTICE` stops the build
+   (`copyDiarizationModel()`, checked by `tests/build/diarization-model.test.js`). The backend loads
+   the model from there (`app/diarization_model.py`), the same path relative to `app/` as in a source
+   checkout. Updating the model means committing the files of a new revision with new sums, `NOTICE`
+   and the [Third-party components](../third-party-components.md) page.
 6. Precompiles all Python code with `compileall --invalidation-mode unchecked-hash`. Such `.pyc` files
    are never revalidated against source timestamps, so they are used as is inside the read-only
    AppImage / `.app` and after the NSIS installer copies the files.
@@ -220,7 +230,7 @@ local tag), `cuda` (`12.8`), `min_driver` (`570`, the oldest NVIDIA driver for C
 
 ## Installer size
 
-The bundled libraries make the installers large (Linux AppImage ≈ 700 MiB). GitHub Releases refuses
+The bundled libraries make the installers large (Linux AppImage ≈ 700 MiB, ≈ 33 MB of it the diarization model). GitHub Releases refuses
 assets over 2 GiB, so every CI build job runs `node scripts/check-installer-size.js dist` after
 electron-builder and fails when an installer exceeds **1900 MiB**.
 

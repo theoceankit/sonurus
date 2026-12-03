@@ -270,7 +270,7 @@ class RefusalResponse(BaseModel):
 class TranscribeRequest(BaseModel):
     """POST /queue/jobs. language null or "auto" = auto-detect; no title =
     the file name without its extension. diarize false = no speakers, and
-    neither the diarization model nor a token is needed."""
+    the diarization model is not used."""
     audio_path: str
     whisper_model: str | None = None
     language: str | None = None

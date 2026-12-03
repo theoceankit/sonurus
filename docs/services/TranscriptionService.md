@@ -130,5 +130,5 @@ For a finished recording transcribed without speakers ([Identify speakers](../ap
 
 ## Requirements
 
-- HuggingFace token in Settings → API Keys — required for downloading the PyAnnote diarization model, and not for a job without diarization; transcription runs offline
+- The PyAnnote diarization model, which ships with the app (`models/speaker-diarization-community-1`), for a job with diarization; no HuggingFace token is needed, and transcription runs offline
 - Any audio/video file `ffmpeg` can decode — `whisperx.load_audio()` resamples it to 16 kHz mono

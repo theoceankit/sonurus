@@ -32,7 +32,6 @@ instructions: `docs/build-and-install/`.
 - Python 3.12
 - Node.js 22.22.2+
 - ffmpeg (for audio decoding)
-- A [HuggingFace token](https://huggingface.co/settings/tokens) with access to the gated PyAnnote models
 - CUDA optional (CPU works, slower)
 
 On macOS, install Node.js and ffmpeg via Homebrew:
@@ -87,15 +86,6 @@ npm run build:capture       # macOS
 npm run build:capture:win   # Windows, or mingw-w64 elsewhere
 ```
 
-### 4. HuggingFace access
-
-Accept the terms of use on the gated PyAnnote model page ("Agree and access repository"):
-
-- [pyannote/speaker-diarization-community-1](https://hf.co/pyannote/speaker-diarization-community-1)
-
-Then create a read token at [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens)
-and enter it in the app under **Settings → API Keys**.
-
 ---
 
 ## Running
@@ -122,8 +112,7 @@ npm --prefix ui run storybook   # component catalog at http://localhost:6006
 
 Details: [Electron UI](docs/ui/electron/overview.md).
 
-To run the backend alone (API work), start it as below. It reads no `.env`: model downloads take the
-HuggingFace token in the request, and the UI sends the one from Settings → API Keys.
+To run the backend alone (API work), start it as below. It reads no `.env` and needs no token.
 
 ```bash
 .venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5

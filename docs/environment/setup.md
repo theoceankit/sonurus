@@ -22,15 +22,8 @@ The installer already contains Python and every library the app needs: Sonorus o
 main screen, with no setup step and no internet connection required. Transcription models are
 downloaded on demand in **Settings → Models**; once downloaded, transcription works offline.
 
-### HuggingFace token
-
-Speaker diarization requires a free HuggingFace token with access to PyAnnote models.
-
-1. Register at [huggingface.co](https://huggingface.co) and accept the terms on each PyAnnote model page.
-2. Create a read token at [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens).
-3. In Sonorus: **Settings → API Keys → HuggingFace token**.
-
-Without a token the diarization model cannot be downloaded. Recordings can still be transcribed, without speakers.
+Speaker diarization and voice recognition need nothing to set up: their model comes with the app, and
+no Hugging Face account or token is needed.
 
 ---
 
@@ -56,7 +49,6 @@ macOS does not support CUDA. Apple Silicon can use MPS, but WhisperX/ctranslate2
 - Python 3.12 (via pyenv recommended)
 - Node.js 22.22.2+
 - CUDA 12.x (optional, for GPU acceleration)
-- HuggingFace account + token
 
 ### Python environment
 
@@ -100,7 +92,7 @@ npm run build:capture
 
 The binary is placed at `electron/resources/mac/sonorus-capture` and picked up automatically at runtime.
 
-Set the HuggingFace token via **Settings → API Keys** in the UI. It is stored in `settings.json` and sent with each model download request, also to a backend started by hand with `uvicorn`; there is no `.env` file. Downloading the diarization model needs it; transcription itself runs offline.
+No token or `.env` file is needed: the diarization model comes with `git clone` (`models/speaker-diarization-community-1`, committed without Git LFS) and every model the app downloads is public. Transcription itself runs offline.
 
 The UI in `ui/` has its own commands: [Electron UI](../ui/electron/overview.md#running-in-dev-mode).
 

@@ -55,7 +55,7 @@ Without a GPU every platform transcribes on the CPU, more slowly. GPU accelerati
 
 ## Get started
 
-- **Install the app.** Download the installer from [GitHub Releases](https://github.com/theoceankit/sonurus/releases) or build it yourself: [Build and install](/category/build-and-install) has a guide for each operating system. The installer includes everything the app needs; models are downloaded in Settings → Models.
+- **Install the app.** Download the installer from [GitHub Releases](https://github.com/theoceankit/sonurus/releases) or build it yourself: [Build and install](/category/build-and-install) has a guide for each operating system. The installer includes everything the app needs, the speaker diarization model included; Whisper and alignment models are downloaded in Settings → Models.
 - **Run from source.** For development: Python, Node.js and the first start in [Setup → Developer setup](environment/setup.md#developer-setup).
 
 ---

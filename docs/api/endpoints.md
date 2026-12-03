@@ -187,7 +187,7 @@ The control endpoints below return the snapshot after the change.
 
 ### `POST /queue/jobs`
 
-`diarize` (default `true`) says whether to look for speakers. With `false` the job needs neither the diarization model nor a HuggingFace token, and its transcript has no speakers. `QueueJob` carries the field.
+`diarize` (default `true`) says whether to look for speakers. With `false` the job does not use the diarization model, and its transcript has no speakers. `QueueJob` carries the field.
 
 Adds a job at the end of the queue and returns it (`status: "waiting"`). In `auto` mode a running queue picks it up; a paused queue stays paused.
 

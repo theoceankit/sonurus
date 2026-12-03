@@ -82,9 +82,8 @@ Installation copies about 3 GB of files and can take a few minutes, longer while
 
 1. Start **Sonorus** from the Start menu. The main screen opens right away — there is no setup step.
    The very first start can take longer while Windows Defender scans the bundled libraries.
-2. **Settings → API Keys**: enter a HuggingFace token (needed to download the diarization model,
-   see [Setup → HuggingFace token](../environment/setup.md#huggingface-token)).
-3. **Settings → Models**: download a Whisper model and the diarization model. Downloads need no
+2. **Settings → Models**: download a Whisper model. The diarization model comes with the app; no
+   HuggingFace account or token is needed. Downloads need no
    Developer Mode or administrator rights: without the symlink privilege the model cache stores
    plain copies of the files instead of symlinks.
 
