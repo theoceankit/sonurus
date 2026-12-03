@@ -63,6 +63,8 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
   const givingBack = useRef(false)
   // A hit was opened: the focus goes to the editor, not back to the field.
   const leftForHit = useRef(false)
+  // A press outside closed it: the focus stays where the press put it.
+  const leftForPress = useRef(false)
 
   const settled = useDebounced(query, SEARCH_DELAY)
   const filters = { q: settled, speaker: speakerFilter?.handle, ...dateRange(dateFilter, localDay(api.now())) }
@@ -150,6 +152,7 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
           onOpenAutoFocus={event => {
             event.preventDefault()
             leftForHit.current = false
+            leftForPress.current = false
             const input = (event.currentTarget as HTMLElement).querySelector('input')
             input?.focus()
             input?.setSelectionRange(input.value.length, input.value.length)
@@ -158,9 +161,12 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
           onInteractOutside={event => {
             if (anchor.current?.contains(event.target as Node)) event.preventDefault()
           }}
+          onPointerDownOutside={event => {
+            if (!anchor.current?.contains(event.target as Node)) leftForPress.current = true
+          }}
           onCloseAutoFocus={event => {
             event.preventDefault()
-            if (leftForHit.current) return
+            if (leftForHit.current || leftForPress.current) return
             givingBack.current = true
             anchor.current?.querySelector('input')?.focus()
             givingBack.current = false

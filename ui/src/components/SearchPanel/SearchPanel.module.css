@@ -25,10 +25,6 @@
   padding-inline: var(--space-1);
 }
 
-.withField .filters {
-  padding-top: 0;
-}
-
 .filters,
 .suggestions {
   display: flex;
@@ -107,12 +103,27 @@
   font: var(--font-body-strong);
 }
 
+/* Nothing found, in the middle as the hint was before it. */
+.centred {
+  align-items: center;
+  text-align: center;
+}
+
+/* What the panel waits on, not something it says: in the middle, quiet, and not
+   picked up by a drag that selects. */
+.hint {
+  align-self: center;
+  text-align: center;
+  --shimmer-color: var(--color-text-secondary);
+
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  user-select: none;
+}
+
 .detail {
   margin-top: calc(var(--space-1) * -1);
 }
-
-
-
 
 
 .problem {

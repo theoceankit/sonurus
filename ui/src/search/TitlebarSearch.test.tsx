@@ -97,6 +97,38 @@ describe('Escape', () => {
   })
 })
 
+describe('a press outside', () => {
+  function setupWithNeighbours() {
+    const client = createFixtureClient()
+    render(
+      <ApiProvider client={client}>
+        <OverlayProvider>
+          <TitlebarSearch onOpenHit={vi.fn()} />
+          <button type="button">Elsewhere</button>
+          <p>Plain text</p>
+        </OverlayProvider>
+      </ApiProvider>,
+    )
+  }
+
+  test('closes the panel at once and leaves the focus where the press landed', async () => {
+    setupWithNeighbours()
+    await typeQuery('release')
+    await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }))
+    await waitFor(() => expect(queryPanel()).toBeNull())
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Elsewhere' }))
+    expect(titlebarField().value).toBe('release')
+  })
+
+  test('on something that takes no focus, does not give it back to the field', async () => {
+    setupWithNeighbours()
+    await typeQuery('release')
+    await userEvent.click(screen.getByText('Plain text'))
+    await waitFor(() => expect(queryPanel()).toBeNull())
+    expect(document.activeElement).not.toBe(titlebarField())
+  })
+})
+
 describe('refusals and failures', () => {
   test('a query the backend refuses shows its words', async () => {
     const { client } = setup()
