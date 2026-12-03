@@ -1,3 +1,5 @@
+import functools
+
 import numpy as np
 
 from app.config import VOICE_AVERAGING_ID
@@ -13,6 +15,16 @@ log = get_logger("CommitService")
 def _has_no_profile(speaker_id: str) -> bool:
     """Raw diarization labels and UNASSIGNED never get a voice profile."""
     return speaker_id == UNASSIGNED or speaker_id.startswith('SPEAKER_')
+
+
+def _holding_memory_lock(method):
+    """A commit reads memory, recomputes and saves: the memory's lock is held
+    throughout, so a reload or another request never lands in between."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self.memory.lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 class CommitService:
@@ -65,6 +77,7 @@ class CommitService:
             if is_possible_match(match)
         }
 
+    @_holding_memory_lock
     def commit(self, transcript):
         """Recompute embeddings for all speakers in transcript from all DB segments."""
         speaker_ids = {
@@ -83,6 +96,7 @@ class CommitService:
             self.memory.save()
         log.info(f"Committed {updated} speakers to memory")
 
+    @_holding_memory_lock
     def commit_speaker(self, speaker_id: str):
         """Recompute embedding for one speaker from all their DB segments. With
         nothing to recompute from the profile stays as it is."""
@@ -94,6 +108,7 @@ class CommitService:
         self.memory.update_embedding(speaker_id, avg, count)
         self.memory.save()
 
+    @_holding_memory_lock
     def confirm_match(self, transcript_id: int, speaker_id: str, confirmed: bool) -> bool:
         """The user confirms a possible match, or takes the confirmation back. A
         confirmed recording joins the speaker's profile at once, as a manual
@@ -105,6 +120,7 @@ class CommitService:
         self.commit_speaker(speaker_id)
         return True
 
+    @_holding_memory_lock
     def recompute_or_remove(self, speaker_id: str):
         """After a recording is deleted: recompute the speaker from what remains.
         With nothing left an unnamed speaker goes; a named one keeps their voice,
@@ -120,6 +136,7 @@ class CommitService:
         self.memory.update_embedding(speaker_id, avg, count)
         self.memory.save()
 
+    @_holding_memory_lock
     def release_speaker(self, speaker_id: str, transcript_id: int, created: bool = False):
         """After segments of transcript_id were given to another speaker:
         recompute the one who had them from what remains. With nothing left to
@@ -143,6 +160,7 @@ class CommitService:
         elif speaker_id in self.memory.known_speakers and transcript_id not in self._unconfirmed_matches(speaker_id):
             self.memory.remove_embedding(speaker_id)
 
+    @_holding_memory_lock
     def undo_assignment(self, transcript_id: int, ranges, speaker_id: str, holders, created_speaker_id: str | None = None):
         """Put segments back under the speaker they had before an assignment, then
         recompute that speaker and the holders, who have them now.
@@ -158,6 +176,7 @@ class CommitService:
         if created_speaker_id and created_speaker_id not in holders:
             self.release_speaker(created_speaker_id, transcript_id, created=True)
 
+    @_holding_memory_lock
     def delete_speaker(self, speaker_id: str) -> dict:
         """Delete a speaker: its segments become unassigned (they no longer feed
         any profile), its mentions in notes become text with the name it had,
@@ -170,6 +189,7 @@ class CommitService:
         log.info(f"Deleted speaker {speaker_id} ({result['segments']} segments unassigned)")
         return result
 
+    @_holding_memory_lock
     def merge_speaker(self, from_id: str, into_id: str) -> dict:
         """Merge from_id into into_id, who turned out to be the same person.
 
@@ -193,6 +213,7 @@ class CommitService:
         log.info(f"Merged speaker {from_id} into {into_id} ({result['segments']} segments moved)")
         return result
 
+    @_holding_memory_lock
     def recompute_outdated_profiles(self) -> int:
         """Once after an update that changes how voices are averaged: recompute
         every stored profile from the database the current way (as
@@ -217,6 +238,7 @@ class CommitService:
         log.info(f"Voices are averaged as {VOICE_AVERAGING_ID} now: recomputed {updated} profiles")
         return updated
 
+    @_holding_memory_lock
     def commit_replaced(self, transcript, old_speaker_ids):
         """After a finished transcript was given a new version (transcribed
         again, or its speakers identified): the speakers of the old version
@@ -230,6 +252,7 @@ class CommitService:
                 self.recompute_or_remove(spk_id)
         self.commit_recognized_speakers(transcript)
 
+    @_holding_memory_lock
     def commit_recognized_speakers(self, transcript):
         """Update embeddings for speakers already in memory (auto-recognized in new session)."""
         recognized = {

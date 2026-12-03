@@ -1,4 +1,5 @@
 """Speaker identity management — storage, resolution, and in-memory cache."""
+import functools
 import random
 import sqlite3
 import threading
@@ -23,6 +24,15 @@ log = get_logger("SpeakerMemoryService")
 
 def _new_speaker_id() -> str:
     return str(uuid.uuid4())
+
+
+def _locked(method):
+    """Runs the method holding the instance's lock (see SpeakerMemoryService.lock)."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self.lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 class InvalidHandle(ValueError):
@@ -420,8 +430,14 @@ class SpeakerMemoryService:
         self.known_handles: dict[str, tuple[str, bool]] = self._repo.load_handles()
         # {speaker_id: photo file name}; only named speakers have one.
         self.known_photos: dict[str, str] = self._repo.load_photos()
+        # The API's instance is shared by request threads and the queue thread,
+        # which reloads it after every saved transcript. Every method that
+        # changes the in-memory state holds this lock, and so does a change of
+        # several steps (CommitService's methods, a rename in the API), so a
+        # reload or another request never lands in the middle of one.
+        # Re-entrant: those steps call the locked methods.
+        self.lock = threading.RLock()
         self._dirty: set[str] = set()
-        self._dirty_lock = threading.Lock()
         self._dirty_colors: set[str] = set()
         # Names changed via set_name() since the last save. Only these are
         # written, so a long-lived instance with a stale snapshot (e.g. the
@@ -448,6 +464,7 @@ class SpeakerMemoryService:
     def get_color_index(self, spk_id: str) -> int | None:
         return self.known_colors.get(spk_id)
 
+    @_locked
     def set_color(self, spk_id: str, color_index: int):
         """Persist a user-chosen palette color. Raises ValueError outside the palette."""
         if not 0 <= color_index < PALETTE_SIZE:
@@ -469,25 +486,26 @@ class SpeakerMemoryService:
         )
         return _resolve_speakers(new_embeddings, self.known_speakers, self.threshold, with_scores=True)
 
+    @_locked
     def update_embedding(self, spk_id: str, embedding: np.ndarray, count: int = 1):
         norm = np.linalg.norm(embedding)
         self.known_speakers[spk_id] = embedding / norm if norm > 0 else embedding
         self.known_counts[spk_id] = count
-        with self._dirty_lock:
-            self._dirty.add(spk_id)
+        self._dirty.add(spk_id)
 
     def get_name(self, spk_id: str, label: str = "display") -> str | None:
         return self.known_names.get(spk_id, {}).get(label)
 
+    @_locked
     def set_name(self, spk_id: str, name: str, label: str = "display"):
         self.known_names.setdefault(spk_id, {})[label] = name
         self._dirty_names.add(spk_id)
 
+    @_locked
     def save(self):
         """Persist dirty embeddings and changed names of speakers that have an embedding."""
-        with self._dirty_lock:
-            dirty = self._dirty
-            self._dirty = set()
+        dirty = self._dirty
+        self._dirty = set()
         name_ids = {s for s in self._dirty_names if s in self.known_speakers}
         if not dirty and not name_ids:
             return
@@ -509,11 +527,13 @@ class SpeakerMemoryService:
     def set_voice_averaging(self, averaging: str):
         self._repo.write_meta("voice_averaging", averaging)
 
+    @_locked
     def reload_names(self):
         """Reload known_names from DB, replacing any uncommitted set_name() changes."""
         self.known_names = self._repo.load_names()
         self._dirty_names = set()
 
+    @_locked
     def reload(self):
         """Reload all in-memory state from DB."""
         self.known_speakers, self.known_counts = self._repo.load()
@@ -523,6 +543,7 @@ class SpeakerMemoryService:
         self.known_photos = self._repo.load_photos()
         self._dirty_names = set()
 
+    @_locked
     def save_names_only(self):
         """Persist names changed since the last save without touching speaker_embeddings.
         A speaker whose handle was not set by hand gets one from the new name."""
@@ -538,6 +559,7 @@ class SpeakerMemoryService:
         for spk_id in named:
             self._follow_name(spk_id)
 
+    @_locked
     def find_by_name(self, name: str, label: str = "display") -> str | None:
         """Returns the speaker UUID for the given display name, or None if not found."""
         for spk_id, labels in self.known_names.items():
@@ -549,6 +571,7 @@ class SpeakerMemoryService:
         """Every speaker memory knows about: with a voice profile, a name, or both."""
         return set(self.known_speakers) | set(self.known_names)
 
+    @_locked
     def remove_speaker(self, spk_id: str):
         """Remove a speaker (profile, names, color, handle, photo) from memory and
         the database. No-op if not present."""
@@ -560,10 +583,10 @@ class SpeakerMemoryService:
         self.known_photos.pop(spk_id, None)
         self._dirty_names.discard(spk_id)
         self._dirty_colors.discard(spk_id)
-        with self._dirty_lock:
-            self._dirty.discard(spk_id)
+        self._dirty.discard(spk_id)
         delete_photo(self._repo.remove(spk_id), self.photos_dir)
 
+    @_locked
     def take_identity(self, from_id: str, to_id: str):
         """Give to_id who from_id is: names, colour, handle and photo (the same
         file). from_id keeps its voice, if any, and nothing else. Writes only
@@ -577,21 +600,21 @@ class SpeakerMemoryService:
             dirty.discard(from_id)
             dirty.discard(to_id)
 
+    @_locked
     def remove_embedding(self, spk_id: str):
         """Forget a speaker's voice and keep their name and color."""
         self.known_speakers.pop(spk_id, None)
         self.known_counts.pop(spk_id, None)
-        with self._dirty_lock:
-            self._dirty.discard(spk_id)
+        self._dirty.discard(spk_id)
         self._repo.remove_embedding(spk_id)
 
+    @_locked
     def clear(self) -> int:
         """Delete all speakers from the database and drop the in-memory state,
         including pending (dirty) changes, so a later save() cannot restore them.
         Used only by the full data reset. Returns the number of speakers removed."""
-        with self._dirty_lock:
-            self._dirty = set()
-            removed = self._repo.clear()
+        self._dirty = set()
+        removed = self._repo.clear()
         self.known_speakers = {}
         self.known_counts = {}
         self.known_names = {}
@@ -603,6 +626,7 @@ class SpeakerMemoryService:
         log.info(f"Cleared all speakers ({removed})")
         return removed
 
+    @_locked
     def create_named_speaker(self, name: str, label: str = "display", handle: str | None = None) -> str:
         """Create a new speaker ID with a persisted display name and a handle: the
         one given (checked before anything is created), else one from the name.
@@ -627,6 +651,7 @@ class SpeakerMemoryService:
     def photo_names(self) -> set[str]:
         return set(self._repo.load_photos().values())
 
+    @_locked
     def set_photo(self, spk_id: str, data: bytes, mime: str) -> str:
         """Store a new photo for a named speaker and drop the one it replaces.
         Raises PhotoNeedsName for an unnamed speaker and ValueError for bytes
@@ -647,6 +672,7 @@ class SpeakerMemoryService:
             delete_photo(old, self.photos_dir)
         return name
 
+    @_locked
     def remove_photo(self, spk_id: str):
         old = self._repo.write_photo(spk_id, None)
         self.known_photos.pop(spk_id, None)
@@ -683,6 +709,7 @@ class SpeakerMemoryService:
             raise HandleTaken(handle, owner)
         return handle
 
+    @_locked
     def set_handle(self, spk_id: str, text: str | None):
         """Set a handle by hand, or with None go back to the one made from the name."""
         name = self.get_name(spk_id)

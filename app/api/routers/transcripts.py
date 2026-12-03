@@ -248,12 +248,13 @@ def get_speaker_candidates(
     except ValueError:
         raise HTTPException(status_code=404, detail="Transcript not found")
 
-    names = {
-        spk_id: memory.get_name(spk_id)
-        for spk_id in memory.known_speakers
-        if memory.get_name(spk_id) is not None
-    }
-    profiles = {spk_id: memory.known_speakers[spk_id] for spk_id in names}
+    with memory.lock:  # a request may be adding a profile meanwhile
+        names = {
+            spk_id: memory.get_name(spk_id)
+            for spk_id in memory.known_speakers
+            if memory.get_name(spk_id) is not None
+        }
+        profiles = {spk_id: memory.known_speakers[spk_id] for spk_id in names}
 
     matches = storage.speaker_matches(transcript_id)
     speakers = dict.fromkeys(effective_speaker(seg) for seg in t.segments)

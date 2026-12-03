@@ -73,6 +73,17 @@ known_names = {
 
 ---
 
+## Threads
+
+The API's instance (`get_memory_service()`) is shared by the request threads (sync routes run in FastAPI's thread pool) and the queue's worker thread, which calls `reload()` after every saved transcript. Every method that changes the in-memory state holds the instance's re-entrant lock, `memory.lock`: `set_name()`, `save()`, `save_names_only()`, `reload()`, `reload_names()`, `update_embedding()` and the other setters. A change made of several calls holds it for all of them, so a reload or another request never lands in between and drops what is not saved yet:
+
+- every public method of [CommitService](CommitService.md) (read memory, recompute, save);
+- a rename in `PATCH /speakers/{id}` (`set_name()` then `save_names_only()`).
+
+A reader that walks `known_speakers`, `known_names` or `known_handles` takes a copy under the lock (`SearchService`, `GET /transcripts/{id}/speaker-candidates`), since a request may be adding a speaker meanwhile. Reading one entry (`get_name()`, `get_handle()`) needs no lock: `reload()` replaces the dictionaries whole. `tests/test_speaker_memory_race.py` forces each interleaving.
+
+A pipeline job's instance belongs to the queue thread alone.
+
 ## Methods
 
 ### `__init__(db_path="speaker_memory.db", threshold=SPEAKER_SIMILARITY_THRESHOLD, photos_dir=None)`

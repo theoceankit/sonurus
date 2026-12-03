@@ -8,6 +8,8 @@ sidebar_position: 3
 
 It recomputes speaker embeddings from all segments stored in the database and updates `speaker_memory.db`.
 
+Each public method holds the memory's lock (`memory.lock`) from start to end, so the queue's reload of the API's memory or another request never lands between recomputing a profile and saving it ([SpeakerMemoryService](SpeakerMemoryService.md#threads)).
+
 ---
 
 ## Position in the pipeline

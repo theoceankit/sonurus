@@ -102,7 +102,9 @@ class SearchService:
     def speaker_id(self, speaker: str) -> str | None:
         """The speaker with this handle (a leading @ and the case do not matter), or None."""
         handle = handle_of(speaker)[1:]
-        for spk_id, (known, _manual) in self.memory.known_handles.items():
+        with self.memory.lock:  # a request may be naming a speaker meanwhile
+            handles = list(self.memory.known_handles.items())
+        for spk_id, (known, _manual) in handles:
             if known and known.lower() == handle:
                 return spk_id
         return None
@@ -218,7 +220,9 @@ class SearchService:
         if not words:
             return []
         found = []
-        for spk_id, labels in self.memory.known_names.items():
+        with self.memory.lock:
+            names = list(self.memory.known_names.items())
+        for spk_id, labels in names:
             name = labels.get("display")
             if not name:
                 continue
