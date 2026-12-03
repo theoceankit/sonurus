@@ -39,6 +39,8 @@ import { InspectorPanel } from './InspectorPanel'
 import { INITIAL_PANELS, shownInspectorWidth, togglePanel, visiblePanels, type Panel } from './panels'
 import { goneFromList, groupRecordings, leftList, stackSpeakers } from './recordings'
 import { useEscapeClose } from './escape-close'
+import { useIdentifySpeakersOf } from './identify-speakers'
+import { TranscribeAgain } from './TranscribeAgainDialog'
 import { useSearchJump, type SearchJump } from './search-jump'
 import { useHistoryKeys } from './history-keys'
 import { canGoBack, canGoForward, initialSelection, needsPick, selectionReducer, shownRecording } from './selection'
@@ -169,14 +171,20 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const speakerDialog = useLingering(speakerRequest)
   const deleteDialog = useLingering(toDelete)
   const [renamingId, setRenamingId] = useState<number | null>(null)
+  const [toTranscribeAgain, setToTranscribeAgain] = useState<SidebarRecording[] | null>(null)
+  const transcribeAgainDialog = useLingering(toTranscribeAgain)
+  const { start: identifySpeakers } = useIdentifySpeakersOf()
   const { mutate: rename } = useUpdateTranscriptTitle()
   const { mutate: setOpened } = useSetOpened()
 
   // The menu of a recording in the sidebar, or of the recordings selected there. A right
-  // click does not open it. With one new among them, all are marked read.
+  // click does not open it. With one new among them, all are marked read. Identify
+  // speakers is there when none of them has speakers and each has speech, as in More.
   const rowMenu = useCallback((recordings: SidebarRecording[]) => {
     const several = recordings.length > 1
     const anyNew = recordings.some(recording => recording.isNew)
+    const listed = recordings.map(recording => transcripts.data?.find(item => item.id === recording.id))
+    const withoutSpeakers = listed.every(item => item && !item.diarized && item.has_speech)
     return (
       <>
         <MenuAction icon="edit" disabled={several} onSelect={() => setRenamingId(recordings[0].id)}>Rename</MenuAction>
@@ -190,12 +198,17 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
         </MenuAction>
         <MenuAction icon="pin" {...markNotImplemented('sidebar.pin')}>Pin</MenuAction>
         <MenuDivider />
+        <MenuAction icon="retry" onSelect={() => setToTranscribeAgain(recordings)}>Transcribe again</MenuAction>
+        {withoutSpeakers && (
+          <MenuAction icon="speakers" onSelect={() => identifySpeakers(listed.map(item => ({ id: item!.id, language: item!.language })))}>Identify speakers</MenuAction>
+        )}
+        <MenuDivider />
         <MenuAction icon="delete" onSelect={() => setToDelete(recordings.map(({ id, title }) => ({ id, title })))}>
           {several ? `Delete ${recordings.length} recordings` : 'Delete recording'}
         </MenuAction>
       </>
     )
-  }, [setOpened])
+  }, [setOpened, transcripts.data, identifySpeakers])
   const renameDone = (id: number, typed: string | null) => {
     setRenamingId(null)
     const current = transcripts.data?.find(item => item.id === id)?.title ?? ''
@@ -494,6 +507,15 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
           onClose={() => setSpeakersOpen(false)}
           onExited={speakersWindow.exited}
           onOpenRecording={openRecording}
+        />
+      )}
+      {transcribeAgainDialog.value && (
+        <TranscribeAgain
+          key={transcribeAgainDialog.key}
+          recordings={transcribeAgainDialog.value}
+          open={transcribeAgainDialog.open}
+          onClose={() => setToTranscribeAgain(null)}
+          onExited={transcribeAgainDialog.exited}
         />
       )}
       {deleteDialog.value && (

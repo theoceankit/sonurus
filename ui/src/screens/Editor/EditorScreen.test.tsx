@@ -366,11 +366,11 @@ describe('the menu of a recording in the sidebar', () => {
     await screen.findByRole('heading', { level: 1 })
   }
 
-  test('has Rename, Mark as unread, Pin and Delete recording, and a right click opens nothing', async () => {
+  test('has Rename, Mark as unread, Pin, Transcribe again and Delete recording, and a right click opens nothing', async () => {
     await open()
     const menu = await menuOf(/Call with Mark/)
-    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Delete recording'])
-    expect(within(menu).getByRole('separator')).toBeTruthy()
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Delete recording'])
+    expect(within(menu).getAllByRole('separator')).toHaveLength(2)
     expect(within(menu).getByRole('menuitem', { name: 'Pin' }).getAttribute('aria-disabled')).toBe('true')
     expect(panelTitle()).toBe('Weekly product sync')
   })
@@ -1019,6 +1019,78 @@ describe('several recordings selected in the sidebar', () => {
     return screen.findByRole('menu')
   }
 
+  // Recordings listed without speakers, with speech or without.
+  const listedWithoutSpeakers = (ids: number[], silent: number[] = []): FixtureOptions => {
+    const base = createFixtureClient()
+    return { overrides: { listTranscripts: async () => (await base.listTranscripts()).map(item => (
+      ids.includes(item.id) ? { ...item, diarized: false, has_speech: !silent.includes(item.id), speakers: [] } : item)) } }
+  }
+
+  test('Transcribe again for several asks once and queues them together, in the order of the list', async () => {
+    const client = createFixtureClient()
+    const many = vi.spyOn(client, 'transcribeAgainMany')
+    const one = vi.spyOn(client, 'transcribeAgain')
+    atWidth(1200)
+    const user = userEvent.setup()
+    render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
+    await waitFor(() => expect(panelTitle()).toBe('Weekly product sync'))
+    await ctrlClick(user, /Design review/)
+    await user.click(within(await menuOf(/Design review/)).getByRole('menuitem', { name: 'Transcribe again' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Transcribe 2 recordings again' })
+    expect(within(dialog).getByText(/replace the text and speakers of these recordings/)).toBeTruthy()
+    const confirm = within(dialog).getByRole('button', { name: 'Transcribe again' })
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false))
+    await user.click(confirm)
+    await waitFor(() => expect(many).toHaveBeenCalledOnce())
+    expect(many.mock.calls[0][0]).toEqual([DESIGN_REVIEW_ID, WEEKLY_SYNC_ID])
+    expect(one).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  test('a refusal of one keeps the dialog open with what it says, and nothing is queued', async () => {
+    const transcribeAgainMany = vi.fn(async () => { throw new ApiError(400, 'The audio of "Design review" could not be found.', 'audio_not_found') })
+    const user = await open({ overrides: { transcribeAgainMany } })
+    await ctrlClick(user, /Design review/)
+    await user.click(within(await menuOf(/Design review/)).getByRole('menuitem', { name: 'Transcribe again' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Transcribe 2 recordings again' })
+    const confirm = within(dialog).getByRole('button', { name: 'Transcribe again' })
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false))
+    await user.click(confirm)
+    expect(await within(dialog).findByText(/The audio of "Design review" could not be found/)).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Transcribe 2 recordings again' })).toBeTruthy()
+  })
+
+  test('Identify speakers is there when none of them has speakers and all have speech', async () => {
+    const user = await open(listedWithoutSpeakers([4, 5, 6], [6]))
+    await ctrlClick(user, /Call with Mark/, /Customer call/)
+    const names = async (row: RegExp) => within(await menuOf(row)).getAllByRole('menuitem').map(item => item.textContent!.trim())
+    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Delete 3 recordings'])
+    await user.keyboard('{Escape}')
+    await ctrlClick(user, /Weekly product sync/)
+    expect(await names(/Call with Mark/)).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Identify speakers', 'Delete 2 recordings'])
+    await user.keyboard('{Escape}')
+    // Without speech, nobody to find.
+    fireEvent.contextMenu(sidebarRow(/Silent test recording/))
+    expect(within(await screen.findByRole('menu')).queryByRole('menuitem', { name: 'Identify speakers' })).toBeNull()
+  })
+
+  test('Identify speakers queues them together', async () => {
+    const identifySpeakersMany = vi.fn(async () => [])
+    const user = await open({ ...listedWithoutSpeakers([4, 5]), overrides: { ...listedWithoutSpeakers([4, 5]).overrides, identifySpeakersMany } })
+    await ctrlClick(user, /Call with Mark/, /Customer call/, /Weekly product sync/)
+    await user.click(within(await menuOf(/Call with Mark/)).getByRole('menuitem', { name: 'Identify speakers' }))
+    await waitFor(() => expect(identifySpeakersMany).toHaveBeenCalledExactlyOnceWith([4, 5]))
+  })
+
+  test('Identify speakers without the diarization model sends nothing and says so', async () => {
+    const identifySpeakers = vi.fn()
+    const options = listedWithoutSpeakers([4])
+    const user = await open({ ...options, brokenInstall: true, overrides: { ...options.overrides, identifySpeakers } })
+    await user.click(within(await menuOf(/Call with Mark/)).getByRole('menuitem', { name: 'Identify speakers' }))
+    expect(await screen.findByText('Identify speakers: The diarization model is missing. Reinstall Sonorus.')).toBeTruthy()
+    expect(identifySpeakers).not.toHaveBeenCalled()
+  })
+
   test('Ctrl or Cmd with a click adds rows and leaves the open recording in the editor', async () => {
     const user = await open()
     await ctrlClick(user, /Call with Mark/, /Customer call/)
@@ -1031,7 +1103,7 @@ describe('several recordings selected in the sidebar', () => {
     await ctrlClick(user, /Call with Mark/)
     const menu = await menuOf(/Call with Mark/)
     const items = within(menu).getAllByRole('menuitem')
-    expect(items.map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Delete 2 recordings'])
+    expect(items.map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Delete 2 recordings'])
     expect(items[0].getAttribute('aria-disabled')).toBe('true')
   })
 

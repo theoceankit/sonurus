@@ -131,6 +131,8 @@ function rowMenu(recordings: SidebarRecording[]) {
       <MenuAction icon="eye">{recordings.some(recording => recording.isNew) ? 'Mark as read' : 'Mark as unread'}</MenuAction>
       <MenuAction icon="pin">Pin</MenuAction>
       <MenuDivider />
+      <MenuAction icon="retry">Transcribe again</MenuAction>
+      <MenuDivider />
       <MenuAction icon="delete">{several ? `Delete ${recordings.length} recordings` : 'Delete recording'}</MenuAction>
     </>
   )
