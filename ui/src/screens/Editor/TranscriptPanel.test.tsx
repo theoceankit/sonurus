@@ -650,7 +650,7 @@ describe('highlights', () => {
     expect((await client.listHighlights(WEEKLY_SYNC_ID)).map(h => h.pieces)).toEqual([[{ segment_start: 8, first_word: 0, last_word: 8 }]])
 
     select(document.querySelector('mark')!)
-    expect(within(bar()!).getAllByRole('button').map(button => button.textContent!.trim())).toEqual(['Copy', 'Remove highlight', 'Comment'])
+    expect(within(bar()!).getAllByRole('button').map(button => button.textContent!.trim())).toEqual(['Copy', 'Remove', 'Comment'])
     await userEvent.click(barButton('Remove highlight'))
     await waitFor(() => expect(marks()).toEqual([]))
   })

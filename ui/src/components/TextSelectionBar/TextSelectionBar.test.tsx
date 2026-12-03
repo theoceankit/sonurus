@@ -29,10 +29,10 @@ describe('TextSelectionBar', () => {
     expect(actions.onComment).toHaveBeenCalledOnce()
   })
 
-  test('a selection over highlighted words gets Remove highlight in place of Highlight', () => {
+  test('a selection over highlighted words gets Remove in place of Highlight', () => {
     const actions = highlight({ touches: true })
     render(<TextSelectionBar onCopy={() => {}} highlight={actions} />)
-    expect(labels()).toEqual(['Copy', 'Remove highlight', 'Comment'])
+    expect(labels()).toEqual(['Copy', 'Remove', 'Comment'])
     fireEvent.click(screen.getByRole('button', { name: 'Remove highlight' }))
     expect(actions.onRemove).toHaveBeenCalledOnce()
   })

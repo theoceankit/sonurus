@@ -17,13 +17,13 @@ describe('HighlightCard', () => {
   test('shows the comment with its lines and the ways to change it', () => {
     setup({ comment: 'Line one\nLine two' })
     expect(screen.getByText(/Line one/).textContent).toBe('Line one\nLine two')
-    expect(screen.getAllByRole('button').map(node => node.textContent!.trim())).toEqual(['Edit', 'Remove highlight'])
+    expect(screen.getAllByRole('button').map(node => node.textContent!.trim())).toEqual(['Edit', 'Remove'])
   })
 
   test('its buttons are a toolbar, as over selected text', () => {
     setup()
     expect(screen.getByRole('toolbar', { name: 'Highlight' })).toBeTruthy()
-    expect(screen.getAllByRole('button').map(node => node.textContent!.trim())).toEqual(['Comment', 'Remove highlight'])
+    expect(screen.getAllByRole('button').map(node => node.textContent!.trim())).toEqual(['Comment', 'Remove'])
   })
 
   test('without a comment it offers to add one', () => {

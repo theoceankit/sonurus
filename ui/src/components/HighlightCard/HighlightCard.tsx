@@ -89,7 +89,7 @@ export function HighlightCard({
                     ? <ToolbarItem><Button variant="toolbar" icon="edit" onClick={() => setEditing(true)}>Edit</Button></ToolbarItem>
                     : <ToolbarItem><Button variant="toolbar" icon="comment" onClick={() => setEditing(true)}>Comment</Button></ToolbarItem>}
                   <ToolbarDivider />
-                  <ToolbarItem><Button variant="toolbar" icon="delete" onClick={onRemoveHighlight}>Remove highlight</Button></ToolbarItem>
+                  <ToolbarItem><Button variant="toolbar" icon="delete" aria-label="Remove highlight" onClick={onRemoveHighlight}>Remove</Button></ToolbarItem>
                 </Toolbar>
               )}
             </>
