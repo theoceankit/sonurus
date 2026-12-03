@@ -39,11 +39,13 @@ async function recording() {
 
 const section = () => screen.queryByRole('region', { name: 'Recording' })
 
-test('the recording stands above the queue in the sidebar, and its Stop queues it', async () => {
+test('the recording stands above the queue in the sidebar without its time or Stop, and goes when queued', async () => {
   const client = await recording()
-  await waitFor(() => expect(within(section()!).getByText('0:00')).toBeTruthy())
+  await waitFor(() => expect(within(section()!).getByRole('img', { name: 'Recording' })).toBeTruthy())
   expect(within(section()!).getByText('Standup')).toBeTruthy()
-  await userEvent.click(within(section()!).getByRole('button', { name: 'Stop recording' }))
+  expect(within(section()!).queryByText(/\d:\d\d/)).toBeNull()
+  expect(within(section()!).queryByRole('button')).toBeNull()
+  act(() => control.stop())
   await waitFor(() => expect(section()).toBeNull())
   expect((await client.getQueue()).jobs.map(job => job.title)).toEqual(['Standup'])
 })
