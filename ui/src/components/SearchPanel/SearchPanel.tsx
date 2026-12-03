@@ -102,12 +102,12 @@ export function SearchPanel({
     case 'hint':
       body = (
         <Message>
-          <span className={styles.lead}>Search transcripts, titles and notes</span>
+          <span className={styles.hint}>Search transcripts, titles and notes</span>
         </Message>
       )
       break
     case 'loading':
-      body = <Message><span className={cx(styles.lead, shimmer.shimmer)}>Searching…</span></Message>
+      body = <Message><span className={cx(styles.hint, shimmer.shimmer)}>Searching…</span></Message>
       break
     case 'empty':
       body = (
@@ -244,7 +244,6 @@ export function SearchPanel({
           ))}
         </div>
       )}
-      <div className={styles.divider} />
       <div className={styles.listArea}>
         <div ref={scrollRef} id={listId} role="listbox" aria-label="Search results" className={styles.list} onScroll={scrolled}>
           {body}
