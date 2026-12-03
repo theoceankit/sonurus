@@ -151,8 +151,9 @@ def update_speaker(
         if handle is not None and body.name is None and not memory.get_name(speaker_id):
             raise HandleNeedsName("Only a speaker with a name has a handle")
         if body.name is not None:
-            memory.set_name(speaker_id, body.name)
-            memory.save_names_only()
+            with memory.lock:  # no reload or other rename between the two
+                memory.set_name(speaker_id, body.name)
+                memory.save_names_only()
             storage.reindex_notes_mentioning(speaker_id)
             # A voice no job recognized has segments but no profile: naming it
             # must make it recognizable, as naming it in the editor does.

@@ -92,6 +92,8 @@ It must never use the aggregated embeddings produced by `EmbeddingService.extrac
 
 **Dirty tracking:** `SpeakerMemoryService.save()` only writes to `speaker_embeddings` for speakers marked dirty by `update_embedding()`, and only writes `speaker_names` rows for names changed by `set_name()` on that instance. This prevents a long-lived instance with stale in-memory state (the API singleton or a pipeline job) from overwriting embeddings or names written by another instance.
 
+**One instance, several threads:** the API's instance is changed by request threads and reloaded by the queue thread. A change that reads memory, recomputes and saves holds `SpeakerMemoryService.lock` from start to end: every `CommitService` method does, and so does a rename in `PATCH /speakers/{id}`. Otherwise a reload between `update_embedding()` or `set_name()` and the save drops the change unsaved ([SpeakerMemoryService](../services/SpeakerMemoryService.md#threads)).
+
 **Target state:** The principle stays.
 
 ---
