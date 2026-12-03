@@ -1,3 +1,4 @@
+import * as RadixTooltip from '@radix-ui/react-tooltip'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import { HighlightCard } from './HighlightCard'
@@ -6,7 +7,7 @@ function setup(props: Partial<Parameters<typeof HighlightCard>[0]> = {}) {
   const anchor = document.createElement('mark')
   document.body.append(anchor)
   const actions = { onSaveComment: vi.fn(), onDeleteComment: vi.fn(), onRemoveHighlight: vi.fn(), onClose: vi.fn() }
-  render(<HighlightCard anchor={anchor} comment={null} {...actions} {...props} />)
+  render(<RadixTooltip.Provider><HighlightCard anchor={anchor} comment={null} {...actions} {...props} /></RadixTooltip.Provider>)
   return actions
 }
 
@@ -16,7 +17,7 @@ describe('HighlightCard', () => {
   test('shows the comment with its lines and the ways to change it', () => {
     setup({ comment: 'Line one\nLine two' })
     expect(screen.getByText(/Line one/).textContent).toBe('Line one\nLine two')
-    expect(screen.getAllByRole('button').map(node => node.textContent!.trim())).toEqual(['Edit', 'Delete comment', 'Remove highlight'])
+    expect(screen.getAllByRole('button').map(node => node.textContent!.trim())).toEqual(['Edit', 'Remove highlight'])
   })
 
   test('its buttons are a toolbar, as over selected text', () => {
@@ -60,11 +61,22 @@ describe('HighlightCard', () => {
     expect(actions.onClose).toHaveBeenCalledOnce()
   })
 
-  test('deletes the comment or the whole highlight', () => {
+  test('the field of a comment there is deletes it with the trash', () => {
     const actions = setup({ comment: 'Old' })
+    fireEvent.click(button('Edit'))
     fireEvent.click(button('Delete comment'))
-    fireEvent.click(button('Remove highlight'))
     expect(actions.onDeleteComment).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  test('the field of a new comment has no trash', () => {
+    setup({ editing: true })
+    expect(screen.queryByRole('button', { name: 'Delete comment' })).toBeNull()
+  })
+
+  test('Remove highlight takes the whole highlight', () => {
+    const actions = setup({ comment: 'Old' })
+    fireEvent.click(button('Remove highlight'))
     expect(actions.onRemoveHighlight).toHaveBeenCalledOnce()
   })
 

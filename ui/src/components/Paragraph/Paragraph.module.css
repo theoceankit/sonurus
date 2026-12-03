@@ -87,12 +87,13 @@
   background: var(--color-highlight-active);
 }
 
-/* In the line of the words, after the last one. */
+/* In the line of the words, after the last one, its middle at half the height of capitals,
+   which is the middle of the marker too. */
 .commentIcon {
   display: inline-block;
   margin-inline-start: var(--space-1);
   color: var(--color-highlight-icon);
-  vertical-align: text-bottom;
+  vertical-align: calc((1cap - var(--size-icon-xs-plus)) / 2);
 }
 
 /* Centred on the top edge, between this paragraph and the one above it, so it covers

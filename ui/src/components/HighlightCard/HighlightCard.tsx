@@ -2,9 +2,11 @@ import * as Popover from '@radix-ui/react-popover'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ExitSignal } from '../../presence'
 import { Button } from '../Button/Button'
+import { IconButton } from '../IconButton/IconButton'
 import { Inline } from '../Inline/Inline'
 import { Stack } from '../Stack/Stack'
 import { Toolbar, ToolbarDivider, ToolbarItem } from '../Toolbar/Toolbar'
+import { Tooltip } from '../Tooltip/Tooltip'
 import { cx } from '../../styles/cx'
 import styles from './HighlightCard.module.css'
 
@@ -68,6 +70,12 @@ export function HighlightCard({
                 onSaveComment(next)
               }}
               onCancel={cancel}
+              onDelete={comment
+                ? () => {
+                    setEditing(false)
+                    onDeleteComment()
+                  }
+                : undefined}
             />
           )
         : (
@@ -78,15 +86,10 @@ export function HighlightCard({
               {!readOnly && (
                 <Toolbar label="Highlight" variant="flat">
                   {comment
-                    ? (
-                        <>
-                          <ToolbarItem><Button variant="toolbar" icon="edit" onClick={() => setEditing(true)}>Edit</Button></ToolbarItem>
-                          <ToolbarItem><Button variant="toolbar" icon="delete" onClick={onDeleteComment}>Delete comment</Button></ToolbarItem>
-                        </>
-                      )
+                    ? <ToolbarItem><Button variant="toolbar" icon="edit" onClick={() => setEditing(true)}>Edit</Button></ToolbarItem>
                     : <ToolbarItem><Button variant="toolbar" icon="comment" onClick={() => setEditing(true)}>Comment</Button></ToolbarItem>}
                   <ToolbarDivider />
-                  <ToolbarItem><Button variant="toolbar" icon="highlight" onClick={onRemoveHighlight}>Remove highlight</Button></ToolbarItem>
+                  <ToolbarItem><Button variant="toolbar" icon="delete" onClick={onRemoveHighlight}>Remove highlight</Button></ToolbarItem>
                 </Toolbar>
               )}
             </>
@@ -105,9 +108,11 @@ interface CommentFieldProps {
   comment: string | null
   onSave: (comment: string | null) => void
   onCancel: () => void
+  // Only for a comment there is: the trash at the start of the buttons.
+  onDelete?: () => void
 }
 
-function CommentField({ comment, onSave, onCancel }: CommentFieldProps) {
+function CommentField({ comment, onSave, onCancel, onDelete }: CommentFieldProps) {
   const [value, setValue] = useState(comment ?? '')
   const area = useRef<HTMLTextAreaElement>(null)
 
@@ -137,7 +142,13 @@ function CommentField({ comment, onSave, onCancel }: CommentFieldProps) {
         value={value}
         onChange={event => setValue(event.target.value)}
       />
-      <Inline gap={2} justify="end">
+      <Inline gap={2}>
+        {onDelete && (
+          <Tooltip text="Delete comment">
+            <IconButton icon="delete" label="Delete comment" onClick={onDelete} />
+          </Tooltip>
+        )}
+        <span className={styles.spacer} />
         <Button variant="secondary" size="small" onClick={onCancel}>Cancel</Button>
         <Button variant="primary" size="small" onClick={save}>Save</Button>
       </Inline>

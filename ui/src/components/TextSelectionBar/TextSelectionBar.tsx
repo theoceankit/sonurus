@@ -32,7 +32,7 @@ export function TextSelectionBar({ onCopy, onQuote, highlight }: TextSelectionBa
           <ToolbarDivider />
           <ToolbarItem>
             {highlight.touches
-              ? <Button variant="toolbar" icon="highlight" disabled={highlight.disabled} onClick={highlight.onRemove}>Remove highlight</Button>
+              ? <Button variant="toolbar" icon="delete" disabled={highlight.disabled} onClick={highlight.onRemove}>Remove highlight</Button>
               : <Button variant="toolbar" icon="highlight" disabled={highlight.disabled} onClick={highlight.onHighlight}>Highlight</Button>}
           </ToolbarItem>
           <ToolbarItem>
