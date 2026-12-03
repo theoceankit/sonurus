@@ -19,7 +19,6 @@ function Shown({ query, active = 0 }: { query: string; active?: number }) {
 }
 
 const meta: Meta<typeof Shown> = {
-  title: 'Components/MentionList',
   component: Shown,
 }
 export default meta

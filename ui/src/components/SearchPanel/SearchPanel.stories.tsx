@@ -36,7 +36,6 @@ function Panel({ state, speakerFilter: initialSpeaker = null, dateFilter: initia
 }
 
 const meta: Meta<typeof Panel> = {
-  title: 'Components/SearchPanel',
   component: Panel,
   decorators: [Story => <div className={styles.stand}><Story /></div>],
 }

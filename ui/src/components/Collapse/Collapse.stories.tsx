@@ -4,7 +4,7 @@ import { Button } from '../Button/Button'
 import { Stack } from '../Stack/Stack'
 import { Collapse } from './Collapse'
 
-const meta: Meta<typeof Collapse> = { title: 'Components/Collapse', component: Collapse }
+const meta: Meta<typeof Collapse> = { component: Collapse }
 export default meta
 
 type Story = StoryObj<typeof Collapse>

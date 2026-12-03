@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ScrollBar } from './ScrollBar'
 import styles from './ScrollBar.stories.module.css'
 
-const meta: Meta = { title: 'Components/ScrollBar' }
+const meta: Meta<typeof ScrollBar> = { component: ScrollBar }
 export default meta
 
 type Story = StoryObj

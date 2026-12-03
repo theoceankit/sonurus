@@ -32,7 +32,7 @@ To start the backend by hand (e.g. for isolated API testing):
 
 Screens get their data through one client, on the backend or on fixtures: see [UI data](data.md). Where a run keeps its data, how to check a change on isolated data, when to restart Vite or Storybook and what the tests cannot show: see [Development](development.md). The base of every screen (tokens, font, icons, overlays, motion) is in [Foundations](foundations.md).
 
-Every component lives in `ui/src/components/<Name>/` and has `<Name>.stories.tsx` with a story for each of its states. Storybook finds these files by itself; a component without one is simply absent from it, so a build test checks that the file exists. Whether the stories cover all states is checked by review.
+Every component lives in `ui/src/components/<Name>/` and has `<Name>.stories.tsx` with a story for each of its states. Storybook finds these files by itself and titles them by the folder, under Components; a component without one is simply absent from it, so a build test checks that the file exists. Other stories name their group in `title`: Foundations for tokens and the like, Screens for whole screens. The sidebar shows Foundations, Components and Screens in that order (`ui/.storybook/`). Whether the stories cover all states is checked by review.
 
 The states of the Editor, such as a speaker being changed, text being edited or each step of a review, are stories of `Screens/Editor/Transcript` and `Screens/Editor/Inspector` in a 1200×800 frame, on fixtures ([Inspector](inspector.md#stories)).
 

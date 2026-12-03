@@ -4,7 +4,7 @@ import { Button } from '../Button/Button'
 import { Stack } from '../Stack/Stack'
 import { Reveal } from './Reveal'
 
-const meta: Meta<typeof Reveal> = { title: 'Components/Reveal', component: Reveal }
+const meta: Meta<typeof Reveal> = { component: Reveal }
 export default meta
 
 type Story = StoryObj<typeof Reveal>
