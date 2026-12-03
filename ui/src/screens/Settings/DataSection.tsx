@@ -21,7 +21,7 @@ type Step = { prompt: ConfirmPrompt; run: () => Promise<void> }
 const RESET: ConfirmPrompt = {
   title: 'Reset preferences?',
   body: 'Every preference in Settings goes back to its default: automatic language detection, 100% scale and the default model. '
-    + 'The MCP server is turned off and Use GPU is turned back on. Transcripts, downloaded models, recordings and your HuggingFace token are kept.',
+    + 'The MCP server is turned off and Use GPU is turned back on. Transcripts, downloaded models and recordings are kept.',
   confirmLabel: 'Reset',
 }
 
@@ -81,7 +81,7 @@ export function DataSection() {
   return (
     <>
       <SectionCard title="Reset to defaults">
-        <FieldRow label="Reset preferences" hint="Transcripts, downloaded models, recordings and your HuggingFace token are kept.">
+        <FieldRow label="Reset preferences" hint="Transcripts, downloaded models and recordings are kept.">
           <Button variant="secondary" size="small" onClick={() => setStep({ prompt: RESET, run: reset })}>Reset</Button>
         </FieldRow>
       </SectionCard>

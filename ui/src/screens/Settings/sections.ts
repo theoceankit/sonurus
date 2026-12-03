@@ -9,7 +9,6 @@ export const SECTIONS = [
   { id: 'gpu', label: 'GPU', icon: 'sparkle' },
   { id: 'audio', label: 'Audio devices', icon: 'microphone' },
   { id: 'notifications', label: 'Notifications', icon: 'notification' },
-  { id: 'apiKeys', label: 'API Keys', icon: 'api-keys' },
   { id: 'integrations', label: 'Integrations', icon: 'link' },
   { id: 'export', label: 'Export', icon: 'export' },
   { id: 'data', label: 'Data', icon: 'privacy' },

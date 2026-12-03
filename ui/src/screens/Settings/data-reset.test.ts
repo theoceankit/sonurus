@@ -7,9 +7,8 @@ test('defaultSettingsPatch: every default preference', () => {
   expect(patch).toMatchObject({ scale: 100, transcribeLang: 'auto', transcribeModel: null, transcribeModelHistory: [], exportTimestamps: true, exportSpeakers: true, exportSpeakerLabel: 'name', exportNotes: false, exportHighlights: true })
 })
 
-test('defaultSettingsPatch: keeps the HuggingFace token and the recordings opened last', () => {
+test('defaultSettingsPatch: keeps the recordings opened last', () => {
   const patch = defaultSettingsPatch(DEFAULT_SETTINGS)
-  expect('hfToken' in patch).toBe(false)
   expect('recentTranscriptIds' in patch).toBe(false)
 })
 

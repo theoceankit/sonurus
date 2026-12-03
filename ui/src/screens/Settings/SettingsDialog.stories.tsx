@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { GpuStatus } from '../../api/types'
 import { Button } from '../../components/Button/Button'
-import { waitFor } from '../Editor/story-helpers'
 import { SettingsDialog, type SettingsDialogProps } from './SettingsDialog'
 import { SettingsProvider, useSettingsDialog } from './SettingsProvider'
 import type { SettingsSection } from './sections'
@@ -127,8 +126,6 @@ export const GpuTooOld: Story = gpuStory({ blocked_reason: 'gpu_too_old', gpu: {
 export const GpuNoNvidia: Story = gpuStory({ blocked_reason: 'no_nvidia', gpu: null })
 export const GpuDevelopmentBuild: Story = gpuStory({ blocked_reason: 'not_packaged', cuda_available: true, device: 'cuda', torch: '2.8.0+cu128' })
 
-export const ApiKeys: Story = { args: { section: 'apiKeys' }, decorators: [withSettings({ hfToken: 'hf_storybookExampleToken' })] }
-
 export const IntegrationsOff: Story = { args: { section: 'integrations' } }
 export const IntegrationsOn: Story = { args: { section: 'integrations' }, parameters: { api: { overrides: { getMcpEnabled: async () => true } } } }
 // The backend did not take the switch: it goes back, with a toast.
@@ -136,15 +133,6 @@ export const IntegrationsSwitchFails: Story = {
   args: { section: 'integrations' },
   parameters: { api: { overrides: { setMcpEnabled: async () => { throw new Error('Backend error') } } } },
 }
-
-// The token shown: the eye button has been clicked, and its eye is open.
-export const ApiKeysTokenShown: Story = {
-  args: { section: 'apiKeys' },
-  decorators: [withSettings({ hfToken: 'hf_storybookExampleToken' })],
-  play: async () => { (await waitFor(() => document.querySelector('button[aria-label="Show token"]'))).click() },
-}
-
-export const ApiKeysEmpty: Story = { args: { section: 'apiKeys' } }
 
 export const Export: Story = { args: { section: 'export' } }
 

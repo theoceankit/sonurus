@@ -234,7 +234,7 @@ ui/
 
 ## Settings
 
-Settings are stored in `app.getPath('userData')/settings.json` — `sonorus` in the OS app data folder for the installed app, `sonorus-dev` in dev mode, or the `--user-data-dir` given (see [Configuration](../../environment/configuration.md#sonorus_data_dir)). The main process reads this file before spawning the backend to extract `hfToken`, so a changed token reaches the transcription pipeline only after an app restart. It reads `theme` from it too, before the window exists, and sets `nativeTheme.themeSource`, so the window opens in the saved theme; anything but `system`, `light` or `dark` counts as `system`. The start mode of the queue is not here: the backend stores it (`PUT /queue/settings`).
+Settings are stored in `app.getPath('userData')/settings.json` — `sonorus` in the OS app data folder for the installed app, `sonorus-dev` in dev mode, or the `--user-data-dir` given (see [Configuration](../../environment/configuration.md#sonorus_data_dir)). The main process reads `theme` from it before the window exists, and sets `nativeTheme.themeSource`, so the window opens in the saved theme; anything but `system`, `light` or `dark` counts as `system`. The start mode of the queue is not here: the backend stores it (`PUT /queue/settings`).
 
 Default values are `DEFAULT_SETTINGS` in `main.js` (used when `settings.json` is missing) and the same `DEFAULT_SETTINGS` in `ui/src/platform/settings.ts`, which fill in what a file lacks; a build test compares them. A file written by an older version may hold fields no longer used (`recordingUseMic`, `recordingDiarize`, `recordingSaveAudio`); they are read and written along and change nothing.
 

@@ -9,7 +9,6 @@ import { TabPanel, Tabs } from '../../components/Tabs/Tabs'
 import { AlignmentSection } from './AlignmentSection'
 import { AppearanceSection } from './AppearanceSection'
 import { AudioSection } from './AudioSection'
-import { ApiKeysSection } from './ApiKeysSection'
 import { DataSection } from './DataSection'
 import { ExportSection } from './ExportSection'
 import { GeneralSection } from './GeneralSection'
@@ -38,7 +37,6 @@ const PANELS: Record<SettingsSection, ComponentType> = {
   audio: AudioSection,
   notifications: NotificationsSection,
   gpu: GpuSection,
-  apiKeys: ApiKeysSection,
   integrations: IntegrationsSection,
   export: ExportSection,
   data: DataSection,

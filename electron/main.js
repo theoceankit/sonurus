@@ -173,7 +173,6 @@ const DEFAULT_SETTINGS = {
   recordingAudioSource: 'both',
   recordingMicDevice: null,
   recordingSystemDevice: null,
-  hfToken: '',
   recentTranscriptIds: [],
   theme: 'system',
   closeToTray: true,

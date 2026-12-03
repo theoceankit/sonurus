@@ -27,7 +27,6 @@ export type ElectronSettings = {
   // Null is the default microphone, or the default system audio source.
   recordingMicDevice: string | null
   recordingSystemDevice: string | null
-  hfToken: string
   // The recordings opened last, newest first.
   recentTranscriptIds: number[]
   // 'system' follows the OS.

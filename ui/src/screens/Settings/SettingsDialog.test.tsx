@@ -49,6 +49,16 @@ test('opens from the titlebar on General, with the sections at the side and the 
   expect(await within(settings).findByText('Sonorus 0.3.0')).toBeTruthy()
 })
 
+test('there is no section for credentials, and a token an earlier version saved is ignored', async () => {
+  // Not a setting any more: the file of an earlier version still has it.
+  await setup({}, { hfToken: 'hf_saved_by_0_3_3' } as Partial<ElectronSettings>)
+  const settings = await openSettings()
+  const tabs = within(settings).getAllByRole('tab').map(tab => tab.textContent)
+  expect(tabs).not.toContain('API Keys')
+  expect(tabs).not.toContain('Credentials')
+  expect(settings.textContent).not.toMatch(/token/i)
+})
+
 test('Escape and the close button close it', async () => {
   await setup()
   await openSettings()
