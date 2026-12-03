@@ -12,14 +12,14 @@ import { DEFAULT_MIC, formatElapsed, micOptions, NO_SYSTEM_AUDIO, systemOptions 
 import styles from './LiveRecording.module.css'
 
 // The recording in progress above the queue in the sidebar; nothing without one.
+// Its time and Stop are in the title bar.
 export function LiveRecordingSection() {
-  const { phase, title, startedAt, stop } = useRecording()
-  const elapsed = formatElapsed(useElapsedSeconds(startedAt))
+  const { phase, title } = useRecording()
   if (phase === 'idle') return null
   return (
     <Stack as="section" aria-label="Recording" gap="half" paddingX={2} paddingBottom={3} align="stretch" className={styles.section}>
       <SectionHeader title="Recording" />
-      <LiveRecordingRow title={title} phase={phase} elapsed={elapsed} onStop={stop} />
+      <LiveRecordingRow title={title} phase={phase} />
     </Stack>
   )
 }

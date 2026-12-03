@@ -1,25 +1,21 @@
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
-import { OverlayProvider } from '../../OverlayProvider'
+import { expect, test } from 'vitest'
 import { LiveRecordingRow } from './LiveRecordingRow'
 
-test('while live: the title, the time and Stop', async () => {
-  const onStop = vi.fn()
-  render(<OverlayProvider><LiveRecordingRow title="Standup" phase="live" elapsed="0:42" onStop={onStop} /></OverlayProvider>)
+test('while live: the dot and the title, without a time or Stop', () => {
+  render(<LiveRecordingRow title="Standup" phase="live" />)
   screen.getByRole('img', { name: 'Recording' })
   screen.getByText('Standup')
-  screen.getByText('0:42')
-  await userEvent.click(screen.getByRole('button', { name: 'Stop recording' }))
-  expect(onStop).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByText(/\d:\d\d/)).toBeNull()
 })
 
-test('starting and stopping say so in place of the time, without an ellipsis, and cannot be stopped', () => {
-  const { rerender } = render(<OverlayProvider><LiveRecordingRow title="Standup" phase="starting" elapsed="0:00" onStop={() => {}} /></OverlayProvider>)
-  screen.getByText('Starting')
-  expect(screen.queryByRole('button')).toBeNull()
-  rerender(<OverlayProvider><LiveRecordingRow title="Standup" phase="stopping" elapsed="0:42" onStop={() => {}} /></OverlayProvider>)
-  screen.getByText('Stopping')
-  expect(screen.queryByText('0:42')).toBeNull()
+test('starting and stopping show only in the label of the dot, not as text', () => {
+  const { rerender } = render(<LiveRecordingRow title="Standup" phase="starting" />)
+  screen.getByRole('img', { name: 'Starting' })
+  expect(screen.queryByText('Starting')).toBeNull()
+  rerender(<LiveRecordingRow title="Standup" phase="stopping" />)
+  screen.getByRole('img', { name: 'Stopping' })
+  expect(screen.queryByText('Stopping')).toBeNull()
   expect(screen.queryByRole('button')).toBeNull()
 })
