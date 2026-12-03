@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 2
+LATEST = 3
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -375,6 +375,27 @@ def _step_2(conn) -> None:
         conn.execute("ALTER TABLE transcription_jobs ADD COLUMN transcript_id INTEGER")
 
 
+def _step_3(conn) -> None:
+    """Highlights of the transcript editor: a run of words in reading order,
+    from a word of one segment to a word of the same or a later one (words
+    numbered from 0 in each segment's text), with an optional comment. The
+    rules are in app/services/highlight_ranges.py. As with the queue's tables,
+    a database marked as one of a release before the chain may have the table
+    from this version's code."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS highlights (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            transcription_id INTEGER NOT NULL REFERENCES transcriptions(id),
+            from_segment_id  INTEGER NOT NULL REFERENCES segments(id),
+            from_word        INTEGER NOT NULL,
+            to_segment_id    INTEGER NOT NULL REFERENCES segments(id),
+            to_word          INTEGER NOT NULL,
+            comment          TEXT
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_highlights_transcription ON highlights(transcription_id)")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -383,4 +404,5 @@ def _drop_old_counters(conn) -> None:
 STEPS = {
     1: _step_1,
     2: _step_2,
+    3: _step_3,
 }

@@ -1,0 +1,96 @@
+[
+  {
+    "text": "We meet on Monday at ten.",
+    "words": [
+      "We",
+      "meet",
+      "on",
+      "Monday",
+      "at",
+      "ten."
+    ]
+  },
+  {
+    "text": "  Leading and trailing  ",
+    "words": [
+      "Leading",
+      "and",
+      "trailing"
+    ]
+  },
+  {
+    "text": "Tabs\tand\nnew lines\r\nhere",
+    "words": [
+      "Tabs",
+      "and",
+      "new",
+      "lines",
+      "here"
+    ]
+  },
+  {
+    "text": "Non\u00a0breaking and narrow\u202fspace",
+    "words": [
+      "Non",
+      "breaking",
+      "and",
+      "narrow",
+      "space"
+    ]
+  },
+  {
+    "text": "Ideographic\u3000space and en\u2002space",
+    "words": [
+      "Ideographic",
+      "space",
+      "and",
+      "en",
+      "space"
+    ]
+  },
+  {
+    "text": "Byte\ufefforder mark",
+    "words": [
+      "Byte",
+      "order",
+      "mark"
+    ]
+  },
+  {
+    "text": "Zero\u200bwidth joins",
+    "words": [
+      "Zero\u200bwidth",
+      "joins"
+    ]
+  },
+  {
+    "text": "Unit\u001fseparator",
+    "words": [
+      "Unit",
+      "separator"
+    ]
+  },
+  {
+    "text": "\u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440 \u2014 \u0451\u043b\u043a\u0430!",
+    "words": [
+      "\u041f\u0440\u0438\u0432\u0435\u0442,",
+      "\u043c\u0438\u0440",
+      "\u2014",
+      "\u0451\u043b\u043a\u0430!"
+    ]
+  },
+  {
+    "text": "Emoji \ud83c\udf89 count as one",
+    "words": [
+      "Emoji",
+      "\ud83c\udf89",
+      "count",
+      "as",
+      "one"
+    ]
+  },
+  {
+    "text": "",
+    "words": []
+  }
+]

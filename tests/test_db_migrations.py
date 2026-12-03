@@ -87,7 +87,7 @@ def test_a_new_database_gets_the_latest_schema(fresh):
     assert _version(fresh) == LATEST
     assert {"transcriptions", "segments", "speaker_matches", "notes", "note_version_seq", "search_segments",
             "search_titles", "search_notes", "speaker_embeddings", "speaker_names", "speaker_meta", "_meta",
-            "transcription_jobs", "transcription_queue_settings", "app_settings"} <= _tables(fresh)
+            "transcription_jobs", "transcription_queue_settings", "app_settings", "highlights"} <= _tables(fresh)
 
 
 def test_a_new_database_keeps_no_comments_in_its_schema(fresh):

@@ -86,6 +86,8 @@ Good morning, everyone.
 
 The speakers are in the order they first speak, named ones with their handle; a recording without speakers has no `Speakers:` line and no turn headers.
 
+Words the user highlighted in the editor stand between `==` and `==`, piece by piece in each paragraph; a highlight's comment follows its last piece as `[comment: …]`, on one line: `We ship ==on Friday.== [comment: Check the date with Ivan]`. The tool's description says so.
+
 **Whole or contents.** Without `start` and `end`, a transcript that fits in `MAX_CHARS` with its header comes whole. A longer one comes as contents, in parts of about 5 minutes (`chunks()`): a part ends at the first turn that starts 5 minutes or more after the part's start, so it holds whole turns; a turn longer than 7:30, a monologue or a recording without speakers, is first cut between its segments into pieces of about 5 minutes. Under the header:
 
 ```

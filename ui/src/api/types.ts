@@ -10,6 +10,10 @@ export type Note = Schemas['NoteResponse']
 export type NoteDocument = NonNullable<Note['content']>
 export type NoteSaved = Schemas['NoteSaved']
 export type NoteWriter = Schemas['NoteWriterResponse']
+// A run of words the user marked, in pieces by segment, and its comment (null without one).
+export type Highlight = Schemas['HighlightResponse']
+export type HighlightPoint = Schemas['HighlightPoint']
+export type HighlightAdded = Schemas['HighlightAdded']
 // WS /ws/events.
 export type NoteChangedEvent = Schemas['NoteChangedEvent']
 export type AppEvent = Schemas['EventsConnectedEvent'] | NoteChangedEvent

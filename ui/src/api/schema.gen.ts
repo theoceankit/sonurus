@@ -802,6 +802,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transcripts/{transcript_id}/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Highlights
+         * @description The highlights of the transcript in reading order.
+         */
+        get: operations["list_highlights_transcripts__transcript_id__highlights_get"];
+        put?: never;
+        /**
+         * Add Highlight
+         * @description Highlight the words, merging the highlights they touch or overlap.
+         */
+        post: operations["add_highlight_transcripts__transcript_id__highlights_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transcripts/{transcript_id}/highlights/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Highlight Words
+         * @description Take the words out of the highlights: what is left of one keeps its
+         *     comment in its first part.
+         */
+        post: operations["remove_highlight_words_transcripts__transcript_id__highlights_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transcripts/{transcript_id}/highlights/{highlight_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Highlight
+         * @description The highlight and its comment.
+         */
+        delete: operations["delete_highlight_transcripts__transcript_id__highlights__highlight_id__delete"];
+        options?: never;
+        head?: never;
+        /** Set Highlight Comment */
+        patch: operations["set_highlight_comment_transcripts__transcript_id__highlights__highlight_id__patch"];
+        trace?: never;
+    };
     "/transcripts/{transcript_id}/identify-speakers": {
         parameters: {
             query?: never;
@@ -1207,6 +1273,70 @@ export interface components {
              * @constant
              */
             type: "heartbeat";
+        };
+        /**
+         * HighlightAdded
+         * @description The highlights of the transcript after one was added, and the id of the
+         *     highlight that covers the words.
+         */
+        HighlightAdded: {
+            /** Highlights */
+            highlights: components["schemas"]["HighlightResponse"][];
+            /** Id */
+            id: number;
+        };
+        /**
+         * HighlightCommentRequest
+         * @description Plain text, several lines allowed; null or blank clears it.
+         */
+        HighlightCommentRequest: {
+            /** Comment */
+            comment: string | null;
+        };
+        /**
+         * HighlightPiece
+         * @description The words of a highlight in one segment.
+         */
+        HighlightPiece: {
+            /** First Word */
+            first_word: number;
+            /** Last Word */
+            last_word: number;
+            /** Segment Start */
+            segment_start: number;
+        };
+        /**
+         * HighlightPoint
+         * @description A word of a segment: the segment by its start, the word by its place
+         *     in the segment's text (from 0; a word is a run of characters other than
+         *     white space).
+         */
+        HighlightPoint: {
+            /** Segment Start */
+            segment_start: number;
+            /** Word */
+            word: number;
+        };
+        /**
+         * HighlightRangeRequest
+         * @description The words from one point to another, ends included, in either order.
+         */
+        HighlightRangeRequest: {
+            from: components["schemas"]["HighlightPoint"];
+            to: components["schemas"]["HighlightPoint"];
+        };
+        /**
+         * HighlightResponse
+         * @description A highlight: a run of words in reading order, in pieces by segment, and
+         *     its comment (plain text, null without one).
+         */
+        HighlightResponse: {
+            /** Comment */
+            comment: string | null;
+            /** Id */
+            id: number;
+            /** Pieces */
+            pieces: components["schemas"]["HighlightPiece"][];
         };
         /** JobDeleted */
         JobDeleted: {
@@ -3628,6 +3758,207 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_highlights_transcripts__transcript_id__highlights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_highlight_transcripts__transcript_id__highlights_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HighlightRangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightAdded"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_highlight_words_transcripts__transcript_id__highlights_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HighlightRangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightResponse"][];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_highlight_transcripts__transcript_id__highlights__highlight_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+                highlight_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_highlight_comment_transcripts__transcript_id__highlights__highlight_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+                highlight_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HighlightCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -484,6 +484,48 @@ class SegmentTextRequest(BaseModel):
     text: str
 
 
+class HighlightPoint(BaseModel):
+    """A word of a segment: the segment by its start, the word by its place
+    in the segment's text (from 0; a word is a run of characters other than
+    white space)."""
+    segment_start: float
+    word: int = Field(ge=0)
+
+
+class HighlightRangeRequest(BaseModel):
+    """The words from one point to another, ends included, in either order."""
+    model_config = ConfigDict(populate_by_name=True)
+    from_: HighlightPoint = Field(alias="from")
+    to: HighlightPoint
+
+
+class HighlightPiece(ResponseModel):
+    """The words of a highlight in one segment."""
+    segment_start: float
+    first_word: int
+    last_word: int
+
+
+class HighlightResponse(ResponseModel):
+    """A highlight: a run of words in reading order, in pieces by segment, and
+    its comment (plain text, null without one)."""
+    id: int
+    comment: str | None
+    pieces: list[HighlightPiece]
+
+
+class HighlightAdded(ResponseModel):
+    """The highlights of the transcript after one was added, and the id of the
+    highlight that covers the words."""
+    id: int
+    highlights: list[HighlightResponse]
+
+
+class HighlightCommentRequest(BaseModel):
+    """Plain text, several lines allowed; null or blank clears it."""
+    comment: str | None
+
+
 class TranscriptionModelInfo(BaseModel):
     """GET /models: a Whisper or diarization model of the catalog."""
     id: str

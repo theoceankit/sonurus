@@ -36,8 +36,8 @@ export function ExportSection() {
       <FieldRow label="Notes" hint="The note of the recording, at the end.">
         <Toggle label="Notes" checked={settings.exportNotes} onChange={checked => patch({ exportNotes: checked })} />
       </FieldRow>
-      <FieldRow label="Bookmarks">
-        <Toggle label="Bookmarks" checked={false} {...markNotImplemented('settings.export-bookmarks')} />
+      <FieldRow label="Highlights" hint="Highlighted words and their comments.">
+        <Toggle label="Highlights" checked={settings.exportHighlights} onChange={checked => patch({ exportHighlights: checked })} />
       </FieldRow>
       <FieldRow label="Original audio file">
         <Toggle label="Original audio file" checked={false} {...markNotImplemented('settings.export-audio')} />

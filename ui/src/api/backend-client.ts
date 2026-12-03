@@ -102,6 +102,15 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     })),
     updateSegmentText: (id, start, text) => send(http.PATCH('/transcripts/{transcript_id}/segments/{start}/text', { ...segment(id, start), body: { text } })),
     deleteSegment: (id, start) => send(http.DELETE('/transcripts/{transcript_id}/segments/{start}', segment(id, start))),
+    listHighlights: id => send(http.GET('/transcripts/{transcript_id}/highlights', transcript(id))),
+    addHighlight: (id, from, to) => send(http.POST('/transcripts/{transcript_id}/highlights', { ...transcript(id), body: { from, to } })),
+    removeHighlightWords: (id, from, to) => send(http.POST('/transcripts/{transcript_id}/highlights/remove', { ...transcript(id), body: { from, to } })),
+    setHighlightComment: (transcript_id, highlight_id, comment) => send(http.PATCH('/transcripts/{transcript_id}/highlights/{highlight_id}', {
+      params: { path: { transcript_id, highlight_id } }, body: { comment },
+    })),
+    deleteHighlight: (transcript_id, highlight_id) => send(http.DELETE('/transcripts/{transcript_id}/highlights/{highlight_id}', {
+      params: { path: { transcript_id, highlight_id } },
+    })),
     assignSpeaker,
     undoSpeakerAssignment,
     getSpeakerCandidates: id => send(http.GET('/transcripts/{transcript_id}/speaker-candidates', transcript(id))),

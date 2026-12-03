@@ -119,6 +119,17 @@ Blocks: `paragraph`, `heading` (levels 1–3), `bulletList`, `orderedList`, `tas
 
 ---
 
+## Highlight
+
+A run of words of a transcript the user marked in the editor, with an optional comment (plain text, several lines). Table `highlights`: `id`, `transcription_id`, `from_segment_id` and `from_word`, `to_segment_id` and `to_word` (ends included), `comment` (`NULL` without one). A word is a run of characters other than white space, numbered from 0 in its segment's text; the words of a transcript are read in the order of its segments (by `start`), so one highlight may lie in pieces across paragraphs and turns. The rules are in `app/services/highlight_ranges.py`, and `TranscriptStorageService` applies them in the transaction of each change:
+
+- Highlights of a transcript never overlap or touch: one added over others, or with no word between them, takes them in; it keeps the id of the first, and their comments are joined in reading order with an empty line between.
+- Words taken out of a highlight cut it: what is left keeps the id and comment in its first part, a second part is a new highlight without a comment, a highlight with no words left goes with its comment.
+- An edit of a segment's text keeps the highlight of the words left as they were (`difflib` over the words) and drops it from changed and deleted ones, cutting by the rule above. A deleted segment takes its words out. A change of speaker changes no words and no highlight.
+- A recording transcribed again loses its highlights. One with its speakers identified keeps the text, cut where a speaker changes, and its highlights follow their words to the new segments. Deleting a recording or all data deletes its highlights.
+
+---
+
 ## Search index
 
 What `GET /search` searches: the text of every segment, the title a recording shows and every block of a note (a paragraph, heading or list item, with a speaker mention as the speaker's name now and a timecode as `[12:34]`), in three SQLite FTS5 tables with Ё written as Е. They are derived from the tables above and never edited on their own: triggers on `segments` and `TranscriptStorageService`'s writes keep them in step ([Search index](services/TranscriptStorageService.md#search-index), invariant [I7](system/invariants.md#i7--the-search-index-matches-the-data)).
@@ -140,6 +151,7 @@ Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`
 - **Adding a step.** A function of the connection under the next number in `STEPS`, and `LATEST` raised to it. A released step is never edited. `tests/test_db_migrations.py` brings the database of every release up and compares it with a new one; a release that changes the schema adds its snapshot to `tests/fixtures/db/` (`tests/fixtures/db/make_snapshots.py`).
 - **Step 1.** A new database gets the whole schema at once. A database of 0.2.0 to 0.3.2 had two counters of its own instead, `_ts_schema_version` (transcript tables, 6 to 12) and `_meta.schema_version` (speaker tables, 3 to 5), and the queue and settings tables had none. Step 1 takes what those releases had not done yet, then drops both counters. Before it changes such a database it copies it to `speaker_memory.db.before-migration` next to it (the SQLite backup API, so the write-ahead log is in the copy). The copy is made once and never overwritten or removed by the app; Delete all data leaves it too. If the copy cannot be made, nothing is changed and the backend does not start.
 - **Step 2.** The queue's jobs get `kind` and `transcript_id`, for jobs over a finished recording; jobs queued before stay `transcribe`.
+- **Step 3.** The table `highlights` ([Highlight](#highlight)).
 - **Refused databases.** The backend does not start on a database it cannot bring up, and leaves the file as it was: one of a newer version of Sonorus (`user_version` above `LATEST`), or one older than 0.2.0 or with counters that do not fit together. It writes `SONORUS_DB_REFUSED newer` or `SONORUS_DB_REFUSED unsupported` to stderr, and the app says why in its start-up dialog instead of a generic backend error ([Electron](ui/electron/overview.md)).
 
 `_meta` keeps values that are not the schema: `embedding_model` (the model that computed the voices; another one resets them, see [SpeakerMemoryService](services/SpeakerMemoryService.md)), `voice_averaging` (how the stored profiles were averaged; another way recomputes them at start-up, see [CommitService](services/CommitService.md) → `recompute_outdated_profiles()`) and `handle_format`.

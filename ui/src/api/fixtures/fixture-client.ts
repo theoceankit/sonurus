@@ -1,13 +1,14 @@
 import type { GpuDownloadEvent } from '../gpu-events'
 import { fixtureSearch } from './search'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
-import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript } from '../types'
+import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
 import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
 import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../../components/NoteEditor/note-content'
 import { fixtureModels } from './models'
+import { addSpan, piecesOf, removeSpan, spanOf, wordIndex, wordSpans, type Span } from '../highlight-words'
 import type { EventScript } from './event-scripts'
 import type { ModelDownloadEvent } from '../model-download-events'
 import type { DownloadFailure } from '../../transcribe/download-errors'
@@ -44,6 +45,8 @@ export type FixtureOptions = {
   micWatch?: MicWatch
   // One method behaving differently, e.g. a failing save on a loaded screen.
   overrides?: Partial<ApiClient>
+  // The highlights of recordings by id, none by default. Their ids are kept.
+  highlights?: Record<number, Highlight[]>
 }
 
 export type FixtureClient = ApiClient & {
@@ -127,6 +130,7 @@ const readAsDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 export function createFixtureClient({
   scenario = 'default', board = 'review', noAudio = false, noModels = false, installedModels,
   downloadStepMs = 400, downloadFails = false, gpu: gpuStatus = {}, captureSources = FIXTURE_CAPTURE_SOURCES, micInputs = FIXTURE_MIC_INPUTS, micWatch = { available: true, names: true }, overrides = {},
+  highlights: givenHighlights = {},
 }: FixtureOptions = {}): FixtureClient {
   const audioUrls = new Map<number, string>()
   const models = fixtureModels(noModels ? [] : installedModels)
@@ -163,6 +167,59 @@ export function createFixtureClient({
     return saved
   }
   const listeners = new Set<(event: QueueUpdate) => void>()
+
+  // Highlights as the backend keeps them: runs of words with their ids. An edit of a
+  // paragraph here drops the highlight of all its words, a simpler rule than the
+  // backend's word by word one.
+  const highlights = new Map<number, Span[]>()
+  let lastHighlightId = 0
+  for (const [id, list] of Object.entries(givenHighlights)) {
+    const found = data.details.find(t => t.id === Number(id))
+    if (!found) continue
+    const index = wordIndex(found.segments)
+    highlights.set(found.id, list.flatMap(h => spanOf(h, index) ?? []))
+    lastHighlightId = Math.max(lastHighlightId, ...list.map(h => h.id))
+  }
+  const highlightsOf = (id: number): Highlight[] => {
+    const found = transcript(id)
+    return (highlights.get(id) ?? []).map(span => ({ id: span.id!, comment: span.comment, pieces: piecesOf(span, found.segments) }))
+  }
+  const storeSpans = (id: number, spans: Span[]) => {
+    const stored = spans.map(span => (span.id === null ? { ...span, id: ++lastHighlightId } : span))
+    highlights.set(id, stored)
+    return stored
+  }
+  const refuseIfBusy = (id: number) => {
+    if (queue.jobs.some(job => job.transcript_id === id && job.status !== 'failed')) {
+      throw new ApiError(409, 'This recording is in the transcription queue. Wait until it is done.', 'transcript_busy')
+    }
+  }
+  const wordsOf = (id: number, from: HighlightPoint, to: HighlightPoint) => {
+    const index = wordIndex(transcript(id).segments)
+    const a = index.at(from)
+    const b = index.at(to)
+    if (a === null || b === null) throw new ApiError(404, 'No such word')
+    return [Math.min(a, b), Math.max(a, b)] as const
+  }
+  // A segment's words change or go: theirs lose the highlight, the others move along.
+  const dropWordsOf = (id: number, start: number, change: () => void) => {
+    const found = transcript(id)
+    const before = [...found.segments].sort((a, b) => a.start - b.start).map(segment => ({ start: segment.start, count: wordSpans(segment.text).length }))
+    const spans = highlights.get(id) ?? []
+    change()
+    if (spans.length === 0) return
+    const after = wordIndex(found.segments)
+    const mapping = before.flatMap(({ start: segmentStart, count }) => {
+      if (segmentStart === start) return Array<number | null>(count).fill(null)
+      return Array.from({ length: count }, (_, word) => after.at({ segment_start: segmentStart, word }))
+    })
+    const next: Span[] = []
+    for (const span of spans) {
+      const kept = mapping.slice(span.first, span.last + 1).filter((m): m is number => m !== null)
+      if (kept.length) next.push({ ...span, first: kept[0], last: kept.at(-1)! })
+    }
+    highlights.set(id, next)
+  }
 
   // Every call goes through here, so the scenario covers all of them. Results
   // are copies: only the client's own methods change its data.
@@ -623,7 +680,10 @@ export function createFixtureClient({
     deleteTranscripts: ids => answer(() => {
       data.details = data.details.filter(t => !ids.includes(t.id))
       data.transcripts = data.transcripts.filter(t => !ids.includes(t.id))
-      for (const id of ids) notes.delete(id)
+      for (const id of ids) {
+        notes.delete(id)
+        highlights.delete(id)
+      }
     }),
     getNote: id => answer(() => {
       transcript(id)
@@ -645,12 +705,40 @@ export function createFixtureClient({
       }
     },
     updateSegmentText: (id, start, text) => answer(() => {
-      segmentAt(id, start).text = text
+      const found = segmentAt(id, start)
+      dropWordsOf(id, start, () => { found.text = text })
     }),
     deleteSegment: (id, start) => answer(() => {
       const found = transcript(id)
       segmentAt(id, start)
-      found.segments = found.segments.filter(s => s.start !== start)
+      dropWordsOf(id, start, () => { found.segments = found.segments.filter(s => s.start !== start) })
+    }),
+    listHighlights: id => answer(() => highlightsOf(id)),
+    addHighlight: (id, from, to) => answer(() => {
+      const [a, b] = wordsOf(id, from, to)
+      refuseIfBusy(id)
+      const stored = storeSpans(id, addSpan(highlights.get(id) ?? [], a, b).spans)
+      return { id: stored.find(span => span.first <= a && a <= span.last)!.id!, highlights: highlightsOf(id) }
+    }),
+    removeHighlightWords: (id, from, to) => answer(() => {
+      const [a, b] = wordsOf(id, from, to)
+      refuseIfBusy(id)
+      storeSpans(id, removeSpan(highlights.get(id) ?? [], a, b))
+      return highlightsOf(id)
+    }),
+    setHighlightComment: (id, highlightId, comment) => answer(() => {
+      transcript(id)
+      refuseIfBusy(id)
+      const spans = highlights.get(id) ?? []
+      if (!spans.some(span => span.id === highlightId)) throw new ApiError(404, 'Highlight not found')
+      highlights.set(id, spans.map(span => (span.id === highlightId ? { ...span, comment: comment?.trim() ? comment : null } : span)))
+    }),
+    deleteHighlight: (id, highlightId) => answer(() => {
+      transcript(id)
+      refuseIfBusy(id)
+      const spans = highlights.get(id) ?? []
+      if (!spans.some(span => span.id === highlightId)) throw new ApiError(404, 'Highlight not found')
+      highlights.set(id, spans.filter(span => span.id !== highlightId))
     }),
     assignSpeaker: assignment => answer(() => assign(assignment)),
     undoSpeakerAssignment: request => answer(() => undo(request)),

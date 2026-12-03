@@ -68,8 +68,32 @@
   overflow-wrap: anywhere;
 }
 
-.text::selection {
+.text::selection,
+.mark::selection {
   background: var(--color-selection);
+}
+
+/* Highlighted words: the marker runs under them and stops at the edges of the words. */
+.mark {
+  color: inherit;
+  background: var(--color-highlight);
+  border-radius: var(--radius-sm);
+  box-decoration-break: clone;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mark[data-open] {
+  background: var(--color-highlight-active);
+}
+
+/* In the line of the words, after the last one, its middle at half the height of capitals,
+   which is the middle of the marker too. */
+.commentIcon {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  color: var(--color-highlight-icon);
+  vertical-align: calc((1cap - var(--size-icon-xs-plus)) / 2);
 }
 
 /* Centred on the top edge, between this paragraph and the one above it, so it covers

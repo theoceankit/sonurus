@@ -20,6 +20,8 @@ export type ElectronSettings = {
   // A speaker in an export: by name, or by @handle where they have one.
   exportSpeakerLabel: ExportSpeakerLabel
   exportNotes: boolean
+  // Highlighted words marked in the text, their comments listed.
+  exportHighlights: boolean
   // What a live recording takes, as the New recording dialog last started it.
   recordingAudioSource: 'mic' | 'system' | 'both'
   // Null is the default microphone, or the default system audio source.

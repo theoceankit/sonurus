@@ -579,11 +579,11 @@ describe('selecting text', () => {
   }
   const bar = () => screen.queryByRole('toolbar', { name: 'Selected text' })
 
-  test('a selection in the text shows Copy and a Highlight that is not available yet', async () => {
+  test('a selection in the text shows Copy, Highlight and Comment', async () => {
     setup()
     select(await text(MARK_SECOND))
     await waitFor(() => expect(bar()).toBeTruthy())
-    expect(within(bar()!).getByRole('button', { name: 'Highlight' }).getAttribute('aria-disabled')).toBe('true')
+    expect(within(bar()!).getAllByRole('button').map(button => button.textContent!.trim())).toEqual(['Copy', 'Highlight', 'Comment'])
   })
 
   test('Copy copies the selection and clears it', async () => {
@@ -622,6 +622,96 @@ describe('selecting text', () => {
     select(other)
     // Selecting moved nothing else: the field is still there.
     expect(bar()).toBeNull()
+  })
+})
+
+describe('highlights', () => {
+  const select = (node: Node) => {
+    const selection = window.getSelection()!
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    Range.prototype.getClientRects = () => [{ left: 10, top: 100, width: 120, height: 20, right: 130, bottom: 120, x: 10, y: 100, toJSON: () => {} }] as unknown as DOMRectList
+    selection.removeAllRanges()
+    selection.addRange(range)
+    act(() => { fireEvent.mouseUp(document) })
+  }
+  const bar = () => screen.queryByRole('toolbar', { name: 'Selected text' })
+  const barButton = (name: string) => within(bar()!).getByRole('button', { name })
+  const marks = () => [...document.querySelectorAll('mark')].map(mark => mark.textContent)
+  // "Retry for failed jobs" (words 0-3) of the paragraph at 8.
+  const RETRY = { id: 5, comment: 'Ask Mark\nabout retries', pieces: [{ segment_start: 8, first_word: 0, last_word: 3 }] }
+
+  test('Highlight marks the selected words, and over them the bar takes them out', async () => {
+    const { client } = setup()
+    select(await text(MARK_SECOND))
+    await userEvent.click(barButton('Highlight'))
+    await waitFor(() => expect(marks()).toEqual([MARK_SECOND]))
+    expect(window.getSelection()!.isCollapsed).toBe(true)
+    expect((await client.listHighlights(WEEKLY_SYNC_ID)).map(h => h.pieces)).toEqual([[{ segment_start: 8, first_word: 0, last_word: 8 }]])
+
+    select(document.querySelector('mark')!)
+    expect(within(bar()!).getAllByRole('button').map(button => button.textContent!.trim())).toEqual(['Copy', 'Remove', 'Comment'])
+    await userEvent.click(barButton('Remove highlight'))
+    await waitFor(() => expect(marks()).toEqual([]))
+  })
+
+  test('Comment highlights and opens the field; the comment saved shows its icon', async () => {
+    const { client } = setup()
+    select(await text(MARK_SECOND))
+    await userEvent.click(barButton('Comment'))
+    const field = await screen.findByRole('textbox', { name: 'Comment' })
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    await userEvent.type(field, 'Check{Shift>}{Enter}{/Shift}twice')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(async () => expect((await client.listHighlights(WEEKLY_SYNC_ID))[0].comment).toBe('Check\ntwice'))
+    expect(document.querySelector('mark')!.querySelector('[aria-label="Comment"]')).toBeTruthy()
+  })
+
+  test('a click on a highlight opens its card: the comment, and Remove highlight', async () => {
+    const { client } = setup({ highlights: { [WEEKLY_SYNC_ID]: [RETRY] } })
+    await waitFor(() => expect(marks()).toEqual(['Retry for failed jobs']))
+    const mark = document.querySelector('mark')!
+    await userEvent.click(mark)
+    const card = await screen.findByRole('dialog', { name: 'Highlight' })
+    expect(within(card).getByText(/Ask Mark/).textContent).toBe('Ask Mark\nabout retries')
+    expect(mark.hasAttribute('data-open')).toBe(true)
+    await userEvent.click(within(card).getByRole('button', { name: 'Remove highlight' }))
+    await waitFor(() => expect(marks()).toEqual([]))
+    expect(await client.listHighlights(WEEKLY_SYNC_ID)).toEqual([])
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Highlight' })).toBeNull())
+  })
+
+  test('Copy of a selection over a highlight is the plain text', async () => {
+    const writeClipboard = vi.fn(async () => {})
+    vi.stubGlobal('electronAPI', { writeClipboard })
+    setup({ highlights: { [WEEKLY_SYNC_ID]: [RETRY] } })
+    await waitFor(() => expect(marks()).toEqual(['Retry for failed jobs']))
+    select(document.querySelector('[data-segment-start="8"] [data-transcript-text]')!)
+    await userEvent.click(barButton('Copy'))
+    expect(writeClipboard).toHaveBeenCalledExactlyOnceWith(MARK_SECOND)
+  })
+
+  test('an edit of the paragraph keeps no mark on words counted anew until the answer', async () => {
+    setup({ highlights: { [WEEKLY_SYNC_ID]: [RETRY] } })
+    await waitFor(() => expect(marks()).toEqual(['Retry for failed jobs']))
+    await userEvent.dblClick(document.querySelector('mark')!)
+    const field = await screen.findByRole('textbox', { name: 'Paragraph text' })
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Something else entirely.{Control>}{Enter}{/Control}')
+    await text('Something else entirely.')
+    await waitFor(() => expect(marks()).toEqual([]))
+  })
+
+  test('in the queue the highlights cannot change: the bar is off, the card read only', async () => {
+    const job = { ...QUEUE_JOB, kind: 'identify_speakers' as const, transcript_id: WEEKLY_SYNC_ID }
+    setup({ highlights: { [WEEKLY_SYNC_ID]: [RETRY] }, overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
+    await screen.findByText(/Waiting in the queue/)
+    select(await text('Right. The queue work landed, and so far nobody has reported a crash.'))
+    for (const name of ['Highlight', 'Comment']) expect((barButton(name) as HTMLButtonElement).disabled).toBe(true)
+    act(() => { window.getSelection()!.removeAllRanges() })
+    await userEvent.click(document.querySelector('mark')!)
+    const card = await screen.findByRole('dialog', { name: 'Highlight' })
+    expect(within(card).queryAllByRole('button')).toEqual([])
   })
 })
 
@@ -818,6 +908,25 @@ describe('Export', () => {
     expect(sentJson(saveExport).note).toBe('Not saved yet')
   })
 
+  test('highlights go in as the editor shows them, or not with Highlights off', async () => {
+    const retry = { id: 5, comment: 'Ask Mark', pieces: [{ segment_start: 8, first_word: 0, last_word: 3 }] }
+    const saveExport = await prepare({})
+    setup({ highlights: { [WEEKLY_SYNC_ID]: [retry] } })
+    await press('md')
+    await waitFor(() => expect(saveExport).toHaveBeenCalled())
+    expect(sent(saveExport).text).toContain('==Retry for failed jobs==[^1] works too')
+    expect(sent(saveExport).text).toMatch(/^\[\^1\]: Ask Mark$/m)
+  })
+
+  test('with Highlights off the export has none', async () => {
+    const retry = { id: 5, comment: 'Ask Mark', pieces: [{ segment_start: 8, first_word: 0, last_word: 3 }] }
+    const saveExport = await prepare({ exportHighlights: false })
+    setup({ highlights: { [WEEKLY_SYNC_ID]: [retry] } })
+    await press()
+    await waitFor(() => expect(saveExport).toHaveBeenCalled())
+    expect(sentJson(saveExport)).not.toHaveProperty('highlights')
+  })
+
   test('a note that cannot be read stops the export', async () => {
     const saveExport = await prepare({ exportNotes: true })
     const { client } = setup()
@@ -916,7 +1025,7 @@ describe('transcribe again', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Transcribe again' }))
     const dialog = await screen.findByRole('dialog', { name: /Transcribe ".*" again/ })
-    expect(within(dialog).getByText(/replaces the text and speakers/)).toBeTruthy()
+    expect(within(dialog).getByText(/replaces the text and speakers.*highlights and comments/)).toBeTruthy()
     const confirm = within(dialog).getByRole('button', { name: 'Transcribe again' })
     await waitFor(() => expect(confirm.hasAttribute('disabled')).toBe(false))
     await userEvent.click(confirm)

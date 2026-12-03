@@ -17,12 +17,10 @@ export const NOT_IMPLEMENTED = [
   'settings.app-language',
   'settings.call-start-prompts',
   'settings.export-audio',
-  'settings.export-bookmarks',
   'settings.search',
   'sidebar.pin',
   'speakers.recently-added',
   'transcript.folder',
-  'transcript.highlight',
   'transcript.pin',
 ] as const satisfies readonly string[]
 

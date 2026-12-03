@@ -651,7 +651,7 @@ Deletes several transcripts at once, as Delete in the menu of recordings selecte
 { "text": "Good morning everyone." }
 ```
 
-Returns `204`.
+Highlights keep the words left as they were ([Highlight](../data-models.md#highlight)). Returns `204`.
 
 ### `POST /transcripts/{id}/speaker-assignments`
 
@@ -698,7 +698,58 @@ Returns `204`, or `404` for an unknown transcript.
 
 ### `DELETE /transcripts/{id}/segments/{start}`
 
-Deletes one segment, then calls `recompute_or_remove()` for its speaker (same rules as transcript deletion). Returns `204`.
+Deletes one segment, then calls `recompute_or_remove()` for its speaker (same rules as transcript deletion). Its words leave the highlights. Returns `204`.
+
+### `GET /transcripts/{id}/highlights`
+
+The highlights of a transcript in reading order ([Highlight](../data-models.md#highlight)), each in pieces, one per segment it lies in; `404` for an unknown transcript.
+
+```json
+[
+  {
+    "id": 7,
+    "comment": "Check the date\nwith Ivan",
+    "pieces": [
+      { "segment_start": 12.5, "first_word": 4, "last_word": 5 },
+      { "segment_start": 18.0, "first_word": 0, "last_word": 1 }
+    ]
+  }
+]
+```
+
+A word is a run of characters other than white space, numbered from 0 in the segment's text; `comment` is `null` without one.
+
+### `POST /transcripts/{id}/highlights`
+
+```json
+{ "from": { "segment_start": 12.5, "word": 4 }, "to": { "segment_start": 18.0, "word": 1 } }
+```
+
+Highlights the words from `from` to `to`, ends included, in either order. Highlights it overlaps or touches become one with it: the id of the first, their comments joined. Returns `200` with the highlights and the id of the one that covers the words:
+
+```json
+{ "id": 7, "highlights": [ ... ] }
+```
+
+`404` for an unknown transcript, segment or word.
+
+### `POST /transcripts/{id}/highlights/remove`
+
+The body of `POST /transcripts/{id}/highlights`. Takes the words out of the highlights: what is left of one keeps its comment in its first part. Returns `200` with the highlights.
+
+### `PATCH /transcripts/{id}/highlights/{highlight_id}`
+
+```json
+{ "comment": "Check the date\nwith Ivan" }
+```
+
+Sets the comment, plain text; `null` or blank clears it. Returns `204`, `404` for an unknown highlight.
+
+### `DELETE /transcripts/{id}/highlights/{highlight_id}`
+
+Deletes the highlight and its comment. Returns `204`, `404` for an unknown highlight.
+
+While the recording is in the queue the four routes that change highlights refuse with `409 transcript_busy`, as edits of its text do: a job replaces its segments.
 
 ---
 

@@ -104,7 +104,7 @@ test('Export: what goes in is saved', async () => {
   const bridge = await setup()
   const settings = await openSection('Export')
   const card = within(settings).getByRole('region', { name: 'Export' })
-  for (const [name, key, before] of [['Timestamps', 'exportTimestamps', true], ['Speaker labels', 'exportSpeakers', true], ['Notes', 'exportNotes', false]] as const) {
+  for (const [name, key, before] of [['Timestamps', 'exportTimestamps', true], ['Speaker labels', 'exportSpeakers', true], ['Notes', 'exportNotes', false], ['Highlights', 'exportHighlights', true]] as const) {
     const toggle = within(card).getByRole('switch', { name })
     expect(toggle.getAttribute('aria-checked')).toBe(String(before))
     await userEvent.click(toggle)
@@ -135,7 +135,7 @@ test('Export: no lines between the rows', async () => {
   expect(rows.className).toMatch(/undivided/)
 })
 
-test.each([['Bookmarks', 'settings.export-bookmarks'], ['Original audio file', 'settings.export-audio']])('Export: %s is not available yet', async (name, id) => {
+test.each([['Original audio file', 'settings.export-audio']])('Export: %s is not available yet', async (name, id) => {
   const bridge = await setup()
   const settings = await openSection('Export')
   const before = await bridge.readSettings()

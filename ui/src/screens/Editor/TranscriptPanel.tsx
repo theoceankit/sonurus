@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  useDeleteSegment, useMarkOpened, useSpeakers, useTranscript, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
+  useAddHighlight, useDeleteHighlight, useDeleteSegment, useHighlightComment, useHighlights, useMarkOpened, useRemoveHighlightWords, useSpeakers, useTranscript,
+  useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
 } from '../../api/queries'
-import { effectiveSpeaker, type Speaker, type Transcript } from '../../api/types'
+import { effectiveSpeaker, type Highlight, type HighlightPoint, type Speaker, type Transcript } from '../../api/types'
+import { touchesHighlight, wordIndex } from '../../api/highlight-words'
+import { HighlightCard } from '../../components/HighlightCard/HighlightCard'
 import { Button } from '../../components/Button/Button'
 import { ScrollFade, useScrollEdges } from '../../components/ScrollFade/ScrollFade'
 import { SpeakerMenu } from '../../components/SpeakerMenu/SpeakerMenu'
@@ -22,6 +25,7 @@ import type { NoteQuote } from '../../components/NoteEditor/note-content'
 import { copyToClipboard } from './clipboard'
 import type { RecordingToDelete } from './DeleteRecordingDialog'
 import { selectionQuotes } from './quotes'
+import { createMarksStore, paragraphMarks, selectionWords } from './highlight-selection'
 import { useKeepRowInPlace } from './useKeepRowInPlace'
 import { useTranscriptExport } from './useTranscriptExport'
 import { useSpeakerChange } from './useSpeakerChange'
@@ -95,6 +99,14 @@ export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onD
 }
 
 type MenuTarget = { anchor: HTMLElement; currentId: string; segmentStarts: readonly number[] }
+// The card of a highlight: by the piece clicked, or with the field of the comment after Comment.
+type CardTarget = { id: number; anchor: HTMLElement; editing: boolean }
+
+const NO_HIGHLIGHTS: Highlight[] = []
+
+// The last piece of a highlight in the list, where Comment opens its card.
+const lastPiece = (list: Element | null | undefined, id: number) =>
+  [...(list?.querySelectorAll<HTMLElement>(`[data-highlight-id="${id}"]`) ?? [])].at(-1)
 
 interface TranscriptViewProps {
   transcript: Transcript
@@ -120,6 +132,30 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const locked = jobHoldsRecording(job)
   const identify = useIdentifySpeakersAction(transcript)
   const [againOpen, setAgainOpen] = useState(false)
+
+  // Highlights
+  const highlights = useHighlights(transcriptId).data ?? NO_HIGHLIGHTS
+  const { mutate: addHighlight, mutateAsync: addHighlightNow } = useAddHighlight()
+  const { mutate: removeHighlightWords } = useRemoveHighlightWords()
+  const { mutate: setComment } = useHighlightComment()
+  const { mutate: deleteHighlight } = useDeleteHighlight()
+  const [marks] = useState(() => createMarksStore())
+  const [openHighlight] = useState(() => createKeyStore<number | null>(null))
+  const [cardTarget, setCard] = useState<CardTarget | null>(null)
+  const lingeringCard = useLingering(cardTarget)
+  const card = lingeringCard.value
+  const words = useMemo(() => wordIndex(segments), [segments])
+  useLayoutEffect(() => marks.set(paragraphMarks(segments, highlights)), [marks, segments, highlights])
+  const cardHighlight = card ? highlights.find(highlight => highlight.id === card.id) : undefined
+  const closeCard = useCallback(() => {
+    openHighlight.set(null)
+    setCard(null)
+  }, [openHighlight])
+  // A highlight gone, by Remove highlight or an edit of its words, takes its card along.
+  useEffect(() => {
+    if (cardTarget && !highlights.some(highlight => highlight.id === cardTarget.id)) closeCard()
+  }, [cardTarget, highlights, closeCard])
+  const failed = (what: string) => ({ onError: (error: Error) => toast({ message: `Failed to ${what}: ${error.message}`, type: 'error' }) })
 
   const playing = useActiveSegment(playback, segments)
   const [editing] = useState(() => createKeyStore<number | null>(null))
@@ -181,7 +217,13 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
     },
     diarized: transcript.diarized,
     locked,
-  }), [playing, highlight, editing, menuKey, playback, transcriptId, saveText, removeSegment, keepInPlace, transcript.diarized, locked])
+    marks,
+    openHighlight,
+    openHighlightCard: (id, anchor) => {
+      openHighlight.set(id)
+      setCard({ id, anchor, editing: false })
+    },
+  }), [playing, highlight, editing, menuKey, playback, transcriptId, saveText, removeSegment, keepInPlace, transcript.diarized, locked, marks, openHighlight])
 
   const closeMenu = () => {
     menuKey.set(null)
@@ -195,6 +237,9 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
     menuKey.set(null)
     setMenu(null)
   }, [locked, editing, menuKey])
+
+  // An edit of a paragraph takes the place of the piece a card stands by.
+  useEffect(() => editing.subscribe(() => { if (editing.get() !== null) closeCard() }), [editing, closeCard])
 
   const queueActions = {
     onTranscribeAgain: () => setAgainOpen(true),
@@ -214,6 +259,33 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const content = useRef<HTMLDivElement>(null)
   const isEditing = useCallback(() => editing.get() !== null, [editing])
   const selection = useTextSelection(content, isEditing)
+  const listNode = () => content.current?.querySelector('[data-transcript-list]')
+  // The words of the selection as the bar appears, whole: Highlight acts on them.
+  const selected = useMemo(() => {
+    const chosen = window.getSelection()
+    const list = listNode()
+    if (!selection || !chosen || chosen.rangeCount === 0 || !list) return null
+    const found = selectionWords(chosen.getRangeAt(0), list)
+    if (!found) return null
+    const a = words.at(found.from)
+    const b = words.at(found.to)
+    return a === null || b === null ? null : { ...found, touches: touchesHighlight(a, b, highlights, words) }
+  }, [selection, words, highlights])
+  const highlightWords = (from: HighlightPoint, to: HighlightPoint) => {
+    window.getSelection()?.removeAllRanges()
+    addHighlight({ transcriptId, from, to }, failed('highlight'))
+  }
+  // Highlights the words, then opens the field of the comment at the last piece, which
+  // is drawn by the next frame.
+  const commentWords = (from: HighlightPoint, to: HighlightPoint) => {
+    window.getSelection()?.removeAllRanges()
+    addHighlightNow({ transcriptId, from, to }).then(({ id }) => requestAnimationFrame(() => {
+      const piece = lastPiece(listNode(), id)
+      if (!piece) return
+      openHighlight.set(id)
+      setCard({ id, anchor: piece, editing: true })
+    }), failed('highlight').onError)
+  }
   const selectionBar = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const bar = selectionBar.current
@@ -269,6 +341,16 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
                   }))
                   chosen.removeAllRanges()
                 })}
+                highlight={selected ? {
+                  touches: selected.touches,
+                  disabled: locked,
+                  onHighlight: () => highlightWords(selected.from, selected.to),
+                  onRemove: () => {
+                    window.getSelection()?.removeAllRanges()
+                    removeHighlightWords({ transcriptId, from: selected.from, to: selected.to }, failed('remove highlight'))
+                  },
+                  onComment: () => commentWords(selected.from, selected.to),
+                } : undefined}
               />
             </div>
           )}
@@ -278,6 +360,24 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
       <TranscribeAgain transcriptId={transcriptId} title={title} open={againOpen} onClose={() => setAgainOpen(false)} />
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}
+      {card && (
+        <HighlightCard
+          key={lingeringCard.key}
+          open={lingeringCard.open}
+          onExited={lingeringCard.exited}
+          anchor={card.anchor}
+          comment={cardHighlight?.comment ?? null}
+          editing={card.editing}
+          readOnly={locked}
+          onSaveComment={comment => setComment({ transcriptId, highlightId: card.id, comment }, failed('save comment'))}
+          onDeleteComment={() => setComment({ transcriptId, highlightId: card.id, comment: null }, failed('delete comment'))}
+          onRemoveHighlight={() => {
+            deleteHighlight({ transcriptId, highlightId: card.id }, failed('remove highlight'))
+            closeCard()
+          }}
+          onClose={closeCard}
+        />
+      )}
       {menu && (
         <SpeakerMenu
           key={lingeringMenu.key}

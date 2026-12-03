@@ -169,6 +169,7 @@ const DEFAULT_SETTINGS = {
   exportSpeakers: true,
   exportSpeakerLabel: 'name',
   exportNotes: false,
+  exportHighlights: true,
   recordingAudioSource: 'both',
   recordingMicDevice: null,
   recordingSystemDevice: null,

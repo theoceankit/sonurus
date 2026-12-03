@@ -63,6 +63,16 @@ CREATE TABLE notes (
 )
 
 CREATE TABLE note_version_seq (last INTEGER NOT NULL)                   -- one row
+
+CREATE TABLE highlights (                                               -- see Data Models → Highlight
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    transcription_id INTEGER NOT NULL REFERENCES transcriptions(id),
+    from_segment_id  INTEGER NOT NULL REFERENCES segments(id),
+    from_word        INTEGER NOT NULL,                                  -- from 0 in the segment's text
+    to_segment_id    INTEGER NOT NULL REFERENCES segments(id),
+    to_word          INTEGER NOT NULL,                                  -- included
+    comment          TEXT                                               -- NULL without one
+)
 ```
 
 `speaker_id` — current effective speaker ID (`speaker_resolved`, which a correction replaces), always a UUID4 or `NULL`. Updated when segments get a speaker, via `set_segments_speaker()`.
@@ -125,9 +135,9 @@ None if seg.unassigned else seg.speaker_resolved
 
 ---
 
-### `replace(db_id, transcript, job_id=None) → bool`
+### `replace(db_id, transcript, job_id=None, keep_highlights=False) → bool`
 
-A new version of a finished recording (transcribed again, or its speakers identified). In one transaction: its segments and speaker matches are deleted and the new ones inserted, `language` and `diarized` set, and the job `job_id` deleted. The row in `transcriptions` stays: id, title, note, opened flag and creation time. The search index follows the segments by its triggers. Sets `transcript.db_id`. `False`, deleting only the job, when the recording is gone.
+A new version of a finished recording (transcribed again, or its speakers identified). In one transaction: its segments and speaker matches are deleted and the new ones inserted, `language` and `diarized` set, and the job `job_id` deleted. Its highlights are deleted; with `keep_highlights` (speakers identified, the text kept) they follow their words to the new segments. The row in `transcriptions` stays: id, title, note, opened flag and creation time. The search index follows the segments by its triggers. Sets `transcript.db_id`. `False`, deleting only the job, when the recording is gone.
 
 ---
 
@@ -212,13 +222,43 @@ Sets or clears `speaker_matches.confirmed`. Returns `False` if the speaker has n
 
 ### `update_segment_text(db_id, start, end, new_text)`
 
-Updates the text for a single segment identified by its time range.
+Updates the text for a single segment identified by its time range. In the same transaction its highlights keep the words left as they were and lose changed and deleted ones ([Highlight](../data-models.md#highlight)).
 
 ---
 
 ### `delete_segment(db_id, start, end)`
 
-Deletes a single segment identified by its time range.
+Deletes a single segment identified by its time range, and its words from the highlights.
+
+---
+
+### `highlights(db_id) → list[dict]`
+
+The highlights of a transcript in reading order: `{"id", "comment", "pieces": [{"segment_start", "first_word", "last_word"}]}`, as `GET /transcripts/{id}/highlights` gives them.
+
+---
+
+### `add_highlight(db_id, start, end) → (list[dict], int)`
+
+Highlights the words from `start` to `end`, each `(segment start, word)`, in either order, merging what they overlap or touch. Returns the highlights and the id of the one that covers the words. `HighlightRefused` for a segment or word the transcript does not have.
+
+---
+
+### `remove_highlight_words(db_id, start, end) → list[dict]`
+
+Takes the words from `start` to `end` out of the highlights and returns them.
+
+---
+
+### `set_highlight_comment(db_id, highlight_id, comment) → bool`
+
+Sets the comment; `None` or blank clears it. `False` for an unknown highlight.
+
+---
+
+### `delete_highlight(db_id, highlight_id) → bool`
+
+Deletes a highlight and its comment. `False` for an unknown highlight.
 
 ---
 
@@ -252,7 +292,7 @@ Indexes again the notes that mention a speaker, so that a mention is found by th
 
 ### `delete(db_id)`
 
-Deletes a transcription, all its segments, its `speaker_matches` rows and its note, and everything of it in the search index.
+Deletes a transcription, all its segments and highlights, its `speaker_matches` rows and its note, and everything of it in the search index.
 
 ---
 
@@ -270,7 +310,7 @@ Number of transcriptions whose `audio_file` equals the given path. `DELETE /tran
 
 ### `clear() → int`
 
-Deletes every transcription, segment, `speaker_matches` row, note and search index row in one transaction and returns the number of transcriptions removed. Schema tables are kept. Used only by `POST /data/reset`.
+Deletes every transcription, segment, highlight, `speaker_matches` row, note and search index row in one transaction and returns the number of transcriptions removed. Schema tables are kept. Used only by `POST /data/reset`.
 
 ---
 

@@ -132,7 +132,9 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
                                 job_storage.load(transcript_id, with_embeddings=False).segments}
             except ValueError:
                 old_speakers = set()
-            if not job_storage.replace(transcript_id, transcript, job_id=job["id"]):
+            # Identified speakers keep the text: its highlights go with its words.
+            if not job_storage.replace(transcript_id, transcript, job_id=job["id"],
+                                       keep_highlights=kind == "identify_speakers"):
                 return transcript_id  # the recording was deleted meanwhile
         # The transcript exists from here on: nothing after the save may fail
         # the job, or a retry would save it twice.

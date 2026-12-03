@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: ElectronSettings = {
   exportSpeakers: true,
   exportSpeakerLabel: 'name',
   exportNotes: false,
+  exportHighlights: true,
   recordingAudioSource: 'both',
   recordingMicDevice: null,
   recordingSystemDevice: null,

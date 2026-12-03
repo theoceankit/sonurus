@@ -9,6 +9,8 @@ from app.db import search_index
 from app.db.migrations import ensure_schema
 from app.db.serializers import serialize_embedding, deserialize_embedding
 from app.services.app_events import AppEvents, app_events
+from app.services import highlight_ranges
+from app.services.highlight_ranges import Span
 
 log = get_logger("DB")
 
@@ -25,6 +27,61 @@ class NoteVersionConflict(Exception):
     def __init__(self, current: int | None):
         super().__init__(f"the note is at version {current}")
         self.current = current
+
+
+class HighlightRefused(Exception):
+    """A highlight asked for words of a segment the transcript does not have."""
+
+
+class _Layout:
+    """The words of a transcript in reading order: each segment (by start) with
+    its id, start and words, and where its words begin in the whole."""
+
+    def __init__(self, rows):
+        self.segments = []  # (id, start, [word, ...])
+        self.offset = {}  # segment id → number of its first word in the whole
+        count = 0
+        for seg_id, start, text in rows:
+            found = [text[a:b] for a, b in highlight_ranges.words(text)]
+            self.segments.append((seg_id, start, found))
+            self.offset[seg_id] = count
+            count += len(found)
+        self.count = count
+
+    @classmethod
+    def read(cls, conn, db_id: int) -> "_Layout":
+        return cls(conn.execute(
+            "SELECT id, start, text FROM segments WHERE transcription_id = ? ORDER BY start, id", (db_id,)))
+
+    def words(self) -> list[str]:
+        return [word for _, _, found in self.segments for word in found]
+
+    def at(self, segment_start: float, word: int) -> int:
+        """The number in the whole of a word given by its segment and place."""
+        for seg_id, start, found in self.segments:
+            if start == segment_start:
+                if not 0 <= word < len(found):
+                    raise HighlightRefused(f"The segment at {segment_start} has no word {word}")
+                return self.offset[seg_id] + word
+        raise HighlightRefused(f"No segment starts at {segment_start}")
+
+    def place(self, index: int) -> tuple[int, int]:
+        """(segment id, word in it) of a word given by its number in the whole."""
+        for seg_id, _, found in self.segments:
+            first = self.offset[seg_id]
+            if index < first + len(found):
+                return seg_id, index - first
+        raise IndexError(index)
+
+    def pieces(self, span: Span) -> list[dict]:
+        """A highlight as it lies in segments: the run of its words in each."""
+        result = []
+        for seg_id, start, found in self.segments:
+            first = self.offset[seg_id]
+            a, b = max(span.first, first), min(span.last, first + len(found) - 1)
+            if a <= b:
+                result.append({"segment_start": start, "first_word": a - first, "last_word": b - first})
+        return result
 
 
 class TranscriptStorageService:
@@ -67,7 +124,8 @@ class TranscriptStorageService:
         transcript.db_id = db_id
         return db_id
 
-    def replace(self, db_id: int, transcript: Transcript, job_id: str | None = None) -> bool:
+    def replace(self, db_id: int, transcript: Transcript, job_id: str | None = None,
+                keep_highlights: bool = False) -> bool:
         """Put a new version of a finished transcript in place of its segments:
         transcribed again, or with its speakers identified. Its segments and
         speaker matches are replaced, its language and whether it was diarized
@@ -76,15 +134,26 @@ class TranscriptStorageService:
 
         job_id: the job that made the new version leaves the queue in the same
         transaction, as with save(). False, writing nothing but that, when the
-        transcript is gone."""
+        transcript is gone.
+
+        Highlights are deleted, or with keep_highlights (speakers identified:
+        the same text, cut where the speaker changes) carried over word by
+        word to the new segments."""
         with self._connect() as conn:
             exists = conn.execute("SELECT 1 FROM transcriptions WHERE id = ?", (db_id,)).fetchone()
             if exists:
+                old = _Layout.read(conn, db_id)
+                spans = self._read_spans(conn, db_id, old) if keep_highlights else []
+                conn.execute("DELETE FROM highlights WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM segments WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM speaker_matches WHERE transcription_id = ?", (db_id,))
                 conn.execute("UPDATE transcriptions SET language = ?, diarized = ? WHERE id = ?",
                              (transcript.language, int(transcript.diarized), db_id))
                 self._insert_segments(conn, db_id, transcript)
+                if spans:
+                    new = _Layout.read(conn, db_id)
+                    mapping = highlight_ranges.word_mapping(old.words(), new.words())
+                    self._write_spans(conn, db_id, new, highlight_ranges.remap(spans, mapping))
             if job_id is not None:
                 conn.execute("DELETE FROM transcription_jobs WHERE id = ?", (job_id,))
         if not exists:
@@ -167,19 +236,45 @@ class TranscriptStorageService:
             )
 
     def update_segment_text(self, db_id: int, start: float, end: float, new_text: str) -> None:
+        """Highlights keep the words of the segment left as they were; changed
+        and deleted words lose theirs."""
         with self._connect() as conn:
+            old = _Layout.read(conn, db_id)
+            spans = self._read_spans(conn, db_id, old)
             conn.execute(
                 "UPDATE segments SET text = ? WHERE transcription_id = ? AND start = ? AND end = ?",
                 (new_text, db_id, start, end)
             )
+            if spans:
+                new = _Layout.read(conn, db_id)
+                mapping = []
+                for (seg_id, _, before), (_, _, after) in zip(old.segments, new.segments):
+                    first = new.offset[seg_id]
+                    if before == after:
+                        mapping += [first + k for k in range(len(before))]
+                    else:
+                        mapping += [None if m is None else first + m
+                                    for m in highlight_ranges.word_mapping(before, after)]
+                self._write_spans(conn, db_id, new, highlight_ranges.remap(spans, mapping))
         log.info(f"Updated segment text for transcription {db_id}")
 
     def delete_segment(self, db_id: int, start: float, end: float) -> None:
+        """Its words leave the highlights; a highlight with none left is gone."""
         with self._connect() as conn:
+            old = _Layout.read(conn, db_id)
+            spans = self._read_spans(conn, db_id, old)
+            conn.execute("DELETE FROM highlights WHERE transcription_id = ?", (db_id,))
             conn.execute(
                 "DELETE FROM segments WHERE transcription_id = ? AND start = ? AND end = ?",
                 (db_id, start, end)
             )
+            if spans:
+                new = _Layout.read(conn, db_id)
+                mapping = []
+                for seg_id, _, found in old.segments:
+                    first = new.offset.get(seg_id)
+                    mapping += [None if first is None else first + k for k in range(len(found))]
+                self._write_spans(conn, db_id, new, highlight_ranges.remap(spans, mapping))
         log.info(f"Deleted segment from transcription {db_id}")
 
     def delete(self, db_id: int) -> None:
@@ -189,6 +284,7 @@ class TranscriptStorageService:
         """Delete the transcripts and their segments in one transaction: all or none."""
         with self._connect() as conn:
             for db_id in db_ids:
+                conn.execute("DELETE FROM highlights WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM segments WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM speaker_matches WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM notes WHERE transcription_id = ?", (db_id,))
@@ -386,6 +482,7 @@ class TranscriptStorageService:
         """Delete every transcription and segment. Returns the number of transcriptions removed."""
         with self._connect() as conn:
             count = conn.execute("SELECT COUNT(*) FROM transcriptions").fetchone()[0]
+            conn.execute("DELETE FROM highlights")
             conn.execute("DELETE FROM segments")
             conn.execute("DELETE FROM speaker_matches")
             conn.execute("DELETE FROM notes")
@@ -393,6 +490,97 @@ class TranscriptStorageService:
             search_index.clear(conn)
         log.info(f"DELETE all transcriptions ({count}) and their segments")
         return count
+
+    # ── Highlights ────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _read_spans(conn, db_id: int, layout: _Layout) -> list[Span]:
+        spans = []
+        rows = conn.execute(
+            "SELECT id, from_segment_id, from_word, to_segment_id, to_word, comment "
+            "FROM highlights WHERE transcription_id = ?", (db_id,))
+        for hid, from_seg, from_word, to_seg, to_word, comment in rows:
+            if from_seg not in layout.offset or to_seg not in layout.offset:
+                continue
+            first, last = layout.offset[from_seg] + from_word, layout.offset[to_seg] + to_word
+            if 0 <= first <= last < layout.count:
+                spans.append(Span(hid, first, last, comment))
+        return highlight_ranges.normalize(spans)
+
+    @staticmethod
+    def _write_spans(conn, db_id: int, layout: _Layout, spans: list[Span]) -> dict[int, int]:
+        """Put spans in place of the transcript's highlights: those with an id
+        keep it, new ones get one. Returns {place in spans: id}."""
+        conn.execute("DELETE FROM highlights WHERE transcription_id = ?", (db_id,))
+        ids = {}
+        for i, span in enumerate(spans):
+            from_seg, from_word = layout.place(span.first)
+            to_seg, to_word = layout.place(span.last)
+            cursor = conn.execute(
+                "INSERT INTO highlights (id, transcription_id, from_segment_id, from_word, to_segment_id, to_word, comment) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (span.id, db_id, from_seg, from_word, to_seg, to_word, span.comment))
+            ids[i] = cursor.lastrowid if span.id is None else span.id
+        return ids
+
+    @staticmethod
+    def _as_dicts(conn, db_id: int, layout: _Layout) -> list[dict]:
+        return [{"id": span.id, "comment": span.comment, "pieces": layout.pieces(span)}
+                for span in TranscriptStorageService._read_spans(conn, db_id, layout)]
+
+    def highlights(self, db_id: int) -> list[dict]:
+        """The highlights of a transcript in reading order: {id, comment,
+        pieces: [{segment_start, first_word, last_word}]}."""
+        with self._connect() as conn:
+            return self._as_dicts(conn, db_id, _Layout.read(conn, db_id))
+
+    def _change_highlights(self, db_id: int, change):
+        with self._connect() as conn:
+            layout = _Layout.read(conn, db_id)
+            spans, result = change(layout, self._read_spans(conn, db_id, layout))
+            ids = self._write_spans(conn, db_id, layout, spans)
+            return self._as_dicts(conn, db_id, layout), result(spans, ids)
+
+    def add_highlight(self, db_id: int, start: tuple[float, int], end: tuple[float, int]) -> tuple[list[dict], int]:
+        """Highlight the words from start to end, each (segment start, word),
+        in either order, merging the highlights they touch. Returns the
+        highlights and the id of the one that covers the words.
+        HighlightRefused for a word the transcript does not have."""
+        def change(layout, spans):
+            a, b = sorted((layout.at(*start), layout.at(*end)))
+            added, _ = highlight_ranges.add(spans, a, b)
+
+            def covering(result, ids):
+                return next(ids[i] for i, span in enumerate(result) if span.first <= a <= span.last)
+            return added, covering
+        highlights, kept = self._change_highlights(db_id, change)
+        log.info(f"Highlight {kept} in transcription {db_id}")
+        return highlights, kept
+
+    def remove_highlight_words(self, db_id: int, start: tuple[float, int], end: tuple[float, int]) -> list[dict]:
+        """Take the words from start to end out of the highlights."""
+        def change(layout, spans):
+            a, b = sorted((layout.at(*start), layout.at(*end)))
+            return highlight_ranges.remove(spans, a, b), lambda result, ids: None
+        highlights, _ = self._change_highlights(db_id, change)
+        log.info(f"Removed highlighted words in transcription {db_id}")
+        return highlights
+
+    def set_highlight_comment(self, db_id: int, highlight_id: int, comment: str | None) -> bool:
+        """Blank clears it. False when there is no such highlight."""
+        comment = comment if comment and comment.strip() else None
+        with self._connect() as conn:
+            changed = conn.execute(
+                "UPDATE highlights SET comment = ? WHERE id = ? AND transcription_id = ?",
+                (comment, highlight_id, db_id)).rowcount
+        return changed > 0
+
+    def delete_highlight(self, db_id: int, highlight_id: int) -> bool:
+        """The highlight and its comment. False when there is no such highlight."""
+        with self._connect() as conn:
+            deleted = conn.execute(
+                "DELETE FROM highlights WHERE id = ? AND transcription_id = ?", (highlight_id, db_id)).rowcount
+        return deleted > 0
 
     # ── Read ──────────────────────────────────────────────────────────────────
 

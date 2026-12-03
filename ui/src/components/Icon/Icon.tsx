@@ -5,7 +5,9 @@ export type IconSize = 12 | 14 | 16 | 20 | 24
 
 const files = import.meta.glob<string>('../../assets/icons/*.svg', { query: '?raw', import: 'default', eager: true })
 
-const shapes = (name: IconName) => files[`../../assets/icons/${name}.svg`].replace(/^<svg[^>]*>|<\/svg>\s*$/g, '')
+// No white space between the shapes: it would be text in the page, copied with the
+// text around an icon set inside it (the comment icon of a highlight).
+const shapes = (name: IconName) => files[`../../assets/icons/${name}.svg`].replace(/^<svg[^>]*>|<\/svg>\s*$/g, '').replace(/>\s+</g, '><').trim()
 
 interface IconProps {
   name: IconName
