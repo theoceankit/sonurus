@@ -103,6 +103,12 @@
   font: var(--font-body-strong);
 }
 
+/* Nothing found, in the middle as the hint was before it. */
+.centred {
+  align-items: center;
+  text-align: center;
+}
+
 /* What the panel waits on, not something it says: in the middle, quiet, and not
    picked up by a drag that selects. */
 .hint {

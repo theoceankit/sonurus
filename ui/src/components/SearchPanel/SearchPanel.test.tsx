@@ -10,7 +10,7 @@ function rule(selector: string) {
   return css.slice(start, css.indexOf('}', start))
 }
 
-function renderPanel(state: SearchPanelState) {
+function renderPanel(state: SearchPanelState, { speakerFilter = null as (typeof SPEAKERS)[number] | null } = {}) {
   return render(
     <SearchPanel
       field={<input aria-label="Search transcripts" />}
@@ -18,7 +18,7 @@ function renderPanel(state: SearchPanelState) {
       query="launch"
       speakers={SPEAKERS}
       suggestions={SUGGESTIONS}
-      speakerFilter={null}
+      speakerFilter={speakerFilter}
       dateFilter={null}
       onSpeakerFilter={() => {}}
       onDateFilter={() => {}}
@@ -63,7 +63,19 @@ test('the hint and Searching… read as a hint: centred, plain, quiet, not for s
   expect(hint).toContain('user-select: none')
 })
 
-test('the other messages stay as they were', () => {
-  renderPanel({ status: 'empty' })
-  expect(screen.getByText('No matches for "launch"').classList.contains('lead')).toBe(true)
+test('nothing found stands in the middle, Clear filters under it, the words still strong', () => {
+  renderPanel({ status: 'empty' }, { speakerFilter: SPEAKERS[0] })
+  const words = screen.getByText('No matches for "launch"')
+  expect(words.classList.contains('lead')).toBe(true)
+  const message = words.parentElement!
+  expect(message.classList.contains('centred')).toBe(true)
+  expect(message.contains(screen.getByRole('button', { name: 'Clear filters' }))).toBe(true)
+  const centred = rule('.centred')
+  expect(centred).toContain('align-items: center')
+  expect(centred).toContain('text-align: center')
+})
+
+test('a failure keeps its words on the left', () => {
+  renderPanel({ status: 'failed' })
+  expect(screen.getByText('Could not search').parentElement!.classList.contains('centred')).toBe(false)
 })

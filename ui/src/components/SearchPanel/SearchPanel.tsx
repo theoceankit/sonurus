@@ -76,8 +76,8 @@ type SearchPanelProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
 // How near the end of the list the next recordings are asked for.
 const LOAD_AHEAD = 160
 
-function Message({ children }: { children: ReactNode }) {
-  return <div className={styles.message}>{children}</div>
+function Message({ centred, children }: { centred?: boolean; children: ReactNode }) {
+  return <div className={cx(styles.message, centred && styles.centred)}>{children}</div>
 }
 
 // What a search finds, under the field it is typed in: the filters, the speakers the
@@ -111,7 +111,7 @@ export function SearchPanel({
       break
     case 'empty':
       body = (
-        <Message>
+        <Message centred>
           <span className={styles.lead}>No matches for "{query.trim()}"</span>
           {filtered && (
             <Button size="small" onClick={() => { onSpeakerFilter(null); onDateFilter(null) }}>Clear filters</Button>

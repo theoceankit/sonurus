@@ -26,7 +26,7 @@ Recordings with matches, newest first, each with its title, the number of its ma
 
 The next recordings are asked for as the list scrolls near its end (a scroll handler: neither jsdom nor a hidden window has an IntersectionObserver). Loading more says so at the end of the list; a failure there is a line with Retry, and the recordings already shown stay.
 
-The panel also says, in place of the results: that it is searching, for the first answer; that nothing was found, with Clear filters while a filter is on; the backend's own words when it refuses the query or a filter (`400`); that the backend does not answer, with Retry.
+The panel also says, in place of the results: that it is searching, for the first answer; that nothing was found, with Clear filters while a filter is on, both in the middle of the panel as the hint before them; the backend's own words when it refuses the query or a filter (`400`); that the backend does not answer, with Retry.
 
 `search-state.ts` works out all of this from the query and the answers, so it is tested without a screen: `panelState()`, `panelRecording()` (dates and times written as the app writes them), `dateRange()`, `moveActive()`.
 
