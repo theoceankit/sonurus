@@ -9,7 +9,7 @@ const BROKEN = 'data:image/jpeg;base64,AAAA'
 
 const meta: Meta<typeof Avatar> = {
   component: Avatar,
-  args: { name: 'Anna Petrova', color: 1, size: 'medium' },
+  args: { name: 'Anna Petrova', color: 5, size: 'medium' },
 }
 export default meta
 

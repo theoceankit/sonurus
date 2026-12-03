@@ -15,7 +15,6 @@ function Typed({ typing, ...props }: Parameters<typeof NoteEditor>[0] & { typing
 }
 
 const meta: Meta<typeof Typed> = {
-  title: 'Components/NoteEditor',
   component: Typed,
   args: { candidates: SAMPLE_CANDIDATES, findSpeaker: findSampleSpeaker },
   decorators: [Story => <div style={{ width: 268, height: 560, overflow: 'auto' }}><Story /></div>],

@@ -3,7 +3,7 @@ import portrait from '../../api/fixtures/photos/portrait-1.jpg'
 import { StateMatrix } from '../../foundations/StateMatrix'
 import { MentionChip, type MentionChipTarget } from './MentionChip'
 
-const ANNA: MentionChipTarget = { kind: 'speaker', name: 'Anna Petrova', color: 4, handle: 'anna' }
+const ANNA: MentionChipTarget = { kind: 'speaker', name: 'Anna Petrova', color: 5, handle: 'anna' }
 
 const meta: Meta<typeof MentionChip> = {
   component: MentionChip,

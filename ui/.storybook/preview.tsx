@@ -9,6 +9,10 @@ import '../src/styles/index.css'
 window.electronAPI = createMockElectronAPI()
 
 const preview: Preview = {
+  parameters: {
+    // Foundations first, then the components they make up and the screens made of those.
+    options: { storySort: { order: ['Foundations', ['Tokens', 'Typography', 'Icons', 'Motion', 'Not implemented'], 'Components', 'Screens'] } },
+  },
   globalTypes: {
     theme: {
       description: 'Theme',

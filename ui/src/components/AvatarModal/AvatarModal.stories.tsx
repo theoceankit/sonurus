@@ -5,7 +5,7 @@ import type { SpeakerColor } from '../../styles/speaker-colors'
 import { Button } from '../Button/Button'
 import { AvatarModal } from './AvatarModal'
 
-const ANNA = { name: 'Anna Petrova', color: 1 } as const
+const ANNA = { name: 'Anna Petrova', color: 5 } as const
 
 const meta: Meta<typeof AvatarModal> = {
   component: AvatarModal,
@@ -35,7 +35,7 @@ export const SaveRefused: Story = { args: { initialSrc: portrait, initialError: 
 function Live() {
   const [open, setOpen] = useState(false)
   const [photo, setPhoto] = useState<string | null>(null)
-  const [color, setColor] = useState<SpeakerColor>(1)
+  const [color, setColor] = useState<SpeakerColor>(ANNA.color)
   return (
     <>
       <Button onClick={() => setOpen(true)}>Avatar</Button>
