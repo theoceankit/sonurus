@@ -34,7 +34,6 @@ export const Matrix: Story = {
         row('Waiting', { actions: more }),
         row('Failed', { status: 'failed', actions: <>{retry}{more}</> }),
         row('Failed Selected', { status: 'failed', actions: <>{retry}{more}</>, selected: true }),
-        
       ]}
     />
   ),
@@ -57,6 +56,18 @@ export const Dragging: Story = {
       <QueueRow title="Design review" status="waiting" drop="after" />
       <QueueRow title="Interview with Lena" status="waiting" />
       <QueueRow title="All-hands" status="waiting" dragging />
+    </Stack>
+  ),
+}
+
+// The upper half of a row is under the pointer: the line is above it.
+export const DraggingAbove: Story = {
+  render: () => (
+    <Stack gap="half" align="stretch">
+      <QueueRow title="Weekly product sync" status="running" />
+      <QueueRow title="Design review" status="waiting" dragging />
+      <QueueRow title="Interview with Lena" status="waiting" />
+      <QueueRow title="All-hands" status="waiting" drop="before" />
     </Stack>
   ),
 }

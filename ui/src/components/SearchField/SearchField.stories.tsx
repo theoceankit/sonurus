@@ -38,6 +38,8 @@ export const Matrix: Story = {
         row('Placeholder', {}),
         row('Filled', { value: 'Anna' }),
         row('Shortcut', { shortcut: ['mod', 'K'] }),
+        // Without a box of its own, as the field of the search panel.
+        row('Bare', { value: 'Anna', bare: true }),
       ]}
     />
   ),
