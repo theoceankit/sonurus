@@ -111,3 +111,31 @@ test('the menu of a recording in the list renames it and marks it unread and rea
     'the backend has Weekly sync opened')
   assert.strictEqual(await list.getByText('Design review, round 2').count(), 1)
 })
+
+test('the menu of two selected recordings transcribes both again in one go', async t => {
+  const app = await startApp()
+  t.after(app.stop)
+  const { page } = app
+  const main = page.getByRole('main', { name: 'Transcript' })
+  const list = page.getByRole('complementary', { name: 'Recordings' })
+  await main.getByRole('heading', { name: 'Weekly sync' }).waitFor()
+  const row = name => list.getByRole('button', { name: new RegExp(name) })
+
+  await row('Design review').click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })
+  await row('Design review').click({ button: 'right' })
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Transcribe again' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Transcribe 2 recordings again' })
+  await dialog.getByRole('button', { name: 'Transcribe again' }).click()
+  await dialog.waitFor({ state: 'detached' })
+
+  // Queued in the order of the list, both leave it, and the open one is read only.
+  await assertEventually(async () => {
+    const { jobs } = await api('GET', '/queue')
+    return jobs.map(job => `${job.kind} ${job.title}`).join(', ') === 'transcribe_again Weekly sync, transcribe_again Design review'
+  }, 'the queue has both recordings, in the order of the list')
+  const queue = list.getByRole('region', { name: 'Transcription queue' })
+  await queue.getByRole('button', { name: /Design review/ }).waitFor()
+  await queue.getByRole('button', { name: /Weekly sync/ }).waitFor()
+  await assertEventually(async () => await list.getByRole('region', { name: 'This week' }).count() === 0, 'the list has no recording left')
+  await main.getByText(/Waiting in the queue to be transcribed again/).waitFor()
+})
