@@ -14,7 +14,7 @@ Sonorus goes online only to download what it needs to run:
 
 | Request | When | Where to |
 |---|---|---|
-| Model download (Whisper, diarization, alignment) | You start it in Settings → Models, or the alignment model dialog | Hugging Face Hub, with your Hugging Face token: the list of the repo's files and their sizes (`list_repo_files`, `model_info`), then the files (`snapshot_download`) from the Hub's CDN; only if the Hub refuses that download, the same files from its Xet storage (`cas-server.xethub.hf.co`) |
+| Model download (Whisper, alignment) | You start it in Settings → Models, or the alignment model dialog | Hugging Face Hub, without an account or token: the list of the repo's files and their sizes (`list_repo_files`, `model_info`), then the files (`snapshot_download`) from the Hub's CDN; only if the Hub refuses that download, the same files from its Xet storage (`cas-server.xethub.hf.co`) |
 | GPU acceleration download | You start it in Settings → GPU acceleration (packaged Linux / Windows) | The wheel URLs of the bundled GPU manifest (`pypi.nvidia.com`, `download-r2.pytorch.org`) |
 
 Transcription itself is offline: the pipeline process runs with `HF_HUB_OFFLINE=1` and refuses
@@ -24,6 +24,10 @@ Italian included, is a Hugging Face repo downloaded in Settings: WhisperX's own 
 five languages, which `torch.hub` would fetch from `download.pytorch.org`, are never used. The sentence data alignment needs
 (NLTK `punkt_tab`) ships with the app: the pipeline process reads it only from the app's Python
 (`<python>/nltk_data`) and refuses NLTK downloads, so `~/nltk_data` is neither read nor written.
+
+The speaker diarization model (pyannote `speaker-diarization-community-1`, also the model of voice
+recognition) ships with the app as well: diarization and speaker memory load it from the app's own
+files, and nothing about it is ever downloaded. No Hugging Face account or token is needed or stored.
 
 ## Third-party telemetry
 

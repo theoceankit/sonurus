@@ -540,26 +540,26 @@ describe('model downloads', () => {
 
   test('goes up a quarter a step and installs the model', async () => {
     const client = createFixtureClient({ downloadStepMs: 1 })
-    const jobId = await client.startModelDownload('cs', null)
+    const jobId = await client.startModelDownload('cs')
     expect(await follow(client, jobId)).toEqual(['25', '50', '75', '100', 'done'])
     expect((await client.listModels()).find(m => m.id === 'cs')?.installed).toBe(true)
   })
 
   test('a second start joins the running download', async () => {
     const client = createFixtureClient({ downloadStepMs: 1 })
-    expect(await client.startModelDownload('cs', null)).toBe(await client.startModelDownload('cs', null))
+    expect(await client.startModelDownload('cs')).toBe(await client.startModelDownload('cs'))
   })
 
   test('downloadFails ends it with an error and nothing installed', async () => {
     const client = createFixtureClient({ downloadStepMs: 1, downloadFails: true })
-    const jobId = await client.startModelDownload('cs', null)
+    const jobId = await client.startModelDownload('cs')
     expect((await follow(client, jobId)).at(-1)).toBe('error')
     expect((await client.listModels()).find(m => m.id === 'cs')?.installed).toBe(false)
   })
 
   test('a cancel ends it as cancelled; a job that ended is unknown', async () => {
     const client = createFixtureClient({ downloadStepMs: 1000 })
-    const jobId = await client.startModelDownload('cs', null)
+    const jobId = await client.startModelDownload('cs')
     const seen = follow(client, jobId)
     await client.cancelModelDownload('cs', jobId)
     expect(await seen).toEqual(['cancelled'])

@@ -1182,11 +1182,6 @@ export interface components {
             /** Transcripts */
             transcripts: number;
         };
-        /** DownloadRequest */
-        DownloadRequest: {
-            /** Hf Token */
-            hf_token?: string | null;
-        };
         /**
          * EventsConnectedEvent
          * @description WS /ws/events: the first message, once the socket hears every event. What
@@ -2685,11 +2680,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["DownloadRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

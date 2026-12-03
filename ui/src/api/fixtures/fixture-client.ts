@@ -86,8 +86,6 @@ function missingModelError(models: readonly ModelInfo[], whisperModel: string | 
 
 // What the backend says for each code: the exception as raised, and the code.
 const DOWNLOAD_ERRORS: Record<DownloadFailure, string> = {
-  no_token: 'GatedRepoError: 401 Client Error. Cannot access gated repo pyannote/speaker-diarization-community-1.',
-  no_access: 'GatedRepoError: 403 Client Error. Cannot access gated repo pyannote/speaker-diarization-community-1.',
   network: 'LocalEntryNotFoundError: Connection to huggingface.co timed out',
   failed: 'OSError: [Errno 28] No space left on device',
 }

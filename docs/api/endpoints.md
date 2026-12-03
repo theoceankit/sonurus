@@ -312,11 +312,11 @@ Where this backend keeps the models: `.models/` in its data dir, the folder of a
 
 Starts a background download via `huggingface_hub.snapshot_download`. Returns a `job_id` immediately.
 
-Body: `{"hf_token": "hf_..."}`, optional. It is the only HuggingFace token the backend uses: the UI sends the one from Settings → API Keys. The download, the file listing and the size check of the progress all use it. Without it they go without credentials (`token=False`), so neither an `HF_TOKEN` variable nor a token saved by `hf auth login` is picked up, and the gated diarization model fails with `no_token`.
+No body. Every model the backend downloads is public, so the download, the file listing and the size check of the progress all go without credentials (`token=False`): neither an `HF_TOKEN` variable nor a token saved by `hf auth login` is sent.
 
 Whisper downloads only the files faster-whisper loads (`_WHISPER_ALLOW_PATTERNS`). An alignment download first lists the repo's files (`huggingface_hub.list_repo_files`) and downloads only what WhisperX loads: `config.json`, `preprocessor_config.json`, `vocab.json`, `tokenizer_config.json`, `special_tokens_map.json` and `added_tokens.json` where the repo has them, and one weights file, `model.safetensors` if there is one, else `pytorch_model.bin`. The repos also hold Flax weights, KenLM language models and training leftovers, which alignment never reads. A repo with neither weights file fails with `failed`. Models downloaded in full by earlier versions stay installed as they are. The progress counts only the files to download (`huggingface_hub.model_info`), or the catalog's `size_bytes` when that fails.
 
-Files come as a plain HTTP download from the Hub's CDN, with Xet switched off (`HF_HUB_DISABLE_XET` in the download's child process). hf_xet fetches a file's chunks in parallel and writes them to disk in large bursts, so the bytes the progress is polled from would stand still and then jump; a plain download grows steadily and resumes from a partial blob. If the Hub's server refuses the plain download — an HTTP error other than 401, 403 or a gated repo (`is_server_refusal()`) — that repo's partial blobs are removed and the same download runs once more through Xet; an error of that second try is the download's error. Errors of the network, the token or access to the model are not retried.
+Files come as a plain HTTP download from the Hub's CDN, with Xet switched off (`HF_HUB_DISABLE_XET` in the download's child process). hf_xet fetches a file's chunks in parallel and writes them to disk in large bursts, so the bytes the progress is polled from would stand still and then jump; a plain download grows steadily and resumes from a partial blob. If the Hub's server refuses the plain download — an HTTP error other than a refusal of access (401, 403 or a gated repo, `is_server_refusal()`) — that repo's partial blobs are removed and the same download runs once more through Xet; an error of that second try is the download's error. Errors of the network or of access to the model are not retried.
 
 Valid `model_id` values:
 - Whisper: `tiny`, `base`, `small`, `medium`, `large-v3`
@@ -344,19 +344,17 @@ Streams download progress. Sends heartbeats every 15 s to keep the connection al
 { "type": "progress", "pct": 47.3 }   // byte-level progress, 0–100
 { "type": "done" }
 { "type": "cancelled" }
-{ "type": "error", "message": "...", "code": "no_token" }
+{ "type": "error", "message": "...", "code": "network" }
 ```
 
 `pct` is computed from filesystem polling of the HuggingFace blob directory — reflects actual bytes written to disk. It never goes down: when a download retries through Xet and its partial blobs are removed, `pct` holds until the bytes catch up.
 
-`message` of an error is the exception as raised, such as `GatedRepoError: 401 Client Error …`. `code` says why, for an interface to say in its own words (`download_error_code()` in `ModelService`, by the class names of huggingface_hub's, requests' and httpx' errors and the HTTP status):
+`message` of an error is the exception as raised, such as `LocalEntryNotFoundError: Connection to huggingface.co timed out`. `code` says why, for an interface to say in its own words (`download_error_code()` in `ModelService`, by the class names of huggingface_hub's, requests' and httpx' errors and the HTTP status):
 
 | `code` | When |
 |---|---|
-| `no_token` | HTTP 401: no HuggingFace token, or one the Hub does not accept. A gated repo asked without a token answers 401 too. |
-| `no_access` | HTTP 403, or a gated repo otherwise: the token has no access to the model, such as its terms not accepted on the model page. |
 | `network` | No connection to the Hub: connection refused or reset, a timeout, offline with nothing in the cache. |
-| `failed` | Anything else, and a download after which the model is still not installed. |
+| `failed` | Anything else, a refusal of access (401, 403, a gated repo) included, and a download after which the model is still not installed. |
 
 `done` means the model is installed: after `snapshot_download` returns, each repo is checked as `GET /models` checks it. Offline, `snapshot_download` returns the cached snapshot of an interrupted earlier download without fetching its missing files; such a download ends in `error` with `code: "failed"`, not `done`.
 

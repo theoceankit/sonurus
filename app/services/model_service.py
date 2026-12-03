@@ -162,7 +162,7 @@ def _snapshot(kwargs: dict) -> None:
         # Listed here, in the download's own process, so that a listing that fails
         # is reported and cancelled like the download itself.
         kwargs["allow_patterns"] = _alignment_files(
-            huggingface_hub.list_repo_files(repo_id, token=kwargs.get("token")))
+            huggingface_hub.list_repo_files(repo_id, token=False))
     # huggingface_hub caches "symlinks supported" as True *before* testing them,
     # so the other download threads read that early True and call os.symlink —
     # WinError 1314 on Windows without the symlink privilege. Settle the answer
@@ -182,7 +182,7 @@ class BundledModelError(ValueError):
 
 class ModelDownloadError(RuntimeError):
     """A download that failed. `code` says why, for the interface to say in its own
-    words: no_token, no_access, network or failed. The message is the exception's.
+    words: network or failed. The message is the exception's.
     `server_refusal` is whether the Hub's server refused it (see is_server_refusal)."""
 
     def __init__(self, code: str, message: str, server_refusal: bool = False):
@@ -201,25 +201,26 @@ _NETWORK_ERRORS = {
 
 
 def download_error_code(exc: BaseException) -> str:
-    """Why a snapshot download failed. A 401 is a missing or invalid token (the Hub
-    says 401 for a gated repo asked without one); a 403 or a gated repo otherwise is
-    a token without access to the model."""
+    """Why a snapshot download failed: no connection to the Hub, or anything else.
+    Every model the app downloads is public and asked for without credentials, so
+    a refusal of access (401, 403, a gated repo) is a failed download too."""
     names = {cls.__name__ for cls in type(exc).__mro__}
     if names & _NETWORK_ERRORS:
         return "network"
-    status = getattr(getattr(exc, "response", None), "status_code", None)
-    if status == 401:
-        return "no_token"
-    if status == 403 or "GatedRepoError" in names:
-        return "no_access"
     return "failed"
+
+
+def _is_access_refusal(exc: BaseException) -> bool:
+    names = {cls.__name__ for cls in type(exc).__mro__}
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    return status in (401, 403) or "GatedRepoError" in names
 
 
 def is_server_refusal(exc: BaseException) -> bool:
     """Whether the Hub's server answered the download with an HTTP error other than
-    one about the token or access to the model: the case where a plain download is
-    retried through Xet. A failure of the user's network is not one."""
-    if download_error_code(exc) != "failed":
+    a refusal of access to the model: the case where a plain download is retried
+    through Xet. A failure of the user's network is not one."""
+    if download_error_code(exc) != "failed" or _is_access_refusal(exc):
         return False
     status = getattr(getattr(exc, "response", None), "status_code", None)
     return isinstance(status, int) and status >= 400
@@ -412,9 +413,9 @@ class ModelService:
         else:
             raise ValueError(f"Unknown model_id: {model_id!r}")
 
-    def _get_total_bytes(self, model_id: str, token: str | bool = False) -> int:
-        """Query HF Hub API for the total expected download size, with the
-        download's token (False: no credentials at all).
+    def _get_total_bytes(self, model_id: str) -> int:
+        """Query HF Hub API for the total expected download size, without
+        credentials (token=False: see download_model).
 
         Falls back to the catalog's size_bytes estimate if the API call fails.
         For Whisper models, only counts files matching _WHISPER_ALLOW_PATTERNS.
@@ -425,7 +426,7 @@ class ModelService:
                 info = huggingface_hub.model_info(
                     entry["hf_repo"],
                     files_metadata=True,
-                    token=token,
+                    token=False,
                 )
                 return sum(
                     s.size for s in info.siblings
@@ -433,7 +434,7 @@ class ModelService:
                 )
             if model_id in ALIGNMENT_CATALOG:
                 hf_repo = ALIGNMENT_CATALOG[model_id]["hf_repo"]
-                info = huggingface_hub.model_info(hf_repo, files_metadata=True, token=token)
+                info = huggingface_hub.model_info(hf_repo, files_metadata=True, token=False)
                 wanted = set(_alignment_files(s.rfilename for s in info.siblings))
                 return sum(s.size for s in info.siblings if s.size and s.rfilename in wanted)
         except Exception:
@@ -451,7 +452,6 @@ class ModelService:
         model_id: str,
         on_progress,
         cancel_event,
-        token: str | bool,
     ) -> tuple[threading.Event | None, threading.Thread | None]:
         """Start a background progress-polling thread. Returns (stop_event, thread) or (None, None)."""
         if on_progress is None:
@@ -460,7 +460,7 @@ class ModelService:
         _cancel = cancel_event if cancel_event is not None else threading.Event()
         t = threading.Thread(
             target=_poll_and_emit,
-            args=(dirs, lambda: self._get_total_bytes(model_id, token), on_progress, stop, _cancel),
+            args=(dirs, lambda: self._get_total_bytes(model_id), on_progress, stop, _cancel),
             daemon=True,
         )
         t.start()
@@ -473,10 +473,10 @@ class ModelService:
         if t is not None:
             t.join(timeout=2)
 
-    def download_model(self, model_id: str, cancel_event=None, on_progress=None, hf_token: str | None = None) -> None:
-        # Only the token of the request. False, not None: huggingface_hub would
-        # otherwise fall back to a token in the environment or a saved login.
-        token = hf_token or False
+    def download_model(self, model_id: str, cancel_event=None, on_progress=None) -> None:
+        # Every model the app downloads is public: no credentials at all. False,
+        # not None: huggingface_hub would otherwise send a token from the
+        # environment or a saved login.
 
         if model_id in WHISPER_CATALOG:
             stop, poller = self._start_poller(
@@ -484,13 +484,12 @@ class ModelService:
                 model_id=model_id,
                 on_progress=on_progress,
                 cancel_event=cancel_event,
-                token=token,
             )
             try:
                 self._download_repo(self._cache_dir(model_id), dict(
                     repo_id=WHISPER_CATALOG[model_id]["hf_repo"],
                     cache_dir=str(self._models_dir),
-                    token=token,
+                    token=False,
                     allow_patterns=_WHISPER_ALLOW_PATTERNS,
                 ), cancel_event)
             finally:
@@ -507,13 +506,12 @@ class ModelService:
                 model_id=model_id,
                 on_progress=on_progress,
                 cancel_event=cancel_event,
-                token=token,
             )
             try:
                 self._download_repo(self._alignment_dir(hf_repo), dict(
                     repo_id=hf_repo,
                     cache_dir=str(self._alignment_models_dir),
-                    token=token,
+                    token=False,
                     alignment=True,
                 ), cancel_event)
             finally:

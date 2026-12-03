@@ -6,28 +6,26 @@ import { createFixtureClient } from '../api/fixtures/fixture-client'
 import { useModels } from '../api/queries'
 import { createModelDownloads, useModelDownloads } from './model-downloads'
 
-const noToken = async () => null
-
 test('one download per model, with its progress, ending done', async () => {
   const client = createFixtureClient({ downloadStepMs: 1 })
   const start = vi.spyOn(client, 'startModelDownload')
-  const downloads = createModelDownloads(client, async () => 'hf_x')
+  const downloads = createModelDownloads(client)
   const seen: (number | null)[] = []
   downloads.subscribe(id => seen.push(downloads.download(id)?.pct ?? null))
   await Promise.all([downloads.start('cs'), downloads.start('cs')])
   expect(start).toHaveBeenCalledTimes(1)
-  expect(start).toHaveBeenCalledWith('cs', 'hf_x')
+  expect(start).toHaveBeenCalledWith('cs')
   await waitFor(() => expect(downloads.outcome('cs')).toBe('done'))
   expect(seen).toEqual([0, 25, 50, 75, 100, null])
   expect(downloads.download('cs')).toBeNull()
 })
 
 test('a failed download says so, and a new one starts over', async () => {
-  const client = createFixtureClient({ downloadStepMs: 1, downloadFails: 'no_access' })
-  const downloads = createModelDownloads(client, noToken)
+  const client = createFixtureClient({ downloadStepMs: 1, downloadFails: 'network' })
+  const downloads = createModelDownloads(client)
   await downloads.start('cs')
   await waitFor(() => expect(downloads.outcome('cs')).toBe('failed'))
-  expect(downloads.failure('cs')).toBe('no_access')
+  expect(downloads.failure('cs')).toBe('network')
   void downloads.start('cs')
   expect(downloads.outcome('cs')).toBeUndefined()
   expect(downloads.failure('cs')).toBeUndefined()
@@ -36,7 +34,7 @@ test('a failed download says so, and a new one starts over', async () => {
 
 test('a backend that refuses to start is a failure', async () => {
   const client = createFixtureClient({ overrides: { startModelDownload: () => Promise.reject(new Error('down')) } })
-  const downloads = createModelDownloads(client, noToken)
+  const downloads = createModelDownloads(client)
   await downloads.start('cs')
   expect(downloads.outcome('cs')).toBe('failed')
   expect(downloads.failure('cs')).toBe('failed')
@@ -47,7 +45,7 @@ test('an error without a code, such as a lost connection, is failed', async () =
     setTimeout(() => listener({ type: 'error', message: 'The connection to the backend was lost.' }), 0)
     return () => {}
   } } })
-  const downloads = createModelDownloads(client, noToken)
+  const downloads = createModelDownloads(client)
   await downloads.start('cs')
   await waitFor(() => expect(downloads.failure('cs')).toBe('failed'))
 })
@@ -55,7 +53,7 @@ test('an error without a code, such as a lost connection, is failed', async () =
 test('Cancel stops the job on the backend and ends as cancelled', async () => {
   const client = createFixtureClient({ downloadStepMs: 1000 })
   const cancel = vi.spyOn(client, 'cancelModelDownload')
-  const downloads = createModelDownloads(client, noToken)
+  const downloads = createModelDownloads(client)
   await downloads.start('cs')
   await downloads.cancel('cs')
   expect(cancel).toHaveBeenCalledWith('cs', expect.any(String))
@@ -68,7 +66,7 @@ test('a cancel before the backend answered stops the job it then answers', async
   let answer: (jobId: string) => void = () => {}
   client.startModelDownload = () => new Promise(resolve => { answer = resolve })
   const cancel = vi.spyOn(client, 'cancelModelDownload').mockResolvedValue()
-  const downloads = createModelDownloads(client, noToken)
+  const downloads = createModelDownloads(client)
   const started = downloads.start('cs')
   await downloads.cancel('cs')
   expect(downloads.outcome('cs')).toBe('cancelled')
@@ -85,7 +83,7 @@ test('a download that ends done without the model installed failed', async () =>
     },
     listModels: async () => [{ id: 'cs', kind: 'alignment', installed: false, size: '~1.3 GB' }],
   } })
-  const downloads = createModelDownloads(client, noToken)
+  const downloads = createModelDownloads(client)
   await downloads.start('cs')
   await waitFor(() => expect(downloads.outcome('cs')).toBe('failed'))
   expect(downloads.failure('cs')).toBe('failed')
@@ -100,7 +98,7 @@ test('a download that ends done is failed when the catalog cannot be read', asyn
     },
     listModels: () => Promise.reject(new Error('down')),
   } })
-  const downloads = createModelDownloads(client, noToken)
+  const downloads = createModelDownloads(client)
   await downloads.start('cs')
   await waitFor(() => expect(downloads.outcome('cs')).toBe('failed'))
 })
@@ -110,7 +108,7 @@ test('Download, Cancel and Download again before the backend answered keeps the 
   const answers: ((jobId: string) => void)[] = []
   client.startModelDownload = () => new Promise(resolve => { answers.push(resolve) })
   const cancel = vi.spyOn(client, 'cancelModelDownload').mockResolvedValue()
-  const downloads = createModelDownloads(client, noToken)
+  const downloads = createModelDownloads(client)
   const first = downloads.start('cs')
   await downloads.cancel('cs')
   const second = downloads.start('cs')

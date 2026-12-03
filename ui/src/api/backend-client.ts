@@ -145,9 +145,9 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     getRecordingAudioUrl: id => `${baseUrl}/transcripts/${id}/audio`,
     listModels: () => send(http.GET('/models')),
     getModelsFolder: () => send(http.GET('/models/folder')),
-    startModelDownload: async (model_id, hfToken) => {
+    startModelDownload: async model_id => {
       // The schema leaves the answer untyped: it is { job_id }.
-      const answer = await send(http.POST('/models/{model_id}/download', { params: { path: { model_id } }, body: { hf_token: hfToken } }))
+      const answer = await send(http.POST('/models/{model_id}/download', { params: { path: { model_id } } }))
       return (answer as { job_id: string }).job_id
     },
     cancelModelDownload: async (model_id, job_id) => {

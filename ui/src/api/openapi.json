@@ -129,23 +129,6 @@
         "title": "DataResetResponse",
         "type": "object"
       },
-      "DownloadRequest": {
-        "properties": {
-          "hf_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hf Token"
-          }
-        },
-        "title": "DownloadRequest",
-        "type": "object"
-      },
       "EventsConnectedEvent": {
         "description": "WS /ws/events: the first message, once the socket hears every event. What\nchanged before it was missed: the UI reads again what it shows.",
         "properties": {
@@ -3217,16 +3200,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DownloadRequest",
-                "default": {}
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "content": {

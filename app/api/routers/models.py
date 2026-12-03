@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 import app.config as config
 from app.api.dependencies import get_transcription_queue
-from app.api.schemas import DownloadRequest, ModelInfo, ModelsFolder
+from app.api.schemas import ModelInfo, ModelsFolder
 from app.services.model_service import BundledModelError, ModelDownloadError, ModelService, WHISPER_CATALOG, DIARIZATION_CATALOG, ALIGNMENT_CATALOG
 from app.logger import get_logger
 
@@ -107,7 +107,7 @@ def delete_model(model_id: str, queue=Depends(get_transcription_queue)):
 
 
 @router.post("/models/{model_id}/download")
-async def download_model(model_id: str, body: DownloadRequest = DownloadRequest()):
+async def download_model(model_id: str):
     svc = _make_service()
     try:
         svc.is_installed(model_id)
@@ -127,13 +127,12 @@ async def download_model(model_id: str, body: DownloadRequest = DownloadRequest(
         _download_jobs[job_id] = q
         _cancel_events[job_id] = cancel_event
         _running_downloads[model_id] = job_id
-    hf_token = body.hf_token or None
 
     def _run():
         log.info(f"Download started: {model_id} (job {job_id})")
         try:
             service = _make_service()
-            service.download_model(model_id, cancel_event=cancel_event, on_progress=q.put, hf_token=hf_token)
+            service.download_model(model_id, cancel_event=cancel_event, on_progress=q.put)
             q.put({"type": "done"})
             log.info(f"Download complete: {model_id}")
         except CancelledError:

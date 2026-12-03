@@ -555,10 +555,6 @@ class ModelsFolder(BaseModel):
     exists: bool
 
 
-class DownloadRequest(BaseModel):
-    hf_token: str | None = None
-
-
 class DataResetResponse(BaseModel):
     transcripts: int
     speakers: int

@@ -84,7 +84,7 @@ test('a language without its alignment model says so; Download starts it, with t
   expect(notice.textContent).toContain('Alignment model for Czech is not installed')
   const start = vi.spyOn(client, 'startModelDownload')
   await userEvent.click(within(notice).getByRole('button', { name: 'Download (~1.3 GB)' }))
-  expect(start).toHaveBeenCalledWith('cs', null)
+  expect(start).toHaveBeenCalledWith('cs')
   const status = () => within(settings).getByRole('status')
   await waitFor(() => expect(status().textContent).toContain('downloading 0%'))
   const cancel = vi.spyOn(client, 'cancelModelDownload')

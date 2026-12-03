@@ -405,7 +405,7 @@ def test_progress_streams_with_two_concurrent_downloads(client):
 
     release = threading.Event()
 
-    def fake_download(self, model_id, cancel_event=None, on_progress=None, hf_token=None):
+    def fake_download(self, model_id, cancel_event=None, on_progress=None):
         on_progress({"type": "progress", "pct": 10.0})
         release.wait(timeout=20)  # keeps a worker thread busy, like a real download
 
@@ -438,7 +438,7 @@ def test_progress_streams_with_two_concurrent_downloads(client):
 def _failed_download_event(client, raised: BaseException) -> dict:
     connected = threading.Event()
 
-    def fake_download(self, model_id, cancel_event=None, on_progress=None, hf_token=None):
+    def fake_download(self, model_id, cancel_event=None, on_progress=None):
         # Fails once the socket listens: a job that is already over is unknown to it.
         connected.wait(timeout=5)
         raise raised
@@ -452,8 +452,16 @@ def _failed_download_event(client, raised: BaseException) -> dict:
 
 def test_a_failed_download_says_why_with_a_code(client):
     from app.services.model_service import ModelDownloadError
-    event = _failed_download_event(client, ModelDownloadError("no_token", "GatedRepoError: 401 Client Error"))
-    assert event == {"type": "error", "message": "GatedRepoError: 401 Client Error", "code": "no_token"}
+    event = _failed_download_event(client, ModelDownloadError("network", "ConnectionError: refused"))
+    assert event == {"type": "error", "message": "ConnectionError: refused", "code": "network"}
+
+
+def test_the_download_request_has_no_body():
+    """No token or anything else: every model the app downloads is public."""
+    from app.api.main import app as api
+    operation = api.openapi()["paths"]["/models/{model_id}/download"]["post"]
+    assert "requestBody" not in operation
+    assert "DownloadRequest" not in api.openapi()["components"]["schemas"]
 
 
 def test_any_other_failure_is_failed(client):
@@ -467,7 +475,7 @@ def test_any_other_failure_is_failed(client):
 # downloading joins the running download instead.
 
 def _blocking_download(started, release, calls):
-    def download_model(self, model_id, cancel_event=None, on_progress=None, hf_token=None):
+    def download_model(self, model_id, cancel_event=None, on_progress=None):
         calls.append(model_id)
         started.set()
         release.wait(timeout=5)
@@ -530,7 +538,7 @@ def test_after_a_download_ends_a_new_post_starts_a_new_one(client):
 # a new connection to the same job_id got "Unknown job".
 
 def _progress_then_wait(release):
-    def download_model(self, model_id, cancel_event=None, on_progress=None, hf_token=None):
+    def download_model(self, model_id, cancel_event=None, on_progress=None):
         on_progress({"type": "progress", "pct": 10.0})
         release.wait(timeout=5)
     return download_model

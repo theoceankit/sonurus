@@ -132,9 +132,8 @@ export interface ApiClient {
   listModels(): Promise<ModelInfo[]>
   // Where the backend keeps every model; it does not exist before the first download.
   getModelsFolder(): Promise<ModelsFolder>
-  // Starts downloading a model, or joins its download already running, and answers the
-  // job. The token is for gated models on HuggingFace.
-  startModelDownload(modelId: string, hfToken: string | null): Promise<string>
+  // Starts downloading a model, or joins its download already running, and answers the job.
+  startModelDownload(modelId: string): Promise<string>
   cancelModelDownload(modelId: string, jobId: string): Promise<void>
   // Refused with a 409 while the running transcription needs the model.
   deleteModel(modelId: string): Promise<void>
