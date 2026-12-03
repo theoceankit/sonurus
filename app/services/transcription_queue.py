@@ -337,6 +337,19 @@ class TranscriptionQueue:
         self._publish()
         return job
 
+    def add_many(self, jobs: list[dict]) -> list[dict]:
+        """Several jobs, each with add()'s arguments, in this order: all or none.
+        TranscriptBusy if the recording of any of them already has a job."""
+        with self._cond:
+            for job in jobs:
+                transcript_id = job.get("transcript_id")
+                if transcript_id is not None and self._store.job_for_transcript(transcript_id) is not None:
+                    raise TranscriptBusy(transcript_id)
+            added = [self._store.add(**job) for job in jobs]
+            self._cond.notify_all()
+        self._publish()
+        return added
+
     def update(self, job_id: str, **fields) -> dict:
         unknown = set(fields) - _EDITABLE
         if unknown:

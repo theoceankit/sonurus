@@ -317,3 +317,60 @@ def test_a_job_over_a_recording_keeps_its_title_and_can_be_retried(api):
     queue._store.update(job["id"], status="failed", error="boom")
     r = client.post(f"/queue/jobs/{job['id']}/retry")
     assert r.status_code == 200 and r.json()["status"] == "waiting"
+
+
+def test_several_jobs_are_added_in_order_or_none_is(tmp_path):
+    queue = TranscriptionQueue(JobStore(str(tmp_path / "jobs.db")), Runner(), recordings_dir=tmp_path)
+    queue.pause()
+    job = dict(audio_path="/a.wav", title="a", whisper_model="small", language=None, kind="transcribe_again")
+    added = queue.add_many([{**job, "transcript_id": 2}, {**job, "transcript_id": 1}])
+    assert [j["transcript_id"] for j in queue._store.list()] == [2, 1] == [j["transcript_id"] for j in added]
+    with pytest.raises(TranscriptBusy) as busy:
+        queue.add_many([{**job, "transcript_id": 3}, {**job, "transcript_id": 1}])
+    assert busy.value.args == (1,)
+    assert queue.job_for_transcript(3) is None and len(queue._store.list()) == 2
+
+
+def test_the_list_says_which_recordings_have_speakers_and_speech(api, tmp_path):
+    client, _, weekly, _ = api
+    storage = TranscriptStorageService(db_path=str(tmp_path / "sonorus.db"))
+    plain = storage.save(Transcript(audio_path=str(tmp_path / "plain.wav"), language="en", diarized=False,
+                                    segments=[Segment(0, 1, "Hi", "SPEAKER_00")]))
+    silent = storage.save(Transcript(audio_path=str(tmp_path / "silent.wav"), language="en", diarized=False))
+    listed = {item["id"]: (item["diarized"], item["has_speech"], item["language"])
+              for item in client.get("/transcripts").json()}
+    assert listed[weekly] == (True, True, "en")
+    assert listed[plain] == (False, True, "en")
+    assert listed[silent] == (False, False, "en")
+
+
+def test_transcribe_again_queues_several_recordings_in_the_order_given(api, tmp_path):
+    client, queue, weekly, _ = api
+    storage = TranscriptStorageService(db_path=str(tmp_path / "sonorus.db"))
+    audio = tmp_path / "third.wav"
+    audio.write_bytes(b"RIFF")
+    third = storage.save(Transcript(audio_path=str(audio), language="en", title="Third"))
+    r = client.post("/transcripts/transcribe-again",
+                    json={"ids": [third, weekly, third], "whisper_model": "small", "language": "en", "diarize": False})
+    assert r.status_code == 200, r.text
+    jobs = r.json()
+    assert [(j["transcript_id"], j["title"], j["kind"]) for j in jobs] == \
+        [(third, "Third", "transcribe_again"), (weekly, "Weekly", "transcribe_again")]
+    assert all((j["whisper_model"], j["language"], j["diarize"]) == ("small", "en", False) for j in jobs)
+    assert [j["id"] for j in queue._store.list()] == [j["id"] for j in jobs]
+
+
+def test_transcribe_again_of_several_is_all_or_none(api):
+    client, queue, weekly, other = api
+    # Other has no audio: nothing is queued, and the refusal names it.
+    r = client.post("/transcripts/transcribe-again", json={"ids": [weekly, other], "whisper_model": "small"})
+    assert r.status_code == 400 and r.json()["code"] == "audio_not_found"
+    assert '"Other"' in r.json()["detail"] and queue._store.list() == []
+    assert client.post("/transcripts/transcribe-again", json={"ids": [weekly, 999], "whisper_model": "small"}).status_code == 404
+    r = client.post("/transcripts/transcribe-again", json={"ids": [weekly], "whisper_model": "medium"})
+    assert r.status_code == 400 and r.json()["code"] == "whisper_model_missing"
+    assert queue._store.list() == []
+    client.post(f"/transcripts/{weekly}/transcribe-again", json={"whisper_model": "small"})
+    r = client.post("/transcripts/transcribe-again", json={"ids": [weekly], "whisper_model": "small"})
+    assert r.status_code == 409 and r.json()["code"] == "transcript_busy" and '"Weekly"' in r.json()["detail"]
+    assert client.post("/transcripts/transcribe-again", json={"ids": []}).status_code == 422

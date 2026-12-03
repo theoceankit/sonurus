@@ -650,7 +650,11 @@ export function createFixtureClient({
 
   const client: ApiClient = {
     now: () => new Date(FIXTURE_NOW),
-    listTranscripts: () => answer(() => data.transcripts.map(t => ({ ...t, has_note: notes.has(t.id) }))),
+    listTranscripts: () => answer(() => data.transcripts.map(t => {
+      // A recording given in full says itself whether it has speakers and speech.
+      const detail = data.details.find(d => d.id === t.id)
+      return { ...t, has_note: notes.has(t.id), ...(detail ? { diarized: detail.diarized, has_speech: detail.segments.length > 0, language: detail.language } : {}) }
+    })),
     getTranscript: id => answer(() => transcript(id)),
     getAudioUrl: ({ id, segments }) => {
       if (noAudio) return null

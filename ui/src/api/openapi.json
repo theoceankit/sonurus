@@ -2225,6 +2225,52 @@
         "title": "SpeakerUpdateRequest",
         "type": "object"
       },
+      "TranscribeAgainManyRequest": {
+        "description": "POST /transcripts/transcribe-again: several recordings, the same settings.",
+        "properties": {
+          "diarize": {
+            "default": true,
+            "title": "Diarize",
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "whisper_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whisper Model"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "TranscribeAgainManyRequest",
+        "type": "object"
+      },
       "TranscribeAgainRequest": {
         "description": "POST /transcripts/{id}/transcribe-again: as TranscribeRequest, for a\nfinished recording. language null or \"auto\" = auto-detect.",
         "properties": {
@@ -2336,6 +2382,10 @@
             "title": "Created At",
             "type": "string"
           },
+          "diarized": {
+            "title": "Diarized",
+            "type": "boolean"
+          },
           "duration": {
             "title": "Duration",
             "type": "string"
@@ -2344,9 +2394,17 @@
             "title": "Has Note",
             "type": "boolean"
           },
+          "has_speech": {
+            "title": "Has Speech",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
           },
           "opened": {
             "title": "Opened",
@@ -2380,6 +2438,9 @@
           "opened",
           "has_note",
           "speakers",
+          "diarized",
+          "has_speech",
+          "language",
           "section",
           "duration"
         ],
@@ -4495,6 +4556,72 @@
         ]
       }
     },
+    "/transcripts/identify-speakers": {
+      "post": {
+        "description": "Queue several recordings without speakers to have them identified, in\nthe order given: all or none. A refusal names the recording it is about.",
+        "operationId": "identify_speakers_many_transcripts_identify_speakers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QueueJob"
+                  },
+                  "title": "Response Identify Speakers Many Transcripts Identify Speakers Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Identify Speakers Many",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
     "/transcripts/opened": {
       "post": {
         "description": "Mark several transcripts as opened or not, as Mark as read and Mark as\nunread do for one. Ids that are not there are skipped. Only this flag changes.",
@@ -4525,6 +4652,72 @@
           }
         },
         "summary": "Set Transcripts Opened",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/transcribe-again": {
+      "post": {
+        "description": "Queue several recordings to be transcribed again with the same settings,\nin the order given: all or none. A refusal names the recording it is about.",
+        "operationId": "transcribe_again_many_transcripts_transcribe_again_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscribeAgainManyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QueueJob"
+                  },
+                  "title": "Response Transcribe Again Many Transcripts Transcribe Again Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transcribe Again Many",
         "tags": [
           "transcripts"
         ]
