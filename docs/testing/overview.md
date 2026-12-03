@@ -277,5 +277,5 @@ tests/
 - No ML models are loaded — all heavy calls (`snapshot_download`, `whisperx.load_model`, etc.) are patched via `unittest.mock`.
 - Database tests use `tmp_path` (pytest fixture) — each test gets an isolated SQLite file.
 - API tests use `TestClient` with `app.dependency_overrides` to inject in-memory services.
-- Model directory constants (`config.WHISPER_MODELS_DIR`, `config.HF_MODELS_DIR`, `config.ALIGNMENT_MODELS_DIR`) are patched per-fixture to avoid touching the real model cache.
+- Model directory constants (`config.WHISPER_MODELS_DIR`, `config.ALIGNMENT_MODELS_DIR`) are patched per-fixture to avoid touching the real model cache.
 - A new test file needs a row in [Current coverage](#current-coverage) — `test_testing_docs.py` enforces it.

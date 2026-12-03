@@ -207,7 +207,7 @@ Adds a job at the end of the queue and returns it (`status: "waiting"`). In `aut
 | Explicit language outside `ALIGNMENT_CATALOG`, an unknown code included (checked first) | `language_not_supported` | `"Language \"bg\" has no alignment model and cannot be transcribed. If it was detected wrongly, choose the recording's language in Transcription settings."` |
 | Whisper model outside `WHISPER_CATALOG`, the id of another catalog's model (`"en"`, `"diarize"`) included | `whisper_model_unknown` | `"Whisper model \"large-v0\" is not available. Choose another model in Transcription settings."` |
 | Whisper model not installed | `whisper_model_missing` | `"Whisper model \"large-v3\" is not installed. Download it in Settings."` |
-| Diarization model not installed | `diarization_model_missing` | `"Diarization model is not installed. Download it in Settings."` |
+| Diarization model missing (a broken installation: it ships with the app) | `diarization_model_missing` | `"The speaker diarization model is missing from this installation. Reinstall Sonorus."` |
 | Explicit language in `ALIGNMENT_CATALOG` and alignment model not installed | `alignment_model_missing` | `"Alignment model for language \"ru\" is not installed. Download it in Settings."` |
 | File missing | `audio_not_found` | `"\"meeting.mp3\" could not be found."` |
 | File not readable | `audio_not_readable` | `"\"meeting.mp3\" could not be read."` |
