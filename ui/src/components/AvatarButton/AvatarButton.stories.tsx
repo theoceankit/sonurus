@@ -5,7 +5,7 @@ import { AvatarButton } from './AvatarButton'
 
 const meta: Meta<typeof AvatarButton> = {
   component: AvatarButton,
-  args: { speaker: { name: 'Anna Petrova', color: 1 }, label: 'Change avatar' },
+  args: { speaker: { name: 'Anna Petrova', color: 5 }, label: 'Change avatar' },
 }
 export default meta
 
@@ -18,18 +18,18 @@ export const Matrix: Story = {
     <StateMatrix
       states={STATES}
       rows={[
-        { label: 'Initials', render: () => <AvatarButton speaker={{ name: 'Anna Petrova', color: 1 }} label="Add photo" /> },
-        { label: 'Photo', render: () => <AvatarButton speaker={{ name: 'Anna Petrova', color: 1, photo: portrait }} label="Change avatar" /> },
-        { label: 'Remove photo', render: () => <AvatarButton speaker={{ name: 'Anna Petrova', color: 1, photo: portrait }} label="Remove photo" icon="delete" size="xlarge" /> },
+        { label: 'Initials', render: () => <AvatarButton speaker={{ name: 'Anna Petrova', color: 5 }} label="Add photo" /> },
+        { label: 'Photo', render: () => <AvatarButton speaker={{ name: 'Anna Petrova', color: 5, photo: portrait }} label="Change avatar" /> },
+        { label: 'Remove photo', render: () => <AvatarButton speaker={{ name: 'Anna Petrova', color: 5, photo: portrait }} label="Remove photo" icon="delete" size="xlarge" /> },
       ]}
     />
   ),
 }
 export const Initials: Story = {}
-export const Photo: Story = { args: { speaker: { name: 'Anna Petrova', color: 1, photo: portrait } } }
+export const Photo: Story = { args: { speaker: { name: 'Anna Petrova', color: 5, photo: portrait } } }
 export const Disabled: Story = { args: { disabled: true } }
 // In the Avatar window: a bin over the photo removes it.
-export const RemovePhoto: Story = { args: { speaker: { name: 'Anna Petrova', color: 1, photo: portrait }, label: 'Remove photo', icon: 'delete', size: 'xlarge' } }
+export const RemovePhoto: Story = { args: { speaker: { name: 'Anna Petrova', color: 5, photo: portrait }, label: 'Remove photo', icon: 'delete', size: 'xlarge' } }
 // Files over it, before the drop.
 export const FilesOver: Story = {
   args: { onFileDrop: () => {} },
