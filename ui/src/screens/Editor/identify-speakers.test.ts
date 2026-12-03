@@ -14,7 +14,7 @@ describe('identifyMissing', () => {
 
   test('the diarization model first, then the alignment model of the language', () => {
     expect(identifyMissing([{ ...diarization, installed: false }, { ...russian, installed: false }], 'ru'))
-      .toEqual({ message: 'Needs the diarization model', section: 'models' })
+      .toEqual({ message: 'The diarization model is missing. Reinstall Sonorus.', section: null })
     expect(identifyMissing([diarization, { ...russian, installed: false }], 'ru'))
       .toEqual({ message: 'Needs the alignment model for Russian', section: 'alignment' })
   })

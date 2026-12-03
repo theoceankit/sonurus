@@ -84,7 +84,10 @@ export function ModelsSection() {
         name={model.name}
         // The size and the speed; a model without a speed of its own (diarization) shows "—".
         meta={[model.size, model.speed].filter(item => item && item !== '—')}
-        {...rowState(model.installed, model.id, downloads)}
+        // A bundled model (diarization) comes with the app: its row is installed and built in.
+        // Only a broken installation lacks it, which the hint over the cards says.
+        {...(model.bundled ? { state: 'installed' as const } : rowState(model.installed, model.id, downloads))}
+        builtIn={model.bundled}
         selected={isDefault}
         onDownload={() => void downloads.start(model.id)}
         onCancel={() => void downloads.cancel(model.id)}

@@ -55,9 +55,10 @@ test('Models lists Whisper and diarization with what is installed and the one in
   expect(row('Whisper Large v3').textContent).not.toMatch(/Recommended|Best|Installed/)
   expect(inRow('Whisper Large v3', 'Use')).toBeTruthy()
   expect(inRow('Whisper Tiny', 'Download')).toBeTruthy()
-  expect(inRow('Pyannote Community 1', 'Delete Pyannote Community 1')).toBeTruthy()
+  // Comes with the app: Built in, and no button at all.
+  expect(row('Pyannote Community 1').textContent).toContain('Built in')
+  expect(row('Pyannote Community 1').querySelectorAll('button')).toHaveLength(0)
   expect(row('Pyannote Community 1').textContent).not.toContain('Speaker separation')
-  expect(inRow('Pyannote Community 1', 'Use')).toBeNull()
   expect(within(settings()).queryByRole('status')).toBeNull()
 })
 
@@ -71,10 +72,10 @@ test('Use makes a model the default, saved with its history and without a toast'
 })
 
 test.each([
-  [['diarize'], 'No model selected — download a Whisper model to transcribe'],
-  [['small'], 'Diarization model not installed — download it to identify speakers'],
-])('without the models a job needs, a hint over the list (%o)', async (installedModels, hint) => {
-  await setup({ installedModels })
+  [[], false, 'No model selected — download a Whisper model to transcribe'],
+  [['small'], true, 'Diarization model is missing — reinstall Sonorus to identify speakers'],
+])('without the models a job needs, a hint over the list (%o, broken installation: %o)', async (installedModels, brokenInstall, hint) => {
+  await setup({ installedModels, brokenInstall })
   await openSection('Models')
   expect((await within(settings()).findByRole('status')).textContent!.trim()).toBe(hint)
 })
@@ -185,12 +186,12 @@ test('delete: a model queued jobs need asks first over Settings; Cancel keeps it
   await waitFor(() => expect(settings().contains(document.activeElement)).toBe(true))
 })
 
-test('delete: the diarization model with queued jobs counts every job', async () => {
-  const { client } = await setup({ installedModels: ['small', 'diarize'] })
-  await queueOf(client, { jobs: [job('a', { whisper_model: 'small' }), job('b', { whisper_model: 'large-v3' })] })
+test('the diarization model in a broken installation is still built in, with nothing to download', async () => {
+  await setup({ installedModels: ['small'], brokenInstall: true })
   await openSection('Models')
-  await userEvent.click(await within(settings()).findByRole('button', { name: 'Delete Pyannote Community 1' }))
-  expect((await screen.findByRole('alertdialog')).textContent).toContain('2 jobs in the queue use Pyannote Community 1.')
+  await within(settings()).findByRole('group', { name: 'Pyannote Community 1' })
+  expect(row('Pyannote Community 1').textContent).toContain('Built in')
+  expect(row('Pyannote Community 1').querySelectorAll('button')).toHaveLength(0)
 })
 
 test('delete: the model of the running transcription cannot be deleted, and says why', async () => {
@@ -199,7 +200,6 @@ test('delete: the model of the running transcription cannot be deleted, and says
   await openSection('Models')
   await waitFor(() => expect(within(settings()).getByRole('button', { name: 'Delete Whisper Small' })).toHaveProperty('disabled', true))
   expect(within(settings()).getByLabelText('Whisper Small cannot be deleted: In use by the running transcription')).toBeTruthy()
-  expect(within(settings()).getByRole('button', { name: 'Delete Pyannote Community 1' })).toHaveProperty('disabled', true)
   expect(within(settings()).getByRole('button', { name: 'Delete Whisper Large v3' })).toHaveProperty('disabled', false)
 })
 

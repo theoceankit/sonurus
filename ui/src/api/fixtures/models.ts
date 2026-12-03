@@ -3,7 +3,8 @@ import type { ModelInfo } from '../types'
 import { ALIGNMENT_MODELS } from '../../transcribe/languages'
 
 // GET /models as the backend answers it: Whisper models least to most accurate,
-// the diarization model, then the alignment models with their sizes.
+// the diarization model (bundled: it comes with the app), then the alignment models
+// with their sizes.
 // The alignment models whose size is not the usual one, as in the backend catalog.
 const ALIGNMENT_SIZES: Record<string, string> = {
   en: '~378 MB', es: '~378 MB', de: '~378 MB', fr: '~378 MB', it: '~378 MB', vi: '~385 MB', no: '~3.9 GB', nn: '~3.9 GB',
@@ -23,8 +24,13 @@ const CATALOG: readonly Row[] = [
 
 // What a fixture client has downloaded unless told otherwise: enough to transcribe
 // English.
-export const DEFAULT_INSTALLED: readonly string[] = ['small', 'large-v3', 'diarize', 'en']
+export const DEFAULT_INSTALLED: readonly string[] = ['small', 'large-v3', 'en']
 
-export function fixtureModels(installed: readonly string[] = DEFAULT_INSTALLED): ModelInfo[] {
-  return CATALOG.map(model => ({ ...model, installed: installed.includes(model.id) }) as ModelInfo)
+// A bundled model is installed whatever was downloaded, except in a broken
+// installation, which lacks the files the app ships.
+export function fixtureModels(installed: readonly string[] = DEFAULT_INSTALLED, { brokenInstall = false } = {}): ModelInfo[] {
+  return CATALOG.map(model => ({
+    ...model,
+    installed: 'bundled' in model && model.bundled ? !brokenInstall : installed.includes(model.id),
+  }) as ModelInfo)
 }

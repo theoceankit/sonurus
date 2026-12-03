@@ -122,7 +122,7 @@ function NoSpeakers({ transcript }: { transcript: Transcript }) {
           {identify.missing && (
             <>
               <span>{identify.missing.message}</span>
-              <Button variant="ghost" size="small" icon="settings" onClick={identify.openSettings}>Download in Settings</Button>
+              {identify.missing.section && <Button variant="ghost" size="small" icon="settings" onClick={identify.openSettings}>Download in Settings</Button>}
             </>
           )}
         </>

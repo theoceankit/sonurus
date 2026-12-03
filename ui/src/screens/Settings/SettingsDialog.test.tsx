@@ -49,6 +49,14 @@ test('opens from the titlebar on General, with the sections at the side and the 
   expect(await within(settings).findByText('Sonorus 0.3.0')).toBeTruthy()
 })
 
+test('Third-party components under the version opens its page in the browser', async () => {
+  const { bridge } = await setup()
+  const open = vi.spyOn(bridge, 'openThirdPartyComponents')
+  const settings = await openSettings()
+  await userEvent.click(within(settings).getByRole('button', { name: 'Third-party components' }))
+  expect(open).toHaveBeenCalledOnce()
+})
+
 test('there is no section for credentials, and a token an earlier version saved is ignored', async () => {
   // Not a setting any more: the file of an earlier version still has it.
   await setup({}, { hfToken: 'hf_saved_by_0_3_3' } as Partial<ElectronSettings>)

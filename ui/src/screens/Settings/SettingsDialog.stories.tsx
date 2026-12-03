@@ -56,7 +56,8 @@ export const Models: Story = { args: { section: 'models' }, decorators: [withSet
 
 export const ModelsNothingInstalled: Story = { args: { section: 'models' }, parameters: { api: { noModels: true, downloadStepMs: 1500 } } }
 
-export const ModelsWithoutDiarization: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small'] } } }
+// A broken installation without the diarization model the app ships: the hint says to reinstall.
+export const ModelsBrokenInstall: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small'], brokenInstall: true } } }
 
 // Download any model to see its row fail with the backend's reason and Retry.
 export const ModelsDownloadFails: Story = { args: { section: 'models' }, parameters: { api: { installedModels: ['small', 'diarize'], downloadStepMs: 300, downloadFails: true } } }

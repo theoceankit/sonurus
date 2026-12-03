@@ -122,13 +122,14 @@ Reading a query, screens show an error only when there is no data: a refresh tha
 | `scenario` | `default`, `loading`, `empty`, `error` | `loading` never answers, `empty` has no rows and an idle queue, `error` rejects everything with a 500 |
 | `board` | `review`, `possibleMatches`, `reviewDone`, `unassigned` | The data of the Editor boards; other boards show the same data in another UI state. `review` has one speaker with no name to review on Weekly product sync, `possibleMatches` three possible matches too, as the Speakers boards |
 | `noAudio` | `true` | `getAudioUrl` gives null and `getWaveform` a 404 |
-| `noModels` | `true` | Nothing is downloaded: `listModels` has every model uninstalled, and `addQueueJob` answers the 400 of a missing diarization model (`NO_MODELS`) |
+| `noModels` | `true` | Nothing is downloaded: `listModels` has every model uninstalled but the bundled diarization model |
+| `brokenInstall` | `true` | A broken installation: the bundled diarization model is not installed either, and `addQueueJob` answers its 400 (`NO_MODELS`, `diarization_model_missing`) for a job that identifies speakers |
 | `installedModels` | model ids | What is downloaded, in place of `DEFAULT_INSTALLED` (`small`, `large-v3`, `diarize`; no alignment model) |
 | `downloadStepMs` | milliseconds | A model download goes up a quarter every step, then installs the model; 400 by default |
 | `downloadFails` | `true` | A model download ends with an error at 100 % and installs nothing |
 | `overrides` | any methods of `ApiClient` | One method behaving differently, such as a failing save on a loaded screen |
 
-`addQueueJob` on fixtures refuses a job as the backend does, in its order: a Whisper model that is not downloaded, then the diarization model if the job identifies speakers, then the alignment model of the language, each with the backend's message.
+`addQueueJob` on fixtures refuses a job as the backend does, in its order: a Whisper model that is not downloaded, then the diarization model if the job identifies speakers (only in a broken installation), then the alignment model of the language, each with the backend's message.
 
 `setConnected(false)` on a fixture client loses the connection to the backend, and `setConnected(true)` brings it back.
 

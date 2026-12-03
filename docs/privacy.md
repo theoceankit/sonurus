@@ -72,6 +72,9 @@ local files and talks only to the backend on `127.0.0.1`.
 
 A link in a note opens only on Ctrl+click (⌘ on macOS), in your own browser or mail app, and only an
 `http`, `https` or `mailto` address; the app's window never follows a link.
+Third-party components under the version in Settings opens the page of the authors and licences of
+what the app ships ([Third-party components](third-party-components.md)) the same way: in your
+browser, only on a click.
 
 Spell checking is off (`electron/main.js`): `spellcheck: false` in the window, and the session has the
 spell checker disabled and no languages. With a language set, Chromium on Windows and Linux downloads

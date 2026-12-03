@@ -7,7 +7,7 @@ const { devUserDataPath } = require('./backend-identity')
 const { dialogFolder, rememberDialogFolder } = require('./dialog-folder')
 const { saveExport } = require('./export-file')
 const { showModelsFolder } = require('./models-folder')
-const { openLink } = require('./links')
+const { openLink, openThirdPartyComponents } = require('./links')
 const { askWindowToFinish } = require('./window-closing')
 const { closeAction, confirmQuit, rememberTrayHint, trayAvailable, trayHintShown, trayIcon, trayMenu, trayRecordingState } = require('./tray')
 const { watchTaskbarTheme, WM_SETTINGCHANGE } = require('./taskbar-theme')
@@ -273,6 +273,7 @@ ipcMain.handle('save-export', (event, request) => {
 
 // Ctrl/⌘+click on a link in a note.
 ipcMain.handle('open-link', (_e, address) => openLink(address, { openExternal: url => shell.openExternal(url) }))
+ipcMain.handle('open-third-party-components', () => openThirdPartyComponents({ openExternal: url => shell.openExternal(url) }))
 
 ipcMain.handle('show-models-folder', () => showModelsFolder({ openPath: p => shell.openPath(p) }))
 

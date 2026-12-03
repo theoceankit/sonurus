@@ -37,7 +37,9 @@ test('modelState: the default is worked out from what is installed, a saved one 
   expect(modelState(models, { transcribeModel: 'large-v3', transcribeModelHistory: ['tiny', 'large-v3'] }).model).toBe('tiny')
   expect(modelState(models, { transcribeModel: 'large-v3' }).model).toBe('medium')
   expect(modelState(fixtureModels([])).model).toBeNull()
-  expect(modelState(fixtureModels(['tiny'])).diarizeInstalled).toBe(false)
+  // The diarization model comes with the app: only a broken installation lacks it.
+  expect(modelState(fixtureModels(['tiny'])).diarizeInstalled).toBe(true)
+  expect(modelState(fixtureModels(['tiny'], { brokenInstall: true })).diarizeInstalled).toBe(false)
 })
 
 test('missingAlignmentModel: only languages of the catalog whose model is not installed', () => {

@@ -491,8 +491,8 @@ describe('adding to the queue', () => {
     expect(events.at(-1)).toMatchObject({ type: 'snapshot', jobs: [{ id: job.id }] })
   })
 
-  test('without models it is refused as the backend does', async () => {
-    const client = createFixtureClient({ noModels: true })
+  test('in a broken installation it is refused as the backend does', async () => {
+    const client = createFixtureClient({ noModels: true, brokenInstall: true })
     await expect(client.addQueueJob({ audioPath: '/in/a.mp3', whisperModel: null, language: null })).rejects.toMatchObject({ status: 400, message: NO_MODELS })
     expect((await client.getQueue()).jobs).toEqual([])
   })
@@ -503,20 +503,27 @@ describe('models', () => {
 
   test('by default a Whisper model and diarization are there, no alignment model', async () => {
     const models = await createFixtureClient().listModels()
-    expect(installed(models)).toEqual(DEFAULT_INSTALLED)
+    expect(installed(models)).toEqual(['small', 'large-v3', 'diarize', 'en'])
     expect(models.filter(m => m.kind === 'alignment').map(m => m.id)).toEqual(ALIGNMENT_MODELS.map(m => m.id))
   })
 
-  test('noModels has nothing, installedModels exactly the given ones', async () => {
-    expect(installed(await createFixtureClient({ noModels: true }).listModels())).toEqual([])
-    expect(installed(await createFixtureClient({ installedModels: ['tiny', 'diarize', 'ru'] }).listModels())).toEqual(['tiny', 'diarize', 'ru'])
+  test('noModels has only the bundled diarization model, installedModels the given ones besides it', async () => {
+    expect(installed(await createFixtureClient({ noModels: true }).listModels())).toEqual(['diarize'])
+    expect(installed(await createFixtureClient({ installedModels: ['tiny', 'ru'] }).listModels())).toEqual(['tiny', 'diarize', 'ru'])
+    expect(installed(await createFixtureClient({ installedModels: ['tiny'], brokenInstall: true }).listModels())).toEqual(['tiny'])
+  })
+
+  test('the bundled diarization model is neither downloaded nor deleted', async () => {
+    const client = createFixtureClient()
+    await expect(client.startModelDownload('diarize')).rejects.toMatchObject({ status: 400 })
+    await expect(client.deleteModel('diarize')).rejects.toMatchObject({ status: 400 })
   })
 
   test('a job is refused for each missing model in the backend order', async () => {
     const add = (options: Parameters<typeof createFixtureClient>[0], whisperModel: string | null, language: string | null) =>
       createFixtureClient(options).addQueueJob({ audioPath: '/in/a.mp3', whisperModel, language })
     await expect(add({}, 'tiny', null)).rejects.toMatchObject({ status: 400, message: 'Whisper model "tiny" is not installed. Download it in Settings.' })
-    await expect(add({ installedModels: ['small'] }, 'small', null)).rejects.toMatchObject({ status: 400, message: NO_MODELS })
+    await expect(add({ installedModels: ['small'], brokenInstall: true }, 'small', null)).rejects.toMatchObject({ status: 400, message: NO_MODELS, code: 'diarization_model_missing' })
     await expect(add({}, 'small', 'ru')).rejects.toMatchObject({ status: 400, message: 'Alignment model for language "ru" is not installed. Download it in Settings.' })
     await expect(add({ installedModels: [...DEFAULT_INSTALLED, 'ru'] }, 'small', 'ru')).resolves.toMatchObject({ language: 'ru' })
     await expect(add({}, 'small', 'en')).resolves.toMatchObject({ whisper_model: 'small' })

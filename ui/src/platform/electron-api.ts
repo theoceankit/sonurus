@@ -87,6 +87,8 @@ export type ElectronAPI = {
   // A link of a note, in the user's browser or mail app: true once handed over,
   // false for an address that is not http, https or mailto.
   openLink: (address: string) => Promise<boolean>
+  // The documentation page of the authors and licences of what the app ships, in the browser.
+  openThirdPartyComponents: () => Promise<void>
   // Called before the window closes or the app quits, and waited for: saves what
   // still waits. Returns what stops listening.
   onWindowClosing: (callback: () => Promise<void>) => () => void

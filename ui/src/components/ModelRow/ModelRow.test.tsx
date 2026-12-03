@@ -67,3 +67,11 @@ test('the default says Default', () => {
   expect(screen.getByRole('group', { name: 'Whisper Small' }).textContent).toContain('Default')
   expect(button('Use')).toBeNull()
 })
+
+test('built in: Built in under the name, and no button at all', async () => {
+  const { onUse } = setup({ state: 'installed', builtIn: true })
+  expect(screen.getByText('Built in')).toBeTruthy()
+  expect(screen.queryAllByRole('button')).toEqual([])
+  await userEvent.click(screen.getByText('244 MB'))
+  expect(onUse).not.toHaveBeenCalled()
+})

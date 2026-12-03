@@ -5,8 +5,9 @@ import { refusalOf } from './refusals'
 
 test('a refusal says what is wrong, and a missing model leads to its section of Settings', () => {
   const refusal = (code: RefusalCode | null, message = 'Any wording') => new ApiError(400, message, code)
-  expect(refusalOf(refusal('diarization_model_missing', 'Diarization model is not installed.'))).toEqual({
-    message: 'Diarization model is not installed.', code: 'diarization_model_missing', settingsSection: 'models',
+  // The diarization model comes with the app: nothing to download, the message says to reinstall.
+  expect(refusalOf(refusal('diarization_model_missing', 'Reinstall Sonorus.'))).toEqual({
+    message: 'Reinstall Sonorus.', code: 'diarization_model_missing', settingsSection: null,
   })
   expect(refusalOf(refusal('whisper_model_missing')).settingsSection).toBe('models')
   expect(refusalOf(refusal('alignment_model_missing')).settingsSection).toBe('alignment')

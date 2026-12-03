@@ -25,6 +25,12 @@ test('the session has no spell checker languages, so no dictionary is downloaded
   assert.ok(ready.indexOf('setSpellCheckerLanguages([])') < ready.indexOf('startBackend('))
 })
 
+// Not fetched by the app: Third-party components in Settings hands this page to the
+// user's browser on a click (electron/links.js), as a link of a note is.
+const OPENED_IN_THE_BROWSER = new Set([
+  'https://github.com/theoceankit/sonurus/blob/main/docs/third-party-components.md',
+])
+
 test('no crash reporter and no remote content in the app', () => {
   const sources = []
   const walk = dir => {
@@ -41,6 +47,7 @@ test('no crash reporter and no remote content in the app', () => {
     // Only the local backend; the SVG namespace is an identifier, not a request.
     const urls = (src.match(/https?:\/\/[^\s'"`)]+/g) || [])
       .filter(u => !/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u) && !u.startsWith('http://www.w3.org/'))
+      .filter(u => !OPENED_IN_THE_BROWSER.has(u))
     assert.deepEqual(urls, [], file)
   }
 })

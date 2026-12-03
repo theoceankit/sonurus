@@ -27,6 +27,8 @@ export type FixtureOptions = {
   noModels?: boolean
   // The ids of the downloaded models, in place of DEFAULT_INSTALLED.
   installedModels?: readonly string[]
+  // A broken installation: the diarization model the app ships is missing.
+  brokenInstall?: boolean
   // A model download goes up a quarter every step and then installs the model, or
   // fails at the end with downloadFails: with that code, a timeout (network) for true.
   // The GPU download fails with it too.
@@ -63,8 +65,8 @@ export type FixtureClient = ApiClient & {
 const EDITOR_WRITER: NoteWriter = { kind: 'editor', name: null }
 const AGENT_WRITER: NoteWriter = { kind: 'mcp', name: 'Claude Code' }
 
-// What the backend answers for a job when no models are downloaded.
-export const NO_MODELS = 'Diarization model is not installed. Download it in Settings.'
+// What the backend answers for a job that looks for speakers in a broken installation.
+export const NO_MODELS = 'The speaker diarization model is missing from this installation. Reinstall Sonorus.'
 
 // The backend's 400 for a job whose models are not all downloaded, in its order: first a
 // language no alignment model exists for.
@@ -76,7 +78,7 @@ function missingModelError(models: readonly ModelInfo[], whisperModel: string | 
   if (whisperModel !== null && !installed(whisperModel)) {
     return new ApiError(400, `Whisper model "${whisperModel}" is not installed. Download it in Settings.`)
   }
-  if (diarize && !installed('diarize')) return new ApiError(400, NO_MODELS)
+  if (diarize && !installed('diarize')) return new ApiError(400, NO_MODELS, 'diarization_model_missing')
   const alignment = models.find(model => model.kind === 'alignment' && model.id === language)
   if (alignment && !alignment.installed) {
     return new ApiError(400, `Alignment model for language "${language}" is not installed. Download it in Settings.`)
@@ -126,12 +128,12 @@ const readAsDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 // The same interface as the backend client, on data kept in memory. Each client
 // has its own copy, so stories and tests do not see each other's changes.
 export function createFixtureClient({
-  scenario = 'default', board = 'review', noAudio = false, noModels = false, installedModels,
+  scenario = 'default', board = 'review', noAudio = false, noModels = false, installedModels, brokenInstall = false,
   downloadStepMs = 400, downloadFails = false, gpu: gpuStatus = {}, captureSources = FIXTURE_CAPTURE_SOURCES, micInputs = FIXTURE_MIC_INPUTS, micWatch = { available: true, names: true }, overrides = {},
   highlights: givenHighlights = {},
 }: FixtureOptions = {}): FixtureClient {
   const audioUrls = new Map<number, string>()
-  const models = fixtureModels(noModels ? [] : installedModels)
+  const models = fixtureModels(noModels ? [] : installedModels, { brokenInstall })
   // The first download makes the models folder; deleting the models leaves it.
   let modelsFolderMade = false
   const data = structuredClone(scenario === 'empty' ? EMPTY : BOARDS[board])
@@ -474,6 +476,7 @@ export function createFixtureClient({
   const startDownload = (modelId: string) => {
     const model = models.find(m => m.id === modelId)
     if (!model) throw new ApiError(422, `Unknown model '${modelId}'`)
+    if (model.kind === 'diarization') throw new ApiError(400, `Model "${modelId}" is part of Sonorus: it is not downloaded or deleted.`)
     const running = [...downloads].find(([, download]) => download.modelId === modelId)
     if (running) return running[0]
     const jobId = crypto.randomUUID()
@@ -808,7 +811,8 @@ export function createFixtureClient({
     },
     listModels: () => answer(() => models),
     getModelsFolder: () => answer(() => {
-      modelsFolderMade ||= models.some(model => model.installed)
+      // The bundled diarization model is not in it: it comes with the app.
+      modelsFolderMade ||= models.some(model => model.installed && !('bundled' in model && model.bundled))
       return { path: FIXTURE_MODELS_DIR, exists: modelsFolderMade }
     }),
     startModelDownload: modelId => answer(() => startDownload(modelId)),
@@ -857,8 +861,9 @@ export function createFixtureClient({
     deleteModel: modelId => answer(() => {
       const model = models.find(m => m.id === modelId)
       if (!model) throw new ApiError(422, `Unknown model '${modelId}'`)
+      if (model.kind === 'diarization') throw new ApiError(400, `Model "${modelId}" is part of Sonorus: it is not downloaded or deleted.`)
       const running = queue.jobs.find(job => job.id === queue.running_job_id)
-      if (running && [running.whisper_model, 'diarize', running.language].includes(modelId)) {
+      if (running && [running.whisper_model, running.language].includes(modelId)) {
         throw new ApiError(409, 'In use by the running transcription')
       }
       if (!model.installed) throw new ApiError(404, `Model "${modelId}" is not installed`)

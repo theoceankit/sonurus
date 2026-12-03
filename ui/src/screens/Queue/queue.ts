@@ -37,7 +37,7 @@ export function jobStatusText(job: QueueJob, snapshot: QueueSnapshot): string {
       const failedOn = /Whisper model "([^"]+)"/.exec(job.error ?? '')?.[1]
       return failedOn ? `Whisper model "${failedOn}" is not installed` : 'Whisper model is not installed'
     }
-    if (job.error_code === 'diarization_model_missing') return 'Diarization model is not installed'
+    if (job.error_code === 'diarization_model_missing') return 'Diarization model is missing, reinstall Sonorus'
     if (job.error_code === 'whisper_model_unknown') {
       const failedOn = /Whisper model "([^"]+)"/.exec(job.error ?? '')?.[1]
       return failedOn ? `Whisper model "${failedOn}" is not available` : 'Whisper model is not available'

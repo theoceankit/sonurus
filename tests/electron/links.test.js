@@ -26,3 +26,11 @@ test('anything else is refused and nothing opens', async () => {
   }
   assert.deepEqual(system.opened, [])
 })
+
+test('Third-party components opens the documentation page of the bundled parts', async () => {
+  const { openThirdPartyComponents, THIRD_PARTY_COMPONENTS_URL } = require(path.join(ROOT, 'electron', 'links.js'))
+  const system = opener()
+  await openThirdPartyComponents(system)
+  assert.deepEqual(system.opened, [THIRD_PARTY_COMPONENTS_URL])
+  assert.match(THIRD_PARTY_COMPONENTS_URL, /^https:\/\/.*third-party-components/)
+})

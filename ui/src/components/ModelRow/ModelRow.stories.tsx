@@ -28,10 +28,8 @@ export const Default: Story = { args: { state: 'installed', selected: true } }
 export const InstalledHover: Story = { args: { state: 'installed' }, parameters: { pseudo: { hover: true } } }
 export const DeleteBlocked: Story = { args: { state: 'installed', selected: true, deleteBlocked: 'In use by the running transcription' } }
 export const Failed: Story = { args: { state: 'failed', error: 'No connection to HuggingFace. Check the internet connection and try again.' } }
-export const FailedLongError: Story = {
-  args: { state: 'failed', error: "Your HuggingFace token has no access to this model. Accept the model's terms in your HuggingFace account and try again, or check the token in API Keys." },
-}
 export const FailedWithoutReason: Story = { args: { state: 'failed' } }
-export const Diarization: Story = { args: { icon: 'diarization-model', name: 'Pyannote Community 1', meta: ['34 MB'], state: 'installed', onUse: undefined } }
+// The diarization model comes with the app: no Download, Use or delete.
+export const BuiltIn: Story = { args: { icon: 'diarization-model', name: 'Pyannote Community 1', meta: ['34 MB'], state: 'installed', builtIn: true } }
 export const Alignment: Story = { args: { icon: 'alignment', name: 'Czech', meta: ['~1.3 GB'], onUse: undefined } }
 

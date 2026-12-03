@@ -756,14 +756,15 @@ test('a recording without speakers offers to identify them', async () => {
   expect(identifySpeakers).toHaveBeenCalledWith(WEEKLY_SYNC_ID)
 })
 
-test('without the diarization model it says what to download', async () => {
+test('without the diarization model (a broken installation) it says to reinstall, with nothing to download', async () => {
   setup(WEEKLY_SYNC_ID, {
     installedModels: ['large-v3'],
+    brokenInstall: true,
     overrides: { getTranscript: async id => ({ ...await createFixtureClient().getTranscript(id), diarized: false }) },
   })
-  expect(await screen.findByText('Needs the diarization model')).toBeTruthy()
+  expect(await screen.findByText('The diarization model is missing. Reinstall Sonorus.')).toBeTruthy()
   expect((await screen.findByRole('button', { name: 'Identify speakers' })).hasAttribute('disabled')).toBe(true)
-  expect(screen.getByRole('button', { name: 'Download in Settings' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Download in Settings' })).toBeNull()
 })
 
 test('a recording in the queue keeps its speakers as they are', async () => {
