@@ -100,13 +100,34 @@ def seed_full() -> None:
     commit.commit(newest)
 
 
+def seed_long() -> None:
+    """The full seed and a meeting long enough to scroll well past its header."""
+    seed_full()
+    memory = SpeakerMemoryService(db_path=DB_PATH)
+    storage = TranscriptStorageService(db_path=DB_PATH)
+    lena = memory.create_named_speaker("Lena Kovacs")
+    omar = memory.create_named_speaker("Omar Haddad")
+    audio = RECORDINGS_DIR / "long-meeting.wav"
+    tone(audio, 160)
+    segments = [
+        segment(i * 4.0, i * 4.0 + 4.0, f"Point {i + 1} of the agenda, discussed at some length so that it wraps.",
+                f"SPEAKER_0{i % 2}", lena if i % 2 == 0 else omar, 4 + i % 2)
+        for i in range(40)
+    ]
+    long = Transcript(audio_path=str(audio), language="en", title="Long meeting", segments=segments)
+    storage.save(long)
+    CommitService(memory, storage).commit(long)
+
+
 def main(profile: str) -> None:
     install_models()
     JobStore(db_path=DB_PATH).set_setting("start_mode", "manual")
     if profile == "full":
         seed_full()
+    elif profile == "long":
+        seed_long()
     elif profile != "empty":
-        raise SystemExit(f"unknown profile {profile!r}: full or empty")
+        raise SystemExit(f"unknown profile {profile!r}: full, long or empty")
 
 
 if __name__ == "__main__":

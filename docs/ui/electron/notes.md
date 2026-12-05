@@ -9,20 +9,28 @@ The note of a recording (meeting minutes): one per recording, in basic Markdown 
 ```
 EditorScreen → useNotesSaver (note-autosave.ts, note-merge.ts) ← WS /ws/events
      ├ InspectorPanel → Inspector → Notes tab → EditorNotes → NotesPanel → NoteFormatBar, NoteEditor (Tiptap) → MentionList
-     └ centre, expanded → EditorNotes
+     └ centre, swapped with the transcript → EditorNotes; InspectorPanel → Inspector → Transcript tab → TranscriptPanel
 ```
 
 ## Where
 
 The Notes tab of the [Inspector](inspector.md), next to Speakers. Every recording opens on Speakers, also after another one was on Notes. A recording without a note opens an empty editor with the hint "Write notes"; an empty note is no note, and nothing is stored for it.
 
-Expand notes, in the row of the tabs next to Close inspector, puts the note in place of the transcript, with the title of the recording over it; the player stays and plays. The right panel goes back to Speakers, and its Notes tab says the note is open in place of the transcript, with Collapse notes. The button over the note, Collapse notes in the tab, or Escape puts the transcript back, and the Notes tab with it. Escape collapses wherever the focus is, in the note too, unless a menu, a list or a window is open, which takes it first; the next Escape closes the recording as usual. Another recording opens with its transcript.
+### The note in the centre
+
+Swap transcript and notes, in the row of the tabs next to Close inspector, swaps the note and the transcript: the note goes to the centre, with the title of the recording over it, and the transcript to the right panel, whose Notes tab becomes Transcript and opens. The player stays and plays. If the right panel was closed or gave way to the sidebar in a narrow window, it shows. The same button over the note, the one in the row of the tabs over the transcript, or Escape swaps them back, and the Notes tab opens. Escape swaps back wherever the focus is, in the note too, unless a menu, a list or a window is open, which takes it first; the next Escape closes the recording as usual.
+
+The transcript in the right panel is the one of the centre without its header ([Transcript](transcript.md#in-the-right-panel)). Quote there puts the quotes into the note in the centre, and nothing moves. A hit of the [search](search.md#opening-a-match) in a note shows in the centre, one in a transcript opens the Transcript tab.
+
+The layout holds until it is swapped back: another recording opens in it, on Speakers, or on Transcript if the transcript was in view in the right panel, and it is saved as `notesInCentre` in `settings.json`, so the app starts in it. The choice made in the window wins over the file until the file has been read. Reset preferences puts the transcript back in the centre. A job or the empty state in the centre has no note beside it: the layout comes back with a recording.
+
+The two fly to each other's place, 250 ms on the panels' curve ([Motion](foundations.md#motion)), and the transcript keeps its place: the paragraph first in view stays first in view, cut at the same share of its height, as it wraps to another height there (`swap-place.ts`). Each list is a new one in its new place, so it is scrolled there inside the transition and once more when it ends, as turns off screen count with an estimated height until they are drawn. The note opens at its top, as when it moved before.
 
 While the note is in the tab, Escape in it does nothing: it is a text field, and the recording stays open (`escape-close.ts`).
 
 ## The editor
 
-`NoteEditor` is [Tiptap](https://tiptap.dev) 3 (ProseMirror), headless and drawn with the tokens only. Markdown typed turns into what it means at once, as in Typora: `#`, `##` and `###` and a space for headings, `-` or `*` for a list, `1.` for a numbered one, `- [ ]` or `[ ]` for a checkbox (`[x]` for a ticked one); `[ ]` at the start of a list item makes that item a checkbox, the list splitting around it and the checkbox joining any right before it, `>` for a quote, `**bold**`, `*italic*`, `[text](address)` for a link; Ctrl+B and Ctrl+I (⌘ on macOS) too. No tables, images or code. A ticked checkbox turns grey, not struck through. Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) are the editor's own: they reach back to when the note opened in the tab or expanded, not across them.
+`NoteEditor` is [Tiptap](https://tiptap.dev) 3 (ProseMirror), headless and drawn with the tokens only. Markdown typed turns into what it means at once, as in Typora: `#`, `##` and `###` and a space for headings, `-` or `*` for a list, `1.` for a numbered one, `- [ ]` or `[ ]` for a checkbox (`[x]` for a ticked one); `[ ]` at the start of a list item makes that item a checkbox, the list splitting around it and the checkbox joining any right before it, `>` for a quote, `**bold**`, `*italic*`, `[text](address)` for a link; Ctrl+B and Ctrl+I (⌘ on macOS) too. No tables, images or code. A ticked checkbox turns grey, not struck through. Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) are the editor's own: they reach back to when the note opened in the tab or in the centre, not across them.
 
 A plain click on a link only puts the cursor in it; Ctrl+click (⌘ on macOS) hands it to the system browser or mail app through `openLink()` of the preload. Only `http`, `https` and `mailto` addresses open (`electron/links.js`); the window itself never follows a link.
 
@@ -30,7 +38,7 @@ The editor is a third of the UI's code, so it is a chunk of its own (`React.lazy
 
 ## The format bar
 
-`NoteFormatBar` is a row right over the text of the note, in the tab and expanded; it does not scroll with the text and fits a tab 300 wide. From the left: the text style menu (Plain text, Heading 1 to 3), Bold, Italic, Bulleted list, Numbered list, Checkbox, Quote, Link, and the player's time. Each has a tooltip with its name.
+`NoteFormatBar` is a row right over the text of the note, in the tab and in the centre; it does not scroll with the text and fits a tab 300 wide. From the left: the text style menu (Plain text, Heading 1 to 3), Bold, Italic, Bulleted list, Numbered list, Checkbox, Quote, Link, and the player's time. Each has a tooltip with its name.
 
 A button is highlighted when its format holds at the cursor, and a second press takes the format off. One that cannot apply there is out of use; in the style menu the style the text has is checked and never out of use. Bold and Italic work on the selection, or without one on what is typed next. The styles, lists and Quote work on the block with the cursor or on all those selected, and on nothing around them (`note-blocks.ts`):
 
@@ -42,7 +50,7 @@ A button is highlighted when its format holds at the cursor, and a second press 
 
 A press does not take the focus from the note, and the menu and the link window give it back, unless they were closed by going elsewhere: to a click or a field outside the note, or from one of them to the other. Each use is one step of Undo, also right after typing (`note-format.ts`). The bar reads the editor through `useEditorState`, so it renders with the cursor and `NoteEditor` does not.
 
-Link opens a small window with the address (`NoteLinkPopover`). With a selection the selected text becomes the link; without one the address goes in as the link's text, an email address without its `mailto:`. With the cursor on a link the window shows its address, to change it or remove the link. Enter or Apply applies, Escape closes the window and leaves the note expanded. What is selected stays visible while the window or the text style menu is open (`KeptSelection`), not whenever the note is without the focus. `parseNoteLink()` in `note-link.ts` accepts `http`, `https` and `mailto`, adds `https://` to a host with no scheme, such as `example.com`, and `mailto:` to an email address; anything else gets an error under the field.
+Link opens a small window with the address (`NoteLinkPopover`). With a selection the selected text becomes the link; without one the address goes in as the link's text, an email address without its `mailto:`. With the cursor on a link the window shows its address, to change it or remove the link. Enter or Apply applies, Escape closes the window and leaves the note in the centre. What is selected stays visible while the window or the text style menu is open (`KeptSelection`), not whenever the note is without the focus. `parseNoteLink()` in `note-link.ts` accepts `http`, `https` and `mailto`, adds `https://` to a host with no scheme, such as `example.com`, and `mailto:` to an email address; anything else gets an error under the field.
 
 ## Timecodes
 
@@ -96,7 +104,7 @@ A speaker merged or deleted rewrites the mentions in the notes on the backend wi
 
 ## Copy notes
 
-Copy notes, next to Expand notes (in the header of the note when it is expanded), puts the note on the clipboard as Markdown (`note-markdown.ts`): headings `#`, lists `-` and `1.`, checkboxes `- [ ]` and `- [x]`, quotes `>`, `**bold**`, `*italic*`, `[text](address)`, a timecode as `[12:34]` (`[1:02:03]` from an hour on), a speaker as "Name (@handle)", a person as "@Name"; empty paragraphs are left out. Text copied from the note with Ctrl+C has a timecode in the same form. It is off while the note is empty. Like Copy transcript, it writes through `electronAPI.writeClipboard` (`copyToClipboard` in `clipboard.ts`): Copied says it worked, Copy failed that the clipboard refused it.
+Copy notes, next to Swap transcript and notes (in the header of the note when it is in the centre), puts the note on the clipboard as Markdown (`note-markdown.ts`): headings `#`, lists `-` and `1.`, checkboxes `- [ ]` and `- [x]`, quotes `>`, `**bold**`, `*italic*`, `[text](address)`, a timecode as `[12:34]` (`[1:02:03]` from an hour on), a speaker as "Name (@handle)", a person as "@Name"; empty paragraphs are left out. Text copied from the note with Ctrl+C has a timecode in the same form. It is off while the note is empty. Like Copy transcript, it writes through `electronAPI.writeClipboard` (`copyToClipboard` in `clipboard.ts`): Copied says it worked, Copy failed that the clipboard refused it.
 
 ## The schema on the backend
 
@@ -108,4 +116,4 @@ A note goes with its recording: Delete recording and Delete all data remove it o
 
 ## Stories
 
-Screens / Editor / Notes shows the notes as the app has them on fixtures (the weekly sync has a note): Closed, Notes Tab Empty, Notes Tab With Text, Notes Expanded, Save Failed (every save refused, typing says so), Narrow Window, Quote To Notes (two turns selected), Quote Inserted (their quotes in the opened tab) and Quote Into Empty Note. Notes With Mentions, Mention List Open, Mention Someone Else and Copy Notes have a note with every chip: speakers of the recording and others, a person not in the base and a deleted speaker. Components / NoteEditor, NoteFormatBar, NoteLinkPopover, NotesPanel, MentionList and MentionChip have a story for each of their states, NotesPanel's No Audio the time button out of use.
+Screens / Editor / Notes shows the notes as the app has them on fixtures (the weekly sync has a note): Closed, Notes Tab Empty, Notes Tab With Text, Notes In Centre (the transcript in its tab), Save Failed (every save refused, typing says so), Narrow Window, Quote To Notes (two turns selected), Quote Inserted (their quotes in the opened tab) and Quote Into Empty Note. Notes With Mentions, Mention List Open, Mention Someone Else and Copy Notes have a note with every chip: speakers of the recording and others, a person not in the base and a deleted speaker. Components / NoteEditor, NoteFormatBar, NoteLinkPopover, NotesPanel, MentionList and MentionChip have a story for each of their states, NotesPanel's No Audio the time button out of use.

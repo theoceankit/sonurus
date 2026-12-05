@@ -14,6 +14,11 @@
   padding-bottom: var(--space-6);
 }
 
+/* In the right panel there is no header: the list starts a step below the tabs. */
+.side .content {
+  padding-top: var(--space-2);
+}
+
 .message {
   color: var(--color-text-secondary);
   font: var(--font-body);

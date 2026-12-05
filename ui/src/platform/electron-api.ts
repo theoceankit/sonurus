@@ -47,6 +47,8 @@ export type ElectronSettings = {
   promptEnd: 'suggest' | 'auto' | 'off'
   // The width the user dragged the right panel to; null is the narrowest.
   inspectorWidth: number | null
+  // The note in the centre and the transcript in the right panel, rather than the other way round.
+  notesInCentre: boolean
 }
 
 // What a click on a notification asks the window to open.

@@ -36,17 +36,18 @@ const inspector = () => screen.getByRole('region', { name: 'Inspector' })
 const heading = () => within(center()).getByRole('heading', { level: 1 }).textContent
 const titlebarField = () => screen.getAllByLabelText('Search transcripts', { selector: 'input' })[0] as HTMLInputElement
 
-async function openDesignReview() {
+async function openDesignReview({ notesInCentre = false } = {}) {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 1200)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   window.electronAPI = createMockElectronAPI()
   const playback = readyPlayback()
   render(
     <ApiProvider client={createFixtureClient()}>
-      <OverlayProvider><EditorScreen initialSelectedId={DESIGN_REVIEW_ID} playback={playback} /></OverlayProvider>
+      <OverlayProvider><EditorScreen initialSelectedId={DESIGN_REVIEW_ID} playback={playback} initialNotes={{ inCentre: notesInCentre }} /></OverlayProvider>
     </ApiProvider>,
   )
-  await waitFor(() => expect(heading()).toBe('Design review'))
+  if (notesInCentre) await within(center()).findByRole('textbox', { name: 'Notes' })
+  else await waitFor(() => expect(heading()).toBe('Design review'))
   return playback
 }
 
@@ -92,5 +93,18 @@ describe('opening a hit of the search', () => {
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
     await waitFor(() => expect(inspector().querySelector('[data-located-mark]')).not.toBeNull())
     expect(scrolled.mock.contexts.some(element => (element as Element).textContent === 'Ship the import fix before the redesign')).toBe(true)
+  })
+
+  test('with the note in the centre, a segment shows in the Transcript tab and a block of the note in the centre', async () => {
+    await openDesignReview({ notesInCentre: true })
+    let weekly = await searchRedesign()
+    await userEvent.click(within(weekly).getAllByRole('option').find(option => option.textContent?.includes('Lena Kovacs'))!)
+    await waitFor(() => expect(within(inspector()).getByRole('tab', { name: 'Transcript' }).getAttribute('aria-selected')).toBe('true'))
+    await waitFor(() => expect(inspector().querySelector('[data-segment-start="29"]')?.hasAttribute('data-located')).toBe(true))
+    await userEvent.click(within(inspector()).getByRole('tab', { name: 'Speakers' }))
+    weekly = await searchRedesign()
+    await userEvent.click(within(weekly).getAllByRole('option').find(option => option.textContent?.includes('Note'))!)
+    await waitFor(() => expect(center().querySelector('[data-located-mark]')).not.toBeNull())
+    expect(within(inspector()).getByRole('tab', { name: 'Speakers' }).getAttribute('aria-selected')).toBe('true')
   })
 })

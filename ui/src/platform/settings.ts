@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS: ElectronSettings = {
   promptStartSelected: [],
   promptEnd: 'suggest',
   inspectorWidth: null,
+  notesInCentre: false,
 }
 
 export type SettingsStore = {
@@ -118,6 +119,14 @@ export function useSavedInspectorWidth(): number | null {
   const width = useSyncExternalStore(store.subscribe, () => store.current()?.inspectorWidth ?? null)
   useEffect(() => { void store.read() }, [store])
   return width
+}
+
+// Whether the note is in the centre and the transcript in the right panel. Only a change of it renders.
+export function useNotesInCentre(): boolean {
+  const store = settingsStore()
+  const inCentre = useSyncExternalStore(store.subscribe, () => store.current()?.notesInCentre ?? false)
+  useEffect(() => { void store.read() }, [store])
+  return inCentre
 }
 
 // The saved interface scale applies from the start.

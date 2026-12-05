@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   useAddHighlight, useDeleteHighlight, useDeleteSegment, useHighlightComment, useHighlights, useMarkOpened, useRemoveHighlightWords, useSpeakers, useTranscript,
   useJobText, useQueue, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
@@ -40,6 +41,11 @@ import { elapsedText, TRANSCRIBING_STEP, useElapsed } from '../Queue/progress'
 import { useStickToBottom } from '../Queue/stick-to-bottom'
 import { TranscribeAgain } from './TranscribeAgainDialog'
 import { TranscriptJobNotice } from './TranscriptJobNotice'
+import { cx } from '../../styles/cx'
+import { IconButton } from '../../components/IconButton/IconButton'
+import { InspectorActions } from '../../components/Inspector/inspector-actions'
+import { Tooltip, TooltipGroup } from '../../components/Tooltip/Tooltip'
+import { SWAP_LABEL } from '../../components/NotesPanel/swap'
 import styles from './TranscriptPanel.module.css'
 
 export interface SpeakerMenuTarget {
@@ -59,11 +65,15 @@ interface TranscriptPanelProps {
   onQuote?: (quotes: NoteQuote[]) => void
   // Shows a job of the queue in the centre: the job of this recording.
   onShowJob?: (jobId: string) => void
+  // In the centre, or in the right panel with the note in the centre: there it has no
+  // header, and the button that swaps the two back stands in the row of the tabs.
+  placement?: 'centre' | 'side'
+  onSwap?: () => void
 }
 
 // Nothing shows until there is a recording and it has loaded: a flash of a spinner
 // on data from this machine says less than a moment of an empty panel.
-export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onDelete, highlight, onQuote, onShowJob }: TranscriptPanelProps) {
+export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onDelete, highlight, onQuote, onShowJob, placement = 'centre', onSwap }: TranscriptPanelProps) {
   const transcript = useTranscript(transcriptId)
   const speakers = useSpeakers()
   useMarkOpened(transcriptId, transcript.isSuccess)
@@ -98,6 +108,8 @@ export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onD
       highlight={highlight}
       onQuote={onQuote}
       onShowJob={onShowJob}
+      placement={placement}
+      onSwap={onSwap}
     />
   )
 }
@@ -121,9 +133,11 @@ interface TranscriptViewProps {
   highlight?: KeyStore<string | null>
   onQuote?: (quotes: NoteQuote[]) => void
   onShowJob?: (jobId: string) => void
+  placement: 'centre' | 'side'
+  onSwap?: () => void
 }
 
-function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onDelete, highlight: givenHighlight, onQuote, onShowJob }: TranscriptViewProps) {
+function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onDelete, highlight: givenHighlight, onQuote, onShowJob, placement, onSwap }: TranscriptViewProps) {
   const { id: transcriptId, segments } = transcript
   const listed = useTranscripts().data?.find(item => item.id === transcriptId)
   const { mutate: rename } = useUpdateTranscriptTitle()
@@ -267,8 +281,9 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   // Scrolling
   const header = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
+  const side = placement === 'side'
   const onScroll = (event: React.UIEvent<HTMLDivElement>) => {
-    setStuck(event.currentTarget.scrollTop > (header.current?.offsetHeight ?? 0))
+    if (!side) setStuck(event.currentTarget.scrollTop > (header.current?.offsetHeight ?? 0))
   }
 
   // Selection
@@ -311,10 +326,11 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   }, [selection])
 
   return (
-    <div className={styles.panel}>
+    <div className={cx(styles.panel, side && styles.side)}>
+      {side && <SwapInTabRow onSwap={onSwap} />}
       <div ref={scrollRef} data-transcript-scroll="" className={styles.scroll} onScroll={onScroll}>
         <div ref={content} className={styles.content}>
-          <div ref={header}>
+          {!side && <div ref={header}>
             <TranscriptHeader
               title={title}
               date={formatRecordingDate(listed?.created_at)}
@@ -329,7 +345,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
                 if (next) rename({ transcriptId, title: next }, { onError: error => toast({ message: `Failed to rename: ${error.message}`, type: 'error' }) })
               }}
             />
-          </div>
+          </div>}
           {job && !again && <TranscriptJobNotice job={job} onShowJob={onShowJob && (() => onShowJob(job.id))} />}
           {again && <PartialTranscript pieces={newText} pending={queue.step === TRANSCRIBING_STEP} className={styles.partial} />}
           {!again && segments.length === 0 && <div className={styles.noSpeech}>No speech in this recording</div>}
@@ -373,7 +389,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
           )}
         </div>
       </div>
-      {stuck && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
+      {stuck && !side && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
       <TranscribeAgain recordings={[{ id: transcriptId, title }]} open={againOpen} onClose={() => setAgainOpen(false)} />
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}
@@ -427,5 +443,20 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
         />
       )}
     </div>
+  )
+}
+
+// Swap transcript and notes, in the row of the tabs of the right panel, as the note
+// puts its buttons there in the Notes tab.
+function SwapInTabRow({ onSwap }: { onSwap?: () => void }) {
+  const tabRow = useContext(InspectorActions)
+  if (!tabRow || !onSwap) return null
+  return createPortal(
+    <TooltipGroup group={tabRow.tooltips}>
+      <Tooltip text={SWAP_LABEL} placement="below">
+        <IconButton icon="swap" size="small" label={SWAP_LABEL} onClick={onSwap} />
+      </Tooltip>
+    </TooltipGroup>,
+    tabRow.element,
   )
 }

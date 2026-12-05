@@ -14,6 +14,7 @@ import { NoteFormatBar } from '../NoteFormatBar/NoteFormatBar'
 import { ScrollBar } from '../ScrollBar/ScrollBar'
 import { ScrollFade, useScrollEdges } from '../ScrollFade/ScrollFade'
 import { Tooltip, TooltipGroup } from '../Tooltip/Tooltip'
+import { SWAP_LABEL } from './swap'
 import styles from './NotesPanel.module.css'
 
 export interface NotesPanelHandle {
@@ -23,7 +24,7 @@ export interface NotesPanelHandle {
 }
 
 interface NotesPanelProps {
-  // Tab: in the right panel. Expanded: in place of the transcript.
+  // Tab: in the right panel. Expanded: in the centre, the transcript in the right panel.
   mode?: 'tab' | 'expanded'
   // The recording, over the expanded note.
   title?: string
@@ -47,17 +48,17 @@ interface NotesPanelProps {
   onQuoted?: () => void
   onCopy?: (markdown: string) => void
   onOpenLink?: (href: string) => void
-  // Expand in the tab, collapse when expanded.
-  onToggleExpanded?: () => void
+  // Swaps the note and the transcript between the centre and the right panel.
+  onSwap?: () => void
   autoFocus?: boolean
   className?: string
   ref?: Ref<NotesPanelHandle>
 }
 
 // The note of a recording: the format bar with the player's time over the editor, and
-// Copy notes and the way to expand or collapse it, in the row of the tabs when it has one. It saves itself, so there is no Save.
+// Copy notes and Swap transcript and notes, in the row of the tabs when it has one. It saves itself, so there is no Save.
 export function NotesPanel({
-  mode = 'tab', title, content, candidates, mentionChanges, changesFromElsewhere, findSpeaker, time, timeDisabled = false, onSeek, onChange, quotes, onQuoted, onCopy, onOpenLink, onToggleExpanded, autoFocus, className, ref,
+  mode = 'tab', title, content, candidates, mentionChanges, changesFromElsewhere, findSpeaker, time, timeDisabled = false, onSeek, onChange, quotes, onQuoted, onCopy, onOpenLink, onSwap, autoFocus, className, ref,
 }: NotesPanelProps) {
   const editor = useRef<NoteEditorHandle>(null)
   const [tiptap, setTiptap] = useState<Editor | null>(null)
@@ -92,8 +93,8 @@ export function NotesPanel({
       <Tooltip text="Copy notes" placement={placement}>
         <IconButton icon="copy" size="small" label="Copy notes" disabled={empty} onClick={copy} />
       </Tooltip>
-      <Tooltip text={expanded ? 'Collapse notes' : 'Expand notes'} placement={placement}>
-        <IconButton icon={expanded ? 'collapse' : 'expand'} size="small" label={expanded ? 'Collapse notes' : 'Expand notes'} onClick={onToggleExpanded} />
+      <Tooltip text={SWAP_LABEL} placement={placement}>
+        <IconButton icon="swap" size="small" label={SWAP_LABEL} onClick={onSwap} />
       </Tooltip>
     </>
   )

@@ -24,6 +24,8 @@ type InspectorProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   onClose?: () => void
   // The note of the recording, in the Notes tab.
   notes?: ReactNode
+  // The transcript, with the note in the centre: its tab takes the place of Notes.
+  transcript?: ReactNode
   // The tab shown, when the screen keeps it.
   tab?: string
   onTabChange?: (tab: string) => void
@@ -32,7 +34,7 @@ type InspectorProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
 const TITLE = 'Review speakers'
 
 // The right panel: its tabs, and the review docked at the bottom.
-export function Inspector({ children, review = { mode: 'off' }, onClose, notes, tab, onTabChange, className, ...props }: InspectorProps) {
+export function Inspector({ children, review = { mode: 'off' }, onClose, notes, transcript, tab, onTabChange, className, ...props }: InspectorProps) {
   const { area, scrollRef, bottom } = useScrollEdges()
   // What the dock showed last, for its way out after the review has moved on.
   const last = useRef<{ counter?: string; card?: ReactNode; left?: number; onResume?: () => void }>({})
@@ -52,7 +54,7 @@ export function Inspector({ children, review = { mode: 'off' }, onClose, notes, 
         tabs={(
           <>
             <Tab value="speakers">Speakers</Tab>
-            <Tab value="notes">Notes</Tab>
+            {transcript === undefined ? <Tab value="notes">Notes</Tab> : <Tab value="transcript">Transcript</Tab>}
           </>
         )}
       >
@@ -94,9 +96,17 @@ export function Inspector({ children, review = { mode: 'off' }, onClose, notes, 
             </Reveal>
           )}
         </TabPanel>
-        <TabPanel value="notes" className={styles.panel}>
-          <InspectorActions.Provider value={actions && { element: actions, tooltips }}>{notes}</InspectorActions.Provider>
-        </TabPanel>
+        {transcript === undefined
+          ? (
+            <TabPanel value="notes" className={styles.panel}>
+              <InspectorActions.Provider value={actions && { element: actions, tooltips }}>{notes}</InspectorActions.Provider>
+            </TabPanel>
+          )
+          : (
+            <TabPanel value="transcript" className={styles.panel}>
+              <InspectorActions.Provider value={actions && { element: actions, tooltips }}>{transcript}</InspectorActions.Provider>
+            </TabPanel>
+          )}
       </Tabs>
     </div>
   )

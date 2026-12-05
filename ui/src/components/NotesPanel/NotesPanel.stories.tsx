@@ -4,7 +4,7 @@ import { NotesPanel } from './NotesPanel'
 
 const meta: Meta<typeof NotesPanel> = {
   component: NotesPanel,
-  args: { candidates: SAMPLE_CANDIDATES, findSpeaker: findSampleSpeaker, time: 754, onCopy: () => {}, onToggleExpanded: () => {} },
+  args: { candidates: SAMPLE_CANDIDATES, findSpeaker: findSampleSpeaker, time: 754, onCopy: () => {}, onSwap: () => {} },
   decorators: [Story => <div style={{ width: 284, height: 560 }}><Story /></div>],
 }
 export default meta
