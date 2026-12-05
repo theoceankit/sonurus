@@ -12,7 +12,10 @@ as it is then, and saves and commits them, so a stopped job never leaves
 anything in the database.
 
 Messages from the child (over a Pipe):
-    ("progress", step)
+    ("progress", step)    — a step starts (job_steps)
+    ("share", 0…1)        — how much of the step is done; sent when it moved
+        by a percent or more
+    ("text", [{start, end, text}])  — Whisper's text of a chunk, as it comes
     ("done", analysis)    — TranscriptionController.analyse()
     ("failed", error_code, message, language)  — a failure with a code
         (app.services.job_errors), raised here as JobFailed
@@ -32,6 +35,7 @@ import threading
 RUN_PIPELINE_IN_SUBPROCESS = True
 
 _POLL_INTERVAL = 0.2  # seconds between cancel checks while the child is silent
+_SHARE_STEP = 0.01    # the child sends a share when it moved by this much
 
 
 class PipelineCancelled(Exception):
@@ -80,7 +84,7 @@ def _pipeline_worker(args: dict, conn) -> None:
         controller, _ = service_factory.create_controller(
             db_path=args["db_path"], whisper_model=args["whisper_model"], diarize=args["diarize"],
             **({"device": device} if device else {}))
-        on_progress = lambda step: conn.send(("progress", step))
+        on_progress = _ChildProgress(conn)
         if args.get("segments") is not None:
             # A finished recording's own text, aligned again for its speakers.
             analysis = controller.analyse_segments(args["audio_path"], args["segments"], args["language"],
@@ -98,6 +102,28 @@ def _pipeline_worker(args: dict, conn) -> None:
             conn.send(("failed", coded[0], str(exc), coded[1]))
         else:
             conn.send(("error", type(exc).__name__, str(exc)))
+
+
+class _ChildProgress:
+    """on_progress of the controller in the child: each step, share and piece
+    of text goes to the backend. Shares are sent by the percent: alignment
+    reports one per segment, thousands on a long recording."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self._sent = None
+
+    def __call__(self, step: str) -> None:
+        self._sent = None
+        self._conn.send(("progress", step))
+
+    def share(self, value: float) -> None:
+        if self._sent is None or value >= 1 or value - self._sent >= _SHARE_STEP:
+            self._sent = value
+            self._conn.send(("share", value))
+
+    def text(self, fragments: list[dict]) -> None:
+        self._conn.send(("text", fragments))
 
 
 def _child_main(worker, args: dict, conn, lifeline) -> None:
@@ -138,7 +164,9 @@ def _stop(proc) -> None:
 
 def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline_worker):
     """Run the pipeline in a child process and return its analysis
-    (TranscriptionController.analyse()).
+    (TranscriptionController.analyse()). on_progress(step) gets each step; if
+    it has share(value) and text(fragments), those get the child's shares and
+    text as they come.
 
     args: audio_path, whisper_model (None: no Whisper), language, diarize,
     segments (a finished recording's text to align again, or None), db_path. Raises PipelineCancelled as soon as cancel_event is set,
@@ -158,6 +186,8 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
     send_conn.close()
     life_recv.close()
     result = None
+    on_share = getattr(on_progress, "share", None)
+    on_text = getattr(on_progress, "text", None)
     try:
         while result is None:
             if cancel_event.is_set():
@@ -169,6 +199,12 @@ def run_pipeline_process(args: dict, on_progress, cancel_event, worker=_pipeline
                     break
                 if msg[0] == "progress":
                     on_progress(msg[1])
+                elif msg[0] == "share":
+                    if on_share is not None:
+                        on_share(msg[1])
+                elif msg[0] == "text":
+                    if on_text is not None:
+                        on_text(msg[1])
                 else:
                     result = msg
             elif not proc.is_alive() and not recv_conn.poll():

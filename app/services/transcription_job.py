@@ -4,10 +4,11 @@ production), then saving the transcript and committing speakers here.
 A job over a finished recording (kind transcribe_again or identify_speakers)
 replaces that recording's segments instead of saving a new one."""
 import os
+import threading
 
 import app.config as config
 from app.logger import get_logger
-from app.services import pipeline_process
+from app.services import job_steps, pipeline_process
 from app.services.audio_probe import probe_audio
 from app.controllers.transcription_controller import build_transcript
 from app.services.commit_service import CommitService
@@ -17,7 +18,8 @@ from app.services.service_factory import create_controller
 from app.services.speaker_memory_service import SpeakerMemoryService
 from app.services.transcript_storage_service import TranscriptStorageService
 from app.services.transcript_text import effective_speaker
-from app.services.waveform import ensure_levels
+from app.services.audio_store import discard_levels
+from app.services.waveform import WINDOWS_PER_SECOND, ensure_levels
 from app.warnings import suppress_ml_noise
 
 log = get_logger("TranscriptionJob")
@@ -41,9 +43,32 @@ def _release_models(controller) -> None:
     torch.cuda.empty_cache()
 
 
+class _Levels(threading.Thread):
+    """The player's waveform of the job's audio, worked out while the job runs:
+    the player shows it filling up as the job goes (GET /queue/jobs/{id}/waveform),
+    and it is ready when the recording is first opened."""
+
+    def __init__(self, job: dict):
+        super().__init__(daemon=True, name=f"levels-{job['id']}")
+        self.job = job
+        self.seconds: float | None = None
+
+    def run(self) -> None:
+        audio_path = self.job["audio_path"]
+        try:
+            self.seconds = len(ensure_levels(audio_path, config.RECORDINGS_DIR)) / WINDOWS_PER_SECOND
+        except Exception as exc:
+            log.warning(f"Waveform failed for job {self.job['id']}: {exc}")
+        # The job was deleted with its audio meanwhile: no levels of nothing.
+        if not os.path.isfile(audio_path):
+            discard_levels(audio_path)
+
+
 def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_saved, device=None):
     """Return run_job(job, on_progress, cancel_event) -> transcript id for
-    TranscriptionQueue. Saving the transcript removes the job from the queue
+    TranscriptionQueue. on_progress(step) gets each step (job_steps); it may
+    also have share(), text() (see TranscriptionController.analyse) and
+    meta(**fields), told the job's device and the length of its audio. Saving the transcript removes the job from the queue
     in the same transaction. on_saved() runs after a transcript is saved (the
     API reloads its cached speaker memory); a failure there is only logged.
     device() is asked when each job starts ("cuda" or "cpu"; the user may
@@ -74,7 +99,12 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
                         for s in storage.load(transcript_id, with_embeddings=False).segments if s.text.strip()]
         job_device = device()
         log.info(f"Job {job['id']} ({kind}) runs on {job_device}")
-        on_progress("Loading models…")
+        meta = getattr(on_progress, "meta", None)
+        if meta is not None:
+            meta(device=job_device)
+        levels = _Levels(job)
+        levels.start()
+        on_progress(job_steps.LOADING)
         if pipeline_process.RUN_PIPELINE_IN_SUBPROCESS:
             analysis = run_pipeline_process(
                 {"audio_path": job["audio_path"], "whisper_model": whisper_model,
@@ -107,18 +137,15 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
         # speakers, and earlier jobs recomputed profiles, while this one ran.
         # A recording made again is resolved while its old version still feeds
         # the profiles: the same voices find the same speakers.
-        on_progress("Building transcript…")
+        on_progress(job_steps.BUILDING)
         memory = SpeakerMemoryService(db_path=memory_db_path)
         transcript = build_transcript(analysis, memory, job["audio_path"])
         transcript.title = job["title"]
-        # The player's waveform is ready when the recording is first opened.
-        # Worked out before saving: it takes seconds on a long recording, and
-        # only quick steps should follow the save.
-        try:
-            ensure_levels(job["audio_path"], config.RECORDINGS_DIR)
-        except Exception as exc:
-            log.warning(f"Waveform failed for job {job['id']}: {exc}")
-        on_progress("Saving to database…")
+        # Done before saving: only quick steps should follow the save.
+        levels.join()
+        if meta is not None and levels.seconds is not None:
+            meta(audio_seconds=levels.seconds)
+        on_progress(job_steps.SAVING)
         if transcript_id is None:
             # The job leaves the queue in the same transaction: a backend that
             # stops from here on does not run it again.

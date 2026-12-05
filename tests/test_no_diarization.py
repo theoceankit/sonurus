@@ -150,7 +150,9 @@ def test_analyse_without_diarization_has_no_voices():
     transcription.transcribe.return_value = (RESULT, "audio", None)
     controller = TranscriptionController(transcription, None, MagicMock())
     analysis = controller.analyse("/a.wav", language="en", diarize=False)
-    transcription.transcribe.assert_called_once_with("/a.wav", language="en", diarize_speakers=False)
+    call = transcription.transcribe.call_args
+    assert call.args == ("/a.wav",)
+    assert (call.kwargs["language"], call.kwargs["diarize_speakers"]) == ("en", False)
     assert analysis == {"result": RESULT, "voices": {}, "turns": [], "diarized": False}
 
 
@@ -158,7 +160,7 @@ def test_the_transcription_service_does_not_touch_diarization():
     from app.services import transcription_service as module
     service = module.TranscriptionService.__new__(module.TranscriptionService)
     service.device, service.models_dir = "cpu", config.MODELS_DIR
-    service.model, service.no_speech = MagicMock(), MagicMock()
+    service.model, service.no_speech, service.chunks = MagicMock(), MagicMock(), MagicMock()
     service.model.transcribe.return_value = {"segments": RESULT["segments"], "language": "en"}
     service.no_speech.filter.side_effect = lambda segments: segments
     with patch.object(module, "whisperx") as whisperx, patch.object(module, "torch"), \

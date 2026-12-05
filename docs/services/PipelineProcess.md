@@ -30,6 +30,8 @@ The child only computes and sends its analysis back, pickled: `{"result": aligne
 
 `args`: `audio_path`, `whisper_model`, `language`, `db_path`, `device`. Starts a `spawn` child, relays its progress to `on_progress`, and returns the analysis.
 
+`on_progress(step)` gets each step as it starts. If it also has `share(value)` and `text(fragments)` (the queue's reporter does), they get how much of the step is done and Whisper's text as it comes; a plain callback gets the steps only. In the child the controller's `on_progress` is `_ChildProgress`, which sends all three; it sends a share only when it moved by a percent (alignment reports one per segment, thousands on a long recording) and the first share of each step at once.
+
 `device` (`cuda` / `cpu`) goes to `create_controller()`. For `cpu` — the user turned the GPU off in Settings — the child sets `CUDA_VISIBLE_DEVICES=""` before it imports PyTorch: it takes no GPU memory, and `app.config` in the child agrees that there is no GPU.
 
 - `cancel_event` is checked every 0.2 s; once set, the child is terminated (killed after 5 s) and `PipelineCancelled` is raised. Pausing the queue, a live recording starting, deleting the running job and backend shutdown set it.
@@ -40,7 +42,9 @@ Messages from the child (over a `Pipe`):
 
 | Message | Result in the backend |
 |---|---|
-| `("progress", step)` | `on_progress(step)` |
+| `("progress", step)` | `on_progress(step)`: a step starts (`app/services/job_steps.py`) |
+| `("share", value)` | `on_progress.share(value)`: 0…1 of the step done |
+| `("text", [{start, end, text}])` | `on_progress.text(fragments)`: Whisper's text of a chunk, as it is decoded ([Transcription Service](TranscriptionService.md)) |
 | `("done", analysis)` | returned |
 | `("failed", error_code, message, language)` | `JobFailed(error_code, message, language)`: a failure with a code, which the queue stores as the job's `error_code` |
 | `("error", type_name, message)` | `RuntimeError(message)` |
