@@ -4,7 +4,7 @@ import type { QueueJob, QueueSnapshot } from '../../api/types'
 import { IconButton } from '../../components/IconButton/IconButton'
 import { Menu, MenuAction } from '../../components/Menu/Menu'
 import { QueueRow } from '../../components/QueueRow/QueueRow'
-import { remainingShort } from './progress'
+import { remainingShort, remainingSpoken } from './progress'
 import { ScrollBar } from '../../components/ScrollBar/ScrollBar'
 import { ScrollFade, useScrollEdges } from '../../components/ScrollFade/ScrollFade'
 import { SectionHeader } from '../../components/SectionHeader/SectionHeader'
@@ -158,6 +158,7 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
                 title={jobTitle(job, recordings)}
                 status={job.status}
                 meta={job.id === snapshot.running_job_id ? remainingShort(snapshot.progress?.remaining) : null}
+                metaLabel={job.id === snapshot.running_job_id ? remainingSpoken(snapshot.progress?.remaining) : null}
                 selected={job.id === selectedJobId}
                 onClick={() => onSelectJob?.(job.id)}
                 actions={<>

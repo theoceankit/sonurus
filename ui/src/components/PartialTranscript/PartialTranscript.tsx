@@ -27,6 +27,9 @@ const NOT_KNOWN = { kind: 'pending', name: '', color: 6 } as const
 // typed) is typed faster, a word more for every BACKLOG_WORDS waiting.
 const WORD_MS = 35
 const BACKLOG_WORDS = 40
+// More pieces than this at once are a whole text, as a window gets on connecting
+// mid-job: shown at once, as text there when it opened is. Whisper sends two at a time.
+const WHOLE_PIECES = 4
 
 const words = (text: string) => text.split(/(?<=\s)/)
 
@@ -34,14 +37,15 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 
 // Where typing stands: pieces before `piece` are whole, `words` of that one are shown,
 // the rest not yet. What is there when the text first shows (a window opened mid-job)
-// is whole at once; with reduced motion everything is.
+// is whole at once, and so is a whole text that comes at once; with reduced motion
+// everything is.
 function useTyping(pieces: readonly TextPiece[]) {
   const [at, setAt] = useState({ piece: pieces.length, words: 0 })
   // The text started over (a job run again): type from its start.
   const current = at.piece > pieces.length ? { piece: pieces.length, words: 0 } : at
   useEffect(() => {
     if (current.piece >= pieces.length) return
-    if (reducedMotion()) {
+    if (reducedMotion() || pieces.length - current.piece > WHOLE_PIECES) {
       setAt({ piece: pieces.length, words: 0 })
       return
     }

@@ -16,6 +16,12 @@ export function remainingShort(seconds: number | null | undefined): string | nul
   return rest ? `${hours} h ${rest} min` : `${hours} h`
 }
 
+// The same, as a screen reader says it after the job's state.
+export function remainingSpoken(seconds: number | null | undefined): string | null {
+  if (seconds === null || seconds === undefined) return null
+  return seconds < 60 ? 'less than a minute left' : `about ${remainingShort(seconds)} left`
+}
+
 // How long the running job has run, in seconds, counting on between snapshots: a step
 // that reports no share, such as loading the models, sends none for a while.
 export function useElapsed(progress: JobProgressState | null | undefined): number | null {

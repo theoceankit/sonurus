@@ -276,4 +276,6 @@ test('the running job says about how long it has left, once that can be told', a
   })
   expect(await within(rowRoot('Job a')).findByText('3 min')).toBeTruthy()
   expect(within(rowRoot('Job b')).queryByText(/min/)).toBeNull()
+  // Said with its state, so the row's name still ends with its title.
+  expect(within(rowButton('Job a')).getByRole('img', { name: 'Transcribing, about 3 min left' })).toBeTruthy()
 })
