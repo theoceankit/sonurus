@@ -1,0 +1,6 @@
+.frame {
+  /* raw-value: a story frame, not a component */
+  max-width: 640px;
+  padding: var(--space-6);
+  background: var(--color-bg-window);
+}

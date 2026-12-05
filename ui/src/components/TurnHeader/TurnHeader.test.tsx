@@ -21,6 +21,13 @@ test.each([['unknown', 'Unknown speaker 1'], ['unassigned', 'Unassigned']] as co
   expect(screen.getByRole('button', { name })).toBeTruthy()
 })
 
+test('a speaker not worked out yet has skeletons in place of the avatar and the name', () => {
+  const { container } = render(<TurnHeader speaker={{ kind: 'pending', name: '', color: 6 }} time="00:05" />)
+  expect(screen.getByRole('button', { name: 'Speaker not known yet' })).toBeTruthy()
+  expect(screen.queryByText('?')).toBeNull()
+  expect(container.querySelectorAll('[class*="Skeleton"]')).toHaveLength(2)
+})
+
 test('a click on the name asks for the menu and says where to put it', async () => {
   const onOpenMenu = vi.fn()
   render(<TurnHeader speaker={NAMED} time="00:05" onOpenMenu={onOpenMenu} />)

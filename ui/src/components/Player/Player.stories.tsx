@@ -106,3 +106,7 @@ export const LastHour: Story = {
 export const AtTheEnd: Story = { args: { state: { ...PAUSED, currentTime: PAUSED.duration } } }
 
 export const Narrow: Story = { parameters: { narrow: true } }
+// The audio of a running job: playback off, the waveform filled as the job goes.
+export const Processing: Story = {
+  args: { state: { ...PAUSED, currentTime: 0 }, disabled: true, processed: 0.4 },
+}

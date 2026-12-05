@@ -33,3 +33,20 @@
   flex: none;
   width: var(--size-waveform-bar-small);
 }
+
+/* The bar a running job works on now, breathing. */
+.front {
+  animation: working var(--duration-pulse) var(--ease-pulse) infinite;
+}
+
+@keyframes working {
+  50% {
+    opacity: var(--opacity-disabled);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .front {
+    animation: none;
+  }
+}

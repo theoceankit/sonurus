@@ -14,7 +14,24 @@
 }
 
 .body {
+  flex: 1;
   min-height: 0;
+}
+
+/* The text so far takes the rest of the height and scrolls there. */
+.textArea {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+}
+
+.text {
+  height: 100%;
+  overflow: auto;
+  padding-block: var(--space-2) var(--space-6);
+  /* Its avatars stand under the title, as a transcript's do. */
+  margin-inline: calc(var(--space-2) * -1);
 }
 
 .title {
@@ -35,6 +52,13 @@
   margin: 0;
   color: var(--color-text-secondary);
   font: var(--font-body);
+}
+
+/* How long the job has run: digits of one width, so the line keeps still. */
+.elapsed {
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  font-variant-numeric: tabular-nums;
 }
 
 .failed {

@@ -43,6 +43,12 @@
   cursor: pointer;
 }
 
+/* A running job's progress: not dimmed with the rest, nothing to press. */
+.trackBusy {
+  composes: track;
+  cursor: default;
+}
+
 .trackDisabled {
   composes: track;
   opacity: var(--opacity-disabled);

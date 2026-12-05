@@ -71,3 +71,5 @@ export const DraggingAbove: Story = {
     </Stack>
   ),
 }
+// The running job with about how long it has left; the time gives way to the buttons.
+export const RunningWithTimeLeft: Story = { args: { status: 'running', actions: more, meta: '12 min' } }

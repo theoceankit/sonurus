@@ -52,3 +52,37 @@
 .timeText {
   text-box: trim-both cap alphabetic;
 }
+
+/* A speaker not worked out yet: grey shapes where the avatar and the name will be,
+   breathing. Still without motion. */
+.avatarSkeleton,
+.nameSkeleton {
+  flex: none;
+  background: var(--color-fill-pressed);
+  animation: waiting var(--duration-pulse) var(--ease-pulse) infinite;
+}
+
+.avatarSkeleton {
+  width: var(--size-avatar-sm);
+  height: var(--size-avatar-sm);
+  border-radius: var(--radius-full);
+}
+
+.nameSkeleton {
+  width: calc(var(--size-avatar-sm) * 4);
+  height: var(--space-3);
+  border-radius: var(--radius-full);
+}
+
+@keyframes waiting {
+  50% {
+    opacity: var(--opacity-disabled);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatarSkeleton,
+  .nameSkeleton {
+    animation: none;
+  }
+}

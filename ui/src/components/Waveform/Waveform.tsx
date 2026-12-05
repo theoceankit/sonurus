@@ -23,6 +23,9 @@ type WaveformProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   // One per bar, from 0 to 1 of the height, as the levels of the audio give them.
   // Without them the bars are flat.
   heights?: readonly number[]
+  // Large only: the share of a running job done, from 0 to 1, in place of speakers
+  // and what has played: bars up to it are in the accent, the next one pulses.
+  processed?: number | null
 }
 
 function largeColor(bar: WaveformBar | undefined, played: boolean) {
@@ -30,8 +33,15 @@ function largeColor(bar: WaveformBar | undefined, played: boolean) {
   return `var(--color-speaker-${bar}-${played ? 'mid' : 'bg'})`
 }
 
-export function Waveform({ size = 'large', progress, bars, highlight, speakerBars, heights, className, ...props }: WaveformProps) {
+// The bar the job works on now: the first past the share done.
+function frontBar(count: number, processed: number) {
+  const index = Math.floor(processed * count + 0.5)
+  return index < count ? index : -1
+}
+
+export function Waveform({ size = 'large', progress, bars, highlight, speakerBars, heights, processed, className, ...props }: WaveformProps) {
   const shown = heights ?? FLAT_HEIGHTS[size]
+  const front = size === 'large' && processed != null ? frontBar(shown.length, processed) : -1
   return (
     <div className={cx(styles.waveform, styles[size], className)} aria-hidden {...props}>
       {shown.map((height, i) => {
@@ -39,9 +49,11 @@ export function Waveform({ size = 'large', progress, bars, highlight, speakerBar
         const played = middle <= progress
         const lit = played || (!!highlight && middle >= highlight[0] && middle < highlight[1])
         const background = size === 'large'
-          ? speakerBars ? largeColor(speakerBars[i], true) : largeColor(bars?.[i], lit)
+          ? processed != null ? `var(--color-${middle <= processed ? 'accent-fg' : 'border-default'})`
+          : speakerBars ? largeColor(speakerBars[i], true) : largeColor(bars?.[i], lit)
           : `var(--color-${played ? 'text-primary' : 'speaker-6-mid'})`
-        return <span key={i} className={styles.bar} style={{ height: `${height * 100}%`, background }} />
+        const style = { height: `${height * 100}%`, background: i === front ? 'var(--color-accent-fg)' : background }
+        return <span key={i} className={cx(styles.bar, i === front && styles.front)} style={style} />
       })}
     </div>
   )

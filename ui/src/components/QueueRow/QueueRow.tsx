@@ -18,6 +18,9 @@ interface QueueRowProps extends Omit<ComponentPropsWithRef<'div'>, 'title' | 'ch
   dragging?: boolean
   // Keys that act on the row, such as moving it: on its button, which takes the focus.
   keyShortcuts?: string
+  // At the end of the running job's row: about how long it has left. Gives way to the
+  // buttons.
+  meta?: string | null
 }
 
 // What a screen reader says of each state; a waiting row shows nothing for it.
@@ -26,7 +29,7 @@ const STATUS_LABEL: Record<QueueRowStatus, string> = { waiting: 'Waiting', runni
 // A job of the transcription queue, as a row of the recordings list: the same height,
 // title and status slot. Jobs not transcribed, waiting or failed, are paler; a
 // glint now and then crosses the title of the running job; a failed one has a dot.
-export function QueueRow({ title, status, actions, selected, onClick, drop, dragging, keyShortcuts, className, ...props }: QueueRowProps) {
+export function QueueRow({ title, status, actions, selected, onClick, drop, dragging, keyShortcuts, meta, className, ...props }: QueueRowProps) {
   const label = STATUS_LABEL[status]
   return (
     <div
@@ -39,6 +42,7 @@ export function QueueRow({ title, status, actions, selected, onClick, drop, drag
           <span role="img" aria-label={label} className={status === 'failed' ? styles.dot : undefined} />
         </span>
         <span className={cx(styles.title, status !== 'running' && styles.pale, status === 'running' && shimmer.shimmer)}>{title}</span>
+        {meta && <span className={styles.meta}>{meta}</span>}
       </button>
       {actions != null && <span className={styles.actions} data-row-actions>{actions}</span>}
     </div>
