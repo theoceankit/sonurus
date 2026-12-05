@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApi } from '../../api/ApiProvider'
 import { useBackendConnected, useJobWaveform, useQueue, useSpeakers, useTranscript, useWaveform } from '../../api/queries'
-import { effectiveSpeaker, UNASSIGNED, type Segment, type Speaker } from '../../api/types'
+import { effectiveSpeaker, UNASSIGNED, type JobProgressState, type Segment, type Speaker } from '../../api/types'
 import { BAR_COUNT, Player } from '../../components/Player/Player'
 import { createKeyStore, useKey, type KeyStore } from '../../media/active-segment'
 import { useAudioPlayback, usePlayback, type Playback } from '../../media/playback'
 import { useSpaceToggle } from '../../media/space-toggle'
 import { timelineDuration, type Turn } from '../../media/timeline'
 import { speakerColor, type SpeakerColor } from '../../styles/speaker-colors'
+import { useSmoothFraction } from '../Queue/smooth-progress'
 
 const GRAY: SpeakerColor = 6
 
@@ -46,14 +47,16 @@ interface EditorPlayerProps {
 export function EditorPlayer({ jobId = null, ...props }: EditorPlayerProps) {
   const queue = useQueue().data
   if (jobId !== null && queue?.running_job_id === jobId) {
-    return <JobPlayer jobId={jobId} fraction={queue.progress?.fraction ?? 0} playback={props.playback} />
+    return <JobPlayer jobId={jobId} progress={queue.progress} playback={props.playback} />
   }
   return <RecordingPlayer {...props} />
 }
 
 // A running job's audio: off, as any player with nothing to play, all but its waveform,
 // which fills up with the share of the job done.
-function JobPlayer({ jobId, fraction, playback }: { jobId: string; fraction: number; playback: Playback }) {
+function JobPlayer({ jobId, progress, playback }: { jobId: string; progress: JobProgressState | null; playback: Playback }) {
+  // Moves on between snapshots at the job's pace, so the fill does not stop and jump.
+  const fraction = useSmoothFraction(progress) ?? 0
   const state = usePlayback(playback)
   const waveform = useJobWaveform(jobId, BAR_COUNT).data
   // The recording may have been playing when its job started: nothing plays meanwhile.

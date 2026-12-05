@@ -274,10 +274,12 @@ test('the job in the centre fills the waveform of its audio as it runs, with the
   // The audio's length, as the right clock of any player.
   const waveform = await client.getJobWaveform(QUEUE_JOB.id, 10)
   expect(await screen.findByText(remainingClock(0, waveform.duration))).toBeTruthy()
-  const bars = [...container.querySelectorAll('[role="slider"] span[style]')] as HTMLElement[]
-  const filled = bars.filter(bar => bar.style.background.includes('accent-fg')).length
-  // Half the job: half the bars, and the one worked on now.
-  expect(Math.abs(filled - bars.length / 2)).toBeLessThanOrEqual(1)
+  // Half the job: the filled layer is cut at about half, easing in from the share that came.
+  await waitFor(() => {
+    const filled = parseFloat(container.querySelector<HTMLElement>('[data-processed]')!.style.getPropertyValue('--processed'))
+    expect(filled).toBeGreaterThanOrEqual(50)
+    expect(filled).toBeLessThan(55)
+  })
   expect(screen.getByRole('slider', { name: 'Position' }).getAttribute('aria-disabled')).toBe('true')
 })
 

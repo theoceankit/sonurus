@@ -34,6 +34,19 @@
   width: var(--size-waveform-bar-small);
 }
 
+/* A running job's share done: the same bars in the accent over the grey ones, cut
+   at the point reached, so the fill moves across a bar as well. */
+.processed {
+  position: relative;
+}
+
+/* --processed: the share done, as a percentage of the width. */
+.fill {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 calc(100% - var(--processed)) 0 0);
+}
+
 /* The bar a running job works on now, breathing. */
 .front {
   animation: working var(--duration-pulse) var(--ease-pulse) infinite;

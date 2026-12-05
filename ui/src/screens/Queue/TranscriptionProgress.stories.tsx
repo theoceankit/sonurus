@@ -5,10 +5,10 @@ import { Player } from '../../components/Player/Player'
 import { QueueRow } from '../../components/QueueRow/QueueRow'
 import { SectionHeader } from '../../components/SectionHeader/SectionHeader'
 import { Stack } from '../../components/Stack/Stack'
-import { formatClock } from '../../media/timeline'
 import type { JobProgressState } from '../../api/types'
-import { remainingShort } from './progress'
+import { elapsedText, remainingShort } from './progress'
 import { QueueJobView } from './QueueJobView'
+import { useSmoothFraction } from './smooth-progress'
 import { useStickToBottom } from './stick-to-bottom'
 import styles from './TranscriptionProgress.stories.module.css'
 
@@ -88,7 +88,7 @@ function moment(at: number) {
     elapsed: at,
     remaining: fraction < 0.05 || at < 20 ? null : JOB - at,
   }
-  return { step: step.text, elapsed: formatClock(at), pieces: PIECES.slice(0, shown), whisperRunning: at < WHISPER.to, progress }
+  return { step: step.text, elapsed: elapsedText(at), pieces: PIECES.slice(0, shown), whisperRunning: at < WHISPER.to, progress }
 }
 
 interface Args {
@@ -113,6 +113,7 @@ function useJobTime(at: number, play: boolean) {
 function Window({ at, play, view }: Args) {
   const now = useJobTime(at, play)
   const m = moment(now)
+  const smooth = useSmoothFraction(m.progress)
   const [scroll, setScroll] = useState<HTMLElement | null>(null)
   useStickToBottom(scroll)
   const partial = (
@@ -152,7 +153,7 @@ function Window({ at, play, view }: Args) {
           turns={[]}
           disabled
           heights={HEIGHTS}
-          processed={m.progress.fraction}
+          processed={smooth ?? 0}
         />
       </div>
       {play && <span className={styles.controls}>{`${Math.round((now / JOB) * 100)} %`}</span>}

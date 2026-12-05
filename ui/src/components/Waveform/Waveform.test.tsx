@@ -54,3 +54,23 @@ test('large: the bars of one speaker are their middle tone and the rest pauses, 
     'var(--color-border-default)', 'var(--color-speaker-1-mid)', 'var(--color-speaker-5-mid)', 'var(--color-border-default)',
   ])
 })
+
+test('a running job fills the waveform from the left, to the point, not by whole bars', () => {
+  const { container } = render(<Waveform progress={0} heights={[1, 1, 1, 1]} processed={0.4} />)
+  const root = container.firstElementChild as HTMLElement
+  const fill = root.querySelector<HTMLElement>('[data-processed]')!
+  // The filled layer: the same bars in the accent, cut at 40 %.
+  expect(fill.style.getPropertyValue('--processed')).toBe('40%')
+  expect([...fill.children].every(bar => (bar as HTMLElement).style.background === 'var(--color-accent-fg)')).toBe(true)
+  // Under it the bars are grey; the one worked on now breathes in the accent.
+  const under = [...root.children].filter(child => !child.hasAttribute('data-processed')) as HTMLElement[]
+  expect(under.map(bar => bar.style.background)).toEqual([
+    'var(--color-border-default)', 'var(--color-accent-fg)', 'var(--color-border-default)', 'var(--color-border-default)',
+  ])
+  expect(under[1].className).toMatch(/front/)
+})
+
+test('without a job there is no filled layer', () => {
+  const { container } = render(<Waveform progress={0.5} heights={[1, 1]} />)
+  expect(container.querySelector('[data-processed]')).toBeNull()
+})
