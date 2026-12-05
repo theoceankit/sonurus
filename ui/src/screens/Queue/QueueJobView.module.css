@@ -1,7 +1,27 @@
-/* Laid out as a transcript: its header's padding, row of buttons and title. */
+/* Laid out as a transcript: its header's padding, row of buttons and title; the
+   whole view scrolls, as a transcript does. */
 .queueJobView {
+  position: relative;
   height: 100%;
   min-height: 0;
+}
+
+.scroll {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.header {
+  align-self: stretch;
+}
+
+/* Once the header has scrolled away, as a transcript's. */
+.sticky {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
 }
 
 /* The height of the header's top row, so the title stands where a transcript's does. */
@@ -13,22 +33,9 @@
   height: var(--size-avatar-sm);
 }
 
-.body {
-  flex: 1;
-  min-height: 0;
-}
-
-/* The text so far takes the rest of the height and scrolls there. */
-.textArea {
-  position: relative;
-  flex: 1;
-  align-self: stretch;
-  min-height: 0;
-}
-
+/* The text so far, under the rest. */
 .text {
-  height: 100%;
-  overflow: auto;
+  align-self: stretch;
   padding-block: var(--space-2) var(--space-6);
   /* Its avatars stand under the title, as a transcript's do. */
   margin-inline: calc(var(--space-2) * -1);

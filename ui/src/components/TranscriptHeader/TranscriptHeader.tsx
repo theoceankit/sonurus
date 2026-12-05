@@ -18,6 +18,8 @@ type TranscriptHeaderProps = Omit<ComponentPropsWithRef<'header'>, 'title' | 'ch
   sticky?: boolean
   // The bar only: what a job of the recording is doing now, after the title.
   status?: ReactNode
+  // The bar only: buttons of its own in place of the transcript's, as for a job.
+  actions?: ReactNode
   // Gets what was typed; checking it is up to the caller.
   onRename?: (title: string) => void
   onDelete?: () => void
@@ -81,7 +83,7 @@ const Actions = ({ onDelete, onCopy, onExport, onExportSettings, onTranscribeAga
 )
 
 export function TranscriptHeader({
-  title, date, language, sticky, status, onRename, onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue,
+  title, date, language, sticky, status, actions: ownActions, onRename, onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue,
   initialRenaming = false, className, ...props
 }: TranscriptHeaderProps) {
   const actions = { onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue }
@@ -93,7 +95,7 @@ export function TranscriptHeader({
       <header className={cx(styles.sticky, className)} {...props}>
         <span className={styles.stickyTitle}>{title}</span>
         {status}
-        <Actions {...actions} />
+        {ownActions ?? <Actions {...actions} />}
       </header>
     )
   }
