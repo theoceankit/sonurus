@@ -31,7 +31,7 @@ npm --prefix ui/tools/openapi-types ci   # once
 npm run gen:api
 ```
 
-Both files are committed. The schema is FastAPI's own with two differences: it has no version, or every release would change the file, and it adds the events of `WS /ws/queue` (`JobDoneEvent`, `JobFailedEvent`, `HeartbeatEvent`), which OpenAPI cannot describe. The queue sends them as plain dicts, and a test holds the real events to these models. `GET /openapi.json` stays as FastAPI makes it.
+Both files are committed. The schema is FastAPI's own with two differences: it has no version, or every release would change the file, and it adds the events of `WS /ws/queue` (`JobDoneEvent`, `JobFailedEvent`, `TextFragmentsEvent`, `HeartbeatEvent` and the recording's), which OpenAPI cannot describe. The queue sends them as plain dicts, and a test holds the real events to these models. `GET /openapi.json` stays as FastAPI makes it.
 
 Response models that extend `ResponseModel` list fields with a default as required: such a field is always in the response.
 
@@ -81,7 +81,7 @@ A speaker's `color_index` counts from 0. `speakerColor()` in `ui/src/styles/spea
 
 ## Queue events
 
-`subscribeQueueEvents` gives the current snapshot and then every snapshot and job event. `queue-events.ts` connects to `WS /ws/queue`, reconnects two seconds after the connection drops and does not pass heartbeats on.
+`subscribeQueueEvents` gives the current snapshot and then every snapshot and job event, the running job's text so far as `text_fragments` among them. `useQueueEventsSync()` keeps that text in the query cache by job (`useJobText(jobId)`, `withTextEvent()` in `job-text.ts`), and `getJobWaveform(jobId, bars)` (`GET /queue/jobs/{id}/waveform`, `useJobWaveform()`) gives the levels and the length of a job's audio for the player ([Transcription → Progress of the running job](transcribe.md#progress-of-the-running-job)). `queue-events.ts` connects to `WS /ws/queue`, reconnects two seconds after the connection drops and does not pass heartbeats on.
 
 `useQueueEventsSync()`, called once at the root of the app, puts snapshots into the cache behind `useQueue()` and refreshes the recordings and speakers on `job_done`. Its optional callback is for what the app shows itself: the toasts of finished and failed jobs and the Alignment model dialog ([Transcription](transcribe.md#finished-and-failed-jobs)).
 
@@ -143,7 +143,7 @@ Design review (`DESIGN_REVIEW_ID`) is not on a board: it has four voices with no
 
 Audio is made in memory from the segments (`test-audio.ts`): a tone per speaker, in order of appearance, and silence in the pauses, so a jump to the next speaker can be heard. There is no file in the repository and no request, and like all fixtures it is not in a build.
 
-`playEvents(script)` plays queue events on a timer. `EVENT_SCRIPTS` in `event-scripts.ts` has `transcribing`, which ends with a new recording in the list, and `failed`, which leaves the job failed in the queue.
+`playEvents(script)` plays queue events on a timer. `EVENT_SCRIPTS` in `event-scripts.ts` has `transcribing`, whose job reports its progress and a piece of text and ends with a new recording in the list, and `failed`, which leaves the job failed in the queue.
 
 ### In Storybook
 

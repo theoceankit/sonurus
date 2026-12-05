@@ -89,6 +89,7 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     getWaveform: async (transcript_id, query) => (
       await send(http.GET('/transcripts/{transcript_id}/waveform', { params: { path: { transcript_id }, query } }))
     ).levels,
+    getJobWaveform: (job_id, bars) => send(http.GET('/queue/jobs/{job_id}/waveform', { params: { path: { job_id }, query: { bars } } })),
     updateTranscriptTitle: (id, title) => send(http.PATCH('/transcripts/{transcript_id}', { ...transcript(id), body: { title } })),
     markTranscriptOpened: id => send(http.POST('/transcripts/{transcript_id}/opened', transcript(id))),
     setTranscriptsOpened: (ids, opened) => send(http.POST('/transcripts/opened', { body: { ids, opened } })),

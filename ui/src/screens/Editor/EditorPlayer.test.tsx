@@ -2,11 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
 import { useQueueEventsSync } from '../../api/queries'
-import { WEEKLY_SYNC_ID } from '../../api/fixtures/data'
+import { QUEUE_JOB, queueSnapshot, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
 import { createFixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
 import { UNASSIGNED, type Segment, type Speaker } from '../../api/types'
 import { holdOpenModal } from '../../components/Modal/open-modals'
 import { createPlayback, type Playback, type PlaybackState } from '../../media/playback'
+import { remainingClock } from '../../media/timeline'
 import { OverlayProvider } from '../../OverlayProvider'
 import { EditorPlayer, playerTurns, useTranscriptPlayback } from './EditorPlayer'
 
@@ -257,4 +258,34 @@ test('the keyup of a space that played or paused is cancelled, and only that one
 test('turns: a recording without speakers has no name to show', () => {
   const [turn] = playerTurns([segment(0, 1, { unassigned: true })], [], false)
   expect(turn).toEqual({ start: 0, end: 1, speaker: 'UNASSIGNED', name: '', color: 6 })
+})
+
+test('the job in the centre fills the waveform of its audio as it runs, with the length of the audio', async () => {
+  const running = queueSnapshot({
+    running_job_id: QUEUE_JOB.id,
+    step: 'Transcribing audio…',
+    progress: { fraction: 0.5, elapsed: 30, remaining: 30 },
+    jobs: [{ ...QUEUE_JOB, status: 'running' }],
+  })
+  const client = createFixtureClient({ overrides: { getQueue: async () => running } })
+  const { container } = render(
+    <ApiProvider client={client}><OverlayProvider><EditorPlayer transcriptId={null} playback={createPlayback()} jobId={QUEUE_JOB.id} /></OverlayProvider></ApiProvider>,
+  )
+  // The audio's length, as the right clock of any player.
+  const waveform = await client.getJobWaveform(QUEUE_JOB.id, 10)
+  expect(await screen.findByText(remainingClock(0, waveform.duration))).toBeTruthy()
+  const bars = [...container.querySelectorAll('[role="slider"] span[style]')] as HTMLElement[]
+  const filled = bars.filter(bar => bar.style.background.includes('accent-fg')).length
+  // Half the job: half the bars, and the one worked on now.
+  expect(Math.abs(filled - bars.length / 2)).toBeLessThanOrEqual(1)
+  expect(screen.getByRole('slider', { name: 'Position' }).getAttribute('aria-disabled')).toBe('true')
+})
+
+test('a job that is not running leaves the player of the recording as it is', async () => {
+  const client = createFixtureClient({ overrides: { getQueue: async () => queueSnapshot({ jobs: [QUEUE_JOB] }) } })
+  const { container } = render(
+    <ApiProvider client={client}><OverlayProvider><EditorPlayer transcriptId={WEEKLY_SYNC_ID} playback={createPlayback()} jobId={QUEUE_JOB.id} /></OverlayProvider></ApiProvider>,
+  )
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(container.querySelectorAll('[style*="accent-fg"]').length).toBe(0)
 })

@@ -71,6 +71,11 @@ export type MicWatch = Schemas['MicWatchResponse']
 export type JobDoneEvent = Schemas['JobDoneEvent']
 export type JobFailedEvent = Schemas['JobFailedEvent']
 export type HeartbeatEvent = Schemas['HeartbeatEvent']
+// The running job's text as Whisper makes it: from index `at`, or its whole text with reset.
+export type TextFragmentsEvent = Schemas['TextFragmentsEvent']
+export type TextFragment = Schemas['TextFragment']
+export type JobProgressState = Schemas['JobProgressState']
+export type JobWaveform = Schemas['JobWaveformResponse']
 // A row of GET /models. Alignment models carry only their id and whether they are there.
 export type ModelInfo = Schemas['TranscriptionModelInfo'] | Schemas['AlignmentModelInfo']
 export type ModelsFolder = Schemas['ModelsFolder']
@@ -79,7 +84,7 @@ export type ModelsFolder = Schemas['ModelsFolder']
 // subscribers get the rest.
 export type QueueEvent = QueueUpdate | HeartbeatEvent
 export type QueueUpdate = QueueSnapshot | JobDoneEvent | JobFailedEvent | RecordingFailedEvent | RecordingSourceLostEvent
-  | RecordingSystemSilentEvent | MicAppActiveEvent | CallEndedEvent
+  | RecordingSystemSilentEvent | MicAppActiveEvent | CallEndedEvent | TextFragmentsEvent
 
 // A known speaker that an unrecognized one may be. score is cosine similarity,
 // suggested marks the first candidate when it is close enough.
