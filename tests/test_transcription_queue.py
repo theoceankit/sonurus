@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from app.api.schemas import JobDoneEvent, JobFailedEvent, QueueSnapshot
+from app.api.schemas import JobDoneEvent, JobFailedEvent, QueueSnapshot, TextFragmentsEvent
 from app.services import transcription_queue
 from app.services.job_store import JobStore
 from app.services.transcription_queue import (
@@ -65,7 +65,7 @@ def test_a_new_empty_queue_runs_in_auto_mode(env):
     q = make(start_paused=False)
     assert q.snapshot() == {"type": "snapshot", "paused": False, "paused_by_recording": False,
                             "recording": None, "start_mode": "auto", "running_job_id": None,
-                            "step": None, "jobs": []}
+                            "step": None, "progress": None, "jobs": []}
     _add(q, recordings, "a")
     wait_for(lambda: runner.started == ["a"])
 
@@ -267,10 +267,12 @@ def test_events_match_the_models_the_new_ui_types_come_from(env):
     events = []
     q.subscribe(events.append)
     runner.outcomes["bad"] = RuntimeError("boom")
+    runner.texts["good"] = [{"start": 0.0, "end": 1.5, "text": "Hello."}]
     _add(q, recordings, "good"), _add(q, recordings, "bad")
     q.start()
-    wait_for(lambda: idle(q) and {e["type"] for e in events} >= {"job_done", "job_failed"})
-    models = {"snapshot": QueueSnapshot, "job_done": JobDoneEvent, "job_failed": JobFailedEvent}
+    wait_for(lambda: idle(q) and {e["type"] for e in events} >= {"job_done", "job_failed", "text_fragments"})
+    models = {"snapshot": QueueSnapshot, "job_done": JobDoneEvent, "job_failed": JobFailedEvent,
+              "text_fragments": TextFragmentsEvent}
     for event in events:
         # Compared whole, so a field the model lacks is caught too.
         assert models[event["type"]].model_validate(event).model_dump() == event

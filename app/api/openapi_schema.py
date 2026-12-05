@@ -7,13 +7,14 @@ from pydantic.json_schema import models_json_schema
 from app.api.main import app
 from app.api.schemas import (
     CallEndedEvent, EventsConnectedEvent, HeartbeatEvent, NoteChangedEvent, JobDoneEvent, JobFailedEvent, MicAppActiveEvent, RecordingFailedEvent,
-    RecordingSourceLostEvent, RecordingSystemSilentEvent,
+    RecordingSourceLostEvent, RecordingSystemSilentEvent, TextFragmentsEvent,
 )
 
 # WebSocket routes are not part of OpenAPI. QueueSnapshot, the other event of
 # WS /ws/queue, is already there through GET /queue.
 _QUEUE_EVENTS = (JobDoneEvent, JobFailedEvent, RecordingFailedEvent, RecordingSourceLostEvent,
-                 RecordingSystemSilentEvent, MicAppActiveEvent, CallEndedEvent, HeartbeatEvent)
+                 RecordingSystemSilentEvent, MicAppActiveEvent, CallEndedEvent, HeartbeatEvent,
+                 TextFragmentsEvent)
 # WS /ws/events (app/services/app_events.py).
 _APP_EVENTS = (EventsConnectedEvent, NoteChangedEvent)
 

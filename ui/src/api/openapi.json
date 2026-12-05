@@ -616,6 +616,37 @@
         "title": "JobFailedEvent",
         "type": "object"
       },
+      "JobProgressState": {
+        "description": "The running job: share done (0\u20261, never back), seconds since it\nstarted, about how many seconds are left (null until it can be told).",
+        "properties": {
+          "elapsed": {
+            "title": "Elapsed",
+            "type": "number"
+          },
+          "fraction": {
+            "title": "Fraction",
+            "type": "number"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          }
+        },
+        "required": [
+          "fraction",
+          "elapsed",
+          "remaining"
+        ],
+        "title": "JobProgressState",
+        "type": "object"
+      },
       "JobUpdateRequest": {
         "description": "PATCH /queue/jobs/{id}: only the fields sent are changed; language\nnull or \"auto\" = auto-detect.",
         "properties": {
@@ -668,6 +699,28 @@
           }
         },
         "title": "JobUpdateRequest",
+        "type": "object"
+      },
+      "JobWaveformResponse": {
+        "description": "GET /queue/jobs/{id}/waveform: the player's waveform of a job's audio,\nas GET /transcripts/{id}/waveform gives it, and the audio's length.",
+        "properties": {
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          },
+          "levels": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Levels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "levels",
+          "duration"
+        ],
+        "title": "JobWaveformResponse",
         "type": "object"
       },
       "LiveRecording": {
@@ -1205,6 +1258,16 @@
             "title": "Paused By Recording",
             "type": "boolean"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobProgressState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recording": {
             "anyOf": [
               {
@@ -1260,6 +1323,7 @@
           "start_mode",
           "running_job_id",
           "step",
+          "progress",
           "jobs"
         ],
         "title": "QueueSnapshot",
@@ -2223,6 +2287,81 @@
           }
         },
         "title": "SpeakerUpdateRequest",
+        "type": "object"
+      },
+      "TextFragment": {
+        "description": "Text Whisper made for a stretch of the audio, before alignment and\nspeakers: one chunk of up to 30 s, in seconds of the audio.",
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text"
+        ],
+        "title": "TextFragment",
+        "type": "object"
+      },
+      "TextFragmentsEvent": {
+        "description": "WS /ws/queue. The text of a running job as Whisper makes it: the\nfragments from index `at` of its text. With `reset` they are its whole\ntext: what a window that connects gets after the snapshot, and an empty\none when the job ends. A fragment at an index a window already has was\nin the whole text it got: it is skipped.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "fragments": {
+            "items": {
+              "$ref": "#/components/schemas/TextFragment"
+            },
+            "title": "Fragments",
+            "type": "array"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/TextOwner"
+          },
+          "reset": {
+            "title": "Reset",
+            "type": "boolean"
+          },
+          "type": {
+            "const": "text_fragments",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "owner",
+          "at",
+          "fragments",
+          "reset"
+        ],
+        "title": "TextFragmentsEvent",
+        "type": "object"
+      },
+      "TextOwner": {
+        "description": "Whose text it is: a job of the queue. (A live recording will own text\nof its own too.)",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "TextOwner",
         "type": "object"
       },
       "TranscribeAgainManyRequest": {
@@ -3568,6 +3707,66 @@
           }
         },
         "summary": "Retry Job",
+        "tags": [
+          "transcription"
+        ]
+      }
+    },
+    "/queue/jobs/{job_id}/waveform": {
+      "get": {
+        "description": "Heights for the player's waveform of a job's audio, over its whole\nlength, and that length in seconds: the player shows a running job filling\nit up. A running job works the levels out as it starts; if they are not\ncached yet, this waits for them.",
+        "operationId": "get_job_waveform_queue_jobs__job_id__waveform_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bars",
+            "required": true,
+            "schema": {
+              "maximum": 2000,
+              "minimum": 1,
+              "title": "Bars",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobWaveformResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such job, or its audio file is gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "description": "The audio could not be read"
+          }
+        },
+        "summary": "Get Job Waveform",
         "tags": [
           "transcription"
         ]

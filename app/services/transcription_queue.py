@@ -33,7 +33,14 @@ names it by transcript_id; a recording has one such job at most. Its audio
 belongs to the recording: deleting the job leaves the file.
 
 The pipeline itself is `run_job(job, on_progress, cancel_event) -> transcript
-id`; it raises PipelineCancelled once cancel_event is set.
+id`; it raises PipelineCancelled once cancel_event is set. on_progress is a
+reporter: called with each step, it also takes the share of the step done,
+Whisper's text and the job's device (_Reporter). The snapshot carries the
+running job's progress (share done, time run, time left: job_progress); its
+text goes out as text_fragments events, whole to a window that connects and
+then a chunk at a time. Neither is stored: a job that runs again starts over.
+The steps' times of a finished job are (JobStore.record_step_times), to weigh
+the steps of the next.
 """
 import threading
 import time
@@ -42,6 +49,8 @@ from pathlib import Path
 
 from app.logger import get_logger
 from app.services.audio_store import discard_owned_audio
+from app.services.job_progress import DEFAULT_WEIGHTS, JobProgress, weights_from_history
+from app.services.job_steps import KEYS, steps_of
 from app.services.job_store import JobStore
 from app.services.job_errors import job_error_code
 from app.services.pipeline_process import PipelineCancelled, PipelineInterrupted
@@ -56,6 +65,8 @@ RESUME_AFTER_RESTART_WINDOW = 300  # seconds
 # asks every few seconds while it waits.
 RESTART_LEASE = 30  # seconds
 _EDITABLE = {"title", "whisper_model", "language", "diarize"}
+# A share of a step moves the snapshot at most this often; a new step at once.
+SHARE_PUBLISH_INTERVAL = 0.5  # seconds
 
 
 class JobNotFound(Exception):
@@ -79,8 +90,9 @@ class TranscriptBusy(Exception):
 
 
 class TranscriptionQueue:
-    def __init__(self, store: JobStore, run_job, recordings_dir: str | Path):
+    def __init__(self, store: JobStore, run_job, recordings_dir: str | Path, clock=time.monotonic):
         self._store = store
+        self._clock = clock
         self._run_job = run_job
         self._recordings_dir = recordings_dir
         store.reset_running()  # interrupted by a restart: run again
@@ -96,6 +108,10 @@ class TranscriptionQueue:
         self._recording: dict | None = None
         self._running_id: str | None = None
         self._step: str | None = None
+        self._progress: JobProgress | None = None
+        self._device: str | None = None
+        self._audio_seconds: float | None = None
+        self._shared_at = 0.0
         self._cancel: threading.Event | None = None
         self._deleting: set[str] = set()
         self._delete_results: dict[str, bool] = {}
@@ -166,6 +182,9 @@ class TranscriptionQueue:
                         self._store.update(job["id"], status="running")
                         self._running_id = job["id"]
                         self._step = None
+                        self._device = self._audio_seconds = None
+                        self._progress = JobProgress(steps_of(job.get("kind", "transcribe"), job.get("diarize", True)),
+                                                     DEFAULT_WEIGHTS, now=self._clock())
                         self._cancel = threading.Event()
                         return job, True
                     if self._start_mode == "manual":
@@ -176,16 +195,8 @@ class TranscriptionQueue:
 
     def _run(self, job: dict) -> None:
         cancel = self._cancel
-
-        def on_progress(step: str) -> None:
-            if cancel.is_set():
-                raise PipelineCancelled()
-            with self._cond:
-                self._step = step
-            self._publish()
-
         try:
-            outcome = ("done", self._run_job(job, on_progress, cancel))
+            outcome = ("done", self._run_job(job, _Reporter(self, job, cancel), cancel))
         except PipelineInterrupted:
             outcome = ("interrupted",)
         except PipelineCancelled:
@@ -203,6 +214,8 @@ class TranscriptionQueue:
                 outcome = ("failed", str(exc), None, None)
 
         job_id = job["id"]
+        if outcome[0] == "done":
+            self._keep_step_times(job)
         with self._cond:
             deleting = job_id in self._deleting
             delete_result = outcome[0] != "done"
@@ -228,9 +241,86 @@ class TranscriptionQueue:
                     self._delete_results[job_id] = delete_result
                 self._running_id = None
                 self._step = None
+                self._progress = None
                 self._cancel = None
                 self._cond.notify_all()
+        # The text so far goes with the job: a window drops it.
+        self._emit(_text_event(job_id, 0, [], reset=True))
         self._publish(*events)
+
+    # ── Progress of the running job ─────────────────────────────────────────
+
+    def _on_step(self, step: str) -> None:
+        with self._cond:
+            self._step = step
+            key = KEYS.get(step)
+            self._shared_at = self._clock()
+            if self._progress is not None and key is not None:
+                self._progress.enter(key, self._shared_at)
+        self._publish()
+
+    def _on_share(self, share: float) -> None:
+        with self._cond:
+            if self._progress is None:
+                return
+            self._progress.set_share(share)
+            now = self._clock()
+            if now - self._shared_at < SHARE_PUBLISH_INTERVAL:
+                return
+            self._shared_at = now
+        self._publish()
+
+    def _on_text(self, job_id: str, fragments: list[dict]) -> None:
+        with self._cond:
+            if self._progress is None or self._running_id != job_id:
+                return
+            at = self._progress.add_fragments(fragments)
+        self._emit(_text_event(job_id, at, fragments))
+
+    def _on_meta(self, job: dict, fields: dict) -> None:
+        with self._cond:
+            if "audio_seconds" in fields:
+                self._audio_seconds = fields["audio_seconds"]
+            if "device" in fields:
+                self._device = fields["device"]
+                try:
+                    history = self._store.recent_step_times(job, self._device)
+                except Exception as exc:
+                    log.warning(f"Could not read the step times of past jobs: {exc}")
+                    history = []
+                if self._progress is not None:
+                    self._progress.weights = {step: weight for step, weight in
+                                              weights_from_history(history, DEFAULT_WEIGHTS).items()
+                                              if step in self._progress.steps}
+
+    def _keep_step_times(self, job: dict) -> None:
+        """The steps' times of a finished job, for the next; never fails it."""
+        with self._cond:
+            progress, device, seconds = self._progress, self._device, self._audio_seconds
+            if progress is None or device is None:
+                return
+            progress.finish(self._clock())
+            steps = dict(progress.durations)
+        try:
+            self._store.record_step_times(job, device, steps, audio_seconds=seconds)
+        except Exception as exc:
+            log.warning(f"Could not keep the step times of job {job['id']}: {exc}")
+
+    def _progress_state(self) -> dict | None:
+        """Under the lock."""
+        if self._progress is None or self._running_id is None:
+            return None
+        now = self._clock()
+        return {"fraction": self._progress.fraction(), "elapsed": self._progress.elapsed(now),
+                "remaining": self._progress.remaining(now)}
+
+    def text_event(self) -> dict | None:
+        """The running job's text so far, whole, as one text_fragments event:
+        what a window that connects gets after the snapshot."""
+        with self._cond:
+            if self._progress is None or self._running_id is None:
+                return None
+            return _text_event(self._running_id, 0, list(self._progress.fragments), reset=True)
 
     def _record(self, job: dict, outcome: tuple, deleting: bool) -> list[dict]:
         """Store the outcome of a job (under the lock); the events to send."""
@@ -505,6 +595,7 @@ class TranscriptionQueue:
                 "start_mode": self._start_mode,
                 "running_job_id": self._running_id,
                 "step": self._step,
+                "progress": self._progress_state(),
                 "jobs": self._store.list(),
             }
 
@@ -522,6 +613,17 @@ class TranscriptionQueue:
                     self._subscribers.remove(callback)
         return unsubscribe
 
+    def _emit(self, event: dict) -> None:
+        """One event, with no snapshot after it."""
+        with self._publish_lock:
+            with self._cond:
+                subscribers = list(self._subscribers)
+            for callback in subscribers:
+                try:
+                    callback(event)
+                except Exception as exc:
+                    log.warning(f"Queue subscriber failed: {exc}")
+
     def _publish(self, *events: dict) -> None:
         """Callbacks must be quick and must not block (they run under the
         publish lock)."""
@@ -535,3 +637,34 @@ class TranscriptionQueue:
                         callback(event)
                     except Exception as exc:
                         log.warning(f"Queue subscriber failed: {exc}")
+
+
+def _text_event(job_id: str, at: int, fragments: list[dict], reset: bool = False) -> dict:
+    """Text Whisper made for a job: `fragments` from index `at` of its text, or,
+    with reset, its whole text (a window replaces what it had)."""
+    return {"type": "text_fragments", "owner": {"job_id": job_id}, "at": at,
+            "fragments": fragments, "reset": reset}
+
+
+class _Reporter:
+    """on_progress of a running job (see make_job_runner). A step raises
+    PipelineCancelled once the job is cancelled, as on_progress always did."""
+
+    def __init__(self, queue: TranscriptionQueue, job: dict, cancel: threading.Event):
+        self._queue = queue
+        self._job = job
+        self._cancel = cancel
+
+    def __call__(self, step: str) -> None:
+        if self._cancel.is_set():
+            raise PipelineCancelled()
+        self._queue._on_step(step)
+
+    def share(self, value: float) -> None:
+        self._queue._on_share(value)
+
+    def text(self, fragments: list[dict]) -> None:
+        self._queue._on_text(self._job["id"], fragments)
+
+    def meta(self, **fields) -> None:
+        self._queue._on_meta(self._job, fields)

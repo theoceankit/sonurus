@@ -231,6 +231,13 @@ class WaveformResponse(ResponseModel):
     levels: list[float]
 
 
+class JobWaveformResponse(ResponseModel):
+    """GET /queue/jobs/{id}/waveform: the player's waveform of a job's audio,
+    as GET /transcripts/{id}/waveform gives it, and the audio's length."""
+    levels: list[float]
+    duration: float
+
+
 class UnknownSpeakerCandidates(ResponseModel):
     """GET /transcripts/{id}/speaker-candidates, per speaker without a name and
     per possible match: a speaker recognized with a low similarity, to confirm,
@@ -327,6 +334,14 @@ class LiveRecording(BaseModel):
     system: RecordingSource
 
 
+class JobProgressState(ResponseModel):
+    """The running job: share done (0…1, never back), seconds since it
+    started, about how many seconds are left (null until it can be told)."""
+    fraction: float
+    elapsed: float
+    remaining: float | None
+
+
 class QueueSnapshot(ResponseModel):
     type: Literal["snapshot"] = "snapshot"
     paused: bool
@@ -335,7 +350,35 @@ class QueueSnapshot(ResponseModel):
     start_mode: Literal["auto", "manual"]
     running_job_id: str | None
     step: str | None
+    progress: JobProgressState | None
     jobs: list[QueueJob]
+
+
+class TextFragment(BaseModel):
+    """Text Whisper made for a stretch of the audio, before alignment and
+    speakers: one chunk of up to 30 s, in seconds of the audio."""
+    start: float
+    end: float
+    text: str
+
+
+class TextOwner(BaseModel):
+    """Whose text it is: a job of the queue. (A live recording will own text
+    of its own too.)"""
+    job_id: str
+
+
+class TextFragmentsEvent(BaseModel):
+    """WS /ws/queue. The text of a running job as Whisper makes it: the
+    fragments from index `at` of its text. With `reset` they are its whole
+    text: what a window that connects gets after the snapshot, and an empty
+    one when the job ends. A fragment at an index a window already has was
+    in the whole text it got: it is skipped."""
+    type: Literal["text_fragments"]
+    owner: TextOwner
+    at: int
+    fragments: list[TextFragment]
+    reset: bool
 
 
 class JobDoneEvent(BaseModel):

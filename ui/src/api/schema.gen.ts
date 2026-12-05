@@ -438,6 +438,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/queue/jobs/{job_id}/waveform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Waveform
+         * @description Heights for the player's waveform of a job's audio, over its whole
+         *     length, and that length in seconds: the player shows a running job filling
+         *     it up. A running job works the levels out as it starts; if they are not
+         *     cached yet, this waits for them.
+         */
+        get: operations["get_job_waveform_queue_jobs__job_id__waveform_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queue/order": {
         parameters: {
             query?: never;
@@ -1417,6 +1440,19 @@ export interface components {
             type: "job_failed";
         };
         /**
+         * JobProgressState
+         * @description The running job: share done (0…1, never back), seconds since it
+         *     started, about how many seconds are left (null until it can be told).
+         */
+        JobProgressState: {
+            /** Elapsed */
+            elapsed: number;
+            /** Fraction */
+            fraction: number;
+            /** Remaining */
+            remaining: number | null;
+        };
+        /**
          * JobUpdateRequest
          * @description PATCH /queue/jobs/{id}: only the fields sent are changed; language
          *     null or "auto" = auto-detect.
@@ -1430,6 +1466,17 @@ export interface components {
             title?: string | null;
             /** Whisper Model */
             whisper_model?: string | null;
+        };
+        /**
+         * JobWaveformResponse
+         * @description GET /queue/jobs/{id}/waveform: the player's waveform of a job's audio,
+         *     as GET /transcripts/{id}/waveform gives it, and the audio's length.
+         */
+        JobWaveformResponse: {
+            /** Duration */
+            duration: number;
+            /** Levels */
+            levels: number[];
         };
         /**
          * LiveRecording
@@ -1642,6 +1689,7 @@ export interface components {
             paused: boolean;
             /** Paused By Recording */
             paused_by_recording: boolean;
+            progress: components["schemas"]["JobProgressState"] | null;
             recording: components["schemas"]["LiveRecording"] | null;
             /** Running Job Id */
             running_job_id: string | null;
@@ -2046,6 +2094,50 @@ export interface components {
             handle?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * TextFragment
+         * @description Text Whisper made for a stretch of the audio, before alignment and
+         *     speakers: one chunk of up to 30 s, in seconds of the audio.
+         */
+        TextFragment: {
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * TextFragmentsEvent
+         * @description WS /ws/queue. The text of a running job as Whisper makes it: the
+         *     fragments from index `at` of its text. With `reset` they are its whole
+         *     text: what a window that connects gets after the snapshot, and an empty
+         *     one when the job ends. A fragment at an index a window already has was
+         *     in the whole text it got: it is skipped.
+         */
+        TextFragmentsEvent: {
+            /** At */
+            at: number;
+            /** Fragments */
+            fragments: components["schemas"]["TextFragment"][];
+            owner: components["schemas"]["TextOwner"];
+            /** Reset */
+            reset: boolean;
+            /**
+             * Type
+             * @constant
+             */
+            type: "text_fragments";
+        };
+        /**
+         * TextOwner
+         * @description Whose text it is: a job of the queue. (A live recording will own text
+         *     of its own too.)
+         */
+        TextOwner: {
+            /** Job Id */
+            job_id: string;
         };
         /**
          * TranscribeAgainManyRequest
@@ -2982,6 +3074,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_job_waveform_queue_jobs__job_id__waveform_get: {
+        parameters: {
+            query: {
+                bars: number;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobWaveformResponse"];
+                };
+            };
+            /** @description No such job, or its audio file is gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The audio could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

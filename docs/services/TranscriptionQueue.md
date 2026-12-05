@@ -71,9 +71,24 @@ Nothing after the save fails the job: a failure in steps 6 or 7 is logged, the o
 
 ---
 
+## Progress of the running job
+
+`on_progress`, which the queue hands to `run_job`, is a reporter (`_Reporter`): called with a step as before (it raises `PipelineCancelled` once the job is cancelled), it also takes `share(value)`, `text(fragments)` and `meta(device=…, audio_seconds=…)` ([Pipeline Process](PipelineProcess.md)). The queue keeps a `JobProgress` (`app/services/job_progress.py`) for the running job, from the moment it starts:
+
+- **Share done.** The job's steps (`job_steps.steps_of(kind, diarize)`: `load`, `transcribe`, `align`, `diarize`, `voices`, `build`, `save`; a job without speakers has no `diarize` and `voices`, one identifying speakers no `transcribe`) each count by a weight; the steps before the current one count whole, the current one by its share. A skipped step (no speech) counts as done. The share never goes back.
+- **Weights.** Once `run_job` says the device, the weights are the median shares of each step over the last 10 finished jobs of the same kind, device, Whisper model and diarize (`JobStore.recent_step_times()`); a step none of them ran, and every step before there are any, keeps its share of `DEFAULT_WEIGHTS` (measured on a GPU and on a CPU: diarization is the slow part on the CPU).
+- **Time.** `elapsed` runs from the start of the job; a job that is paused or cancelled starts over, and so does its time. `remaining` is null before the job is 5 % done and 20 s in (the models load first, whatever the audio's length); then it is the rest at the pace so far. It counts down by itself, drops at once when the pace says less, and rises only when the pace says more by a minute or more, so it does not jump up and down.
+- **Text.** Whisper's text as it comes is kept in order and sent as `text_fragments` events (with no snapshot after them); `text_event()` gives the whole text so far, which `WS /ws/queue` sends a window that connects. When the job ends — done, failed, paused, cancelled, deleted — its text and progress go, and an empty `text_fragments` with `reset` says so. Nothing of it is stored.
+- **Snapshot.** `progress` is `{fraction, elapsed, remaining}` of the running job, null otherwise. A new step publishes a snapshot at once; a share within a step at most every `SHARE_PUBLISH_INTERVAL` (0.5 s).
+- **Steps' times.** After a job is done (its transcript saved), the seconds of each step it ran go to `job_step_times` with its kind, device, Whisper model, diarize and the length of its audio (`JobStore.record_step_times()`; the newest 200 jobs are kept). A failure there is logged and never fails the job. A job that did not finish keeps nothing.
+
+The queue's clock is `time.monotonic`; tests pass one of their own.
+
+---
+
 ## Events
 
-`subscribe(callback)` delivers, after every change, a `snapshot` (the same shape as `GET /queue`) and the `job_done` / `job_failed` events. Snapshots are built and delivered under one lock, so a subscriber never gets an older snapshot after a newer one. Callbacks must be quick; `WS /ws/queue` hands them to the event loop with `call_soon_threadsafe`.
+`subscribe(callback)` delivers, after every change, a `snapshot` (the same shape as `GET /queue`) and the `job_done` / `job_failed` events, and the running job's `text_fragments` (see above). Snapshots are built and delivered under one lock, so a subscriber never gets an older snapshot after a newer one. Callbacks must be quick; `WS /ws/queue` hands them to the event loop with `call_soon_threadsafe`.
 
 ---
 
@@ -83,5 +98,6 @@ Tables in the same database file as transcripts (`DB_PATH`), made by `app/db/mig
 
 - `transcription_jobs` (`id` TEXT PK, `position`, `audio_path`, `title`, `whisper_model`, `language`, `status` `waiting`/`running`/`failed`, `error`, `error_code`, `error_language`, `created_at`, `diarize`, `kind`, `transcript_id`) — ordered by `position`.
 - `transcription_queue_settings` (`key` PK, `value`) — `start_mode`, `resume_after_restart`.
+- `job_step_times` (`job_id` TEXT PK, `kind`, `device`, `whisper_model`, `diarize`, `audio_seconds`, `steps` JSON `{step: seconds}`, `finished_at`) — the newest 200 finished jobs ([Progress](#progress-of-the-running-job)).
 
 Whether the queue is paused and which job runs are not stored.
