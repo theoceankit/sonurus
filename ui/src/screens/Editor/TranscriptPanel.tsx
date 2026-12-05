@@ -35,7 +35,8 @@ import { useTextSelection } from './useTextSelection'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { useIdentifySpeakersAction } from './identify-speakers'
 import { jobHoldsRecording } from '../Queue/queue'
-import { TRANSCRIBING_STEP } from '../Queue/progress'
+import { JobStep } from '../Queue/JobStep'
+import { elapsedText, TRANSCRIBING_STEP, useElapsed } from '../Queue/progress'
 import { useStickToBottom } from '../Queue/stick-to-bottom'
 import { TranscribeAgain } from './TranscribeAgainDialog'
 import { TranscriptJobNotice } from './TranscriptJobNotice'
@@ -139,6 +140,12 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const queue = useQueue().data
   const again = job?.kind === 'transcribe_again' && queue?.running_job_id === job.id
   const newText = useJobText(again ? job.id : null)
+  // The bar at the top says what the running job is doing, as its line does above.
+  const jobRuns = !!job && queue?.running_job_id === job.id
+  const elapsed = useElapsed(jobRuns ? queue.progress : null)
+  const jobStatus = jobRuns
+    ? <JobStep step={queue.step || 'Starting…'} elapsed={elapsed === null ? null : elapsedText(elapsed)} />
+    : undefined
   const [againOpen, setAgainOpen] = useState(false)
 
   // Highlights
@@ -366,7 +373,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
           )}
         </div>
       </div>
-      {stuck && <TranscriptHeader sticky title={title} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
+      {stuck && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
       <TranscribeAgain recordings={[{ id: transcriptId, title }]} open={againOpen} onClose={() => setAgainOpen(false)} />
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}

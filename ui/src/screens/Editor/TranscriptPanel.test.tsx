@@ -785,6 +785,30 @@ describe('scrolling', () => {
     expect(screen.getAllByRole('button', { name: 'Pin' })).toHaveLength(1)
   })
 
+  test('the sticky header of a recording whose job runs says its step and how long it has run', async () => {
+    const job = { ...QUEUE_JOB, kind: 'identify_speakers' as const, transcript_id: WEEKLY_SYNC_ID, status: 'running' as const }
+    setup({
+      overrides: {
+        getQueue: async () => queueSnapshot({
+          running_job_id: job.id, step: 'Identifying speakers…', progress: { fraction: 0.6, elapsed: 72, remaining: 40 }, jobs: [job],
+        }),
+      },
+    })
+    await text(FIRST)
+    fireEvent.scroll(scrollArea(), { target: { scrollTop: 300 } })
+    const bar = await screen.findByText('1m 12s')
+    expect(bar.closest('header')!.textContent).toContain('Identifying speakers…')
+  })
+
+  test('the sticky header of a recording waiting in the queue says nothing more', async () => {
+    const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID }
+    setup({ overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
+    await text(FIRST)
+    fireEvent.scroll(scrollArea(), { target: { scrollTop: 300 } })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(screen.queryByText(/^\d+m \d+s$/)).toBeNull()
+  })
+
   test('new data keeps the place: the list is not rebuilt', async () => {
     const { client } = setup()
     const row = await text(MARK_FIRST)

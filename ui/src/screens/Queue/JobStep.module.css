@@ -1,0 +1,15 @@
+.jobStep {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  white-space: nowrap;
+}
+
+.step {
+  --shimmer-color: var(--color-text-secondary);
+}
+
+/* Digits of one width, so the line keeps still as the time runs. */
+.elapsed {
+  font-variant-numeric: tabular-nums;
+}

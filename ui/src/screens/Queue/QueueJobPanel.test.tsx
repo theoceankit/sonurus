@@ -39,7 +39,7 @@ const text = (fragments: string[], at = 0, reset = false) => ({
 
 test('the running job says how long it has run, after its step', async () => {
   await setup()
-  expect(screen.getByText('01:10')).toBeTruthy()
+  expect(screen.getByText('1m 10s')).toBeTruthy()
 })
 
 test('the running job counts its time on between snapshots', async () => {
@@ -47,7 +47,7 @@ test('the running job counts its time on between snapshots', async () => {
   try {
     await setup()
     await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
-    expect(screen.getByText('01:13')).toBeTruthy()
+    expect(screen.getByText('1m 13s')).toBeTruthy()
   } finally {
     vi.useRealTimers()
   }
@@ -78,6 +78,6 @@ test('once Whisper is done the text stands and only the step changes', async () 
 
 test('a waiting job has neither time nor text', async () => {
   await setup(queueSnapshot({ jobs: [QUEUE_JOB] }))
-  expect(screen.queryByText(/^\d\d:\d\d$/)).toBeNull()
+  expect(screen.queryByText(/^\d+m \d+s$/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Speaker not known yet' })).toBeNull()
 })

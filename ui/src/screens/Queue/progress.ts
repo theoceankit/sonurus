@@ -22,6 +22,15 @@ export function remainingSpoken(seconds: number | null | undefined): string | nu
   return seconds < 60 ? 'less than a minute left' : `about ${remainingShort(seconds)} left`
 }
 
+// How long the running job has run, after its step, as a person would say it: 4s,
+// 1m 12s, 1h 4m.
+export function elapsedText(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds))
+  if (whole < 60) return `${whole}s`
+  if (whole < 3600) return `${Math.floor(whole / 60)}m ${whole % 60}s`
+  return `${Math.floor(whole / 3600)}h ${Math.floor((whole % 3600) / 60)}m`
+}
+
 // How long the running job has run, in seconds, counting on between snapshots: a step
 // that reports no share, such as loading the models, sends none for a while.
 export function useElapsed(progress: JobProgressState | null | undefined): number | null {
