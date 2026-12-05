@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { Waveform, type WaveformBar } from './Waveform'
+import css from './Waveform.module.css?raw'
 
 const bars = (container: HTMLElement) => [...container.firstElementChild!.children] as HTMLElement[]
 const colors = (container: HTMLElement) => bars(container).map(bar => bar.style.background)
@@ -55,22 +56,17 @@ test('large: the bars of one speaker are their middle tone and the rest pauses, 
   ])
 })
 
-test('a running job fills the waveform from the left, to the point, not by whole bars', () => {
+test('a running job fills the bars its share has reached, and the one worked on now breathes', () => {
   const { container } = render(<Waveform progress={0} heights={[1, 1, 1, 1]} processed={0.4} />)
-  const root = container.firstElementChild as HTMLElement
-  const fill = root.querySelector<HTMLElement>('[data-processed]')!
-  // The filled layer: the same bars in the accent, cut at 40 %.
-  expect(fill.style.getPropertyValue('--processed')).toBe('40%')
-  expect([...fill.children].every(bar => (bar as HTMLElement).style.background === 'var(--color-accent-fg)')).toBe(true)
-  // Under it the bars are grey; the one worked on now breathes in the accent.
-  const under = [...root.children].filter(child => !child.hasAttribute('data-processed')) as HTMLElement[]
-  expect(under.map(bar => bar.style.background)).toEqual([
-    'var(--color-border-default)', 'var(--color-accent-fg)', 'var(--color-border-default)', 'var(--color-border-default)',
+  // 40 %: the first two bars reached, the third worked on now, the last still grey.
+  expect(colors(container)).toEqual([
+    'var(--color-accent-fg)', 'var(--color-accent-fg)', 'var(--color-accent-fg)', 'var(--color-border-default)',
   ])
-  expect(under[1].className).toMatch(/front/)
+  expect(bars(container)[2].className).toMatch(/front/)
+  expect(bars(container)[1].className).not.toMatch(/front/)
 })
 
-test('without a job there is no filled layer', () => {
-  const { container } = render(<Waveform progress={0.5} heights={[1, 1]} />)
-  expect(container.querySelector('[data-processed]')).toBeNull()
+test('a bar the share reaches turns to the accent softly', () => {
+  expect(css).toMatch(/\.processed \.bar \{\s*transition: background-color var\(--duration-fill\)/)
 })
+

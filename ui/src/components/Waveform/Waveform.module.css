@@ -34,17 +34,15 @@
   width: var(--size-waveform-bar-small);
 }
 
-/* A running job's share done: the same bars in the accent over the grey ones, cut
-   at the point reached, so the fill moves across a bar as well. */
-.processed {
-  position: relative;
+/* A running job's share done: a bar the share reaches turns to the accent softly. */
+.processed .bar {
+  transition: background-color var(--duration-fill) var(--ease-pulse);
 }
 
-/* --processed: the share done, as a percentage of the width. */
-.fill {
-  position: absolute;
-  inset: 0;
-  clip-path: inset(0 calc(100% - var(--processed)) 0 0);
+@media (prefers-reduced-motion: reduce) {
+  .processed .bar {
+    transition: none;
+  }
 }
 
 /* The bar a running job works on now, breathing. */
