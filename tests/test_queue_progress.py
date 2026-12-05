@@ -228,3 +228,26 @@ def test_a_failing_history_never_fails_the_job(env, monkeypatch):
     steps.finish(42)
     wait_for(lambda: any(e["type"] == "job_done" for e in events))
     assert [e["transcript_id"] for e in events if e["type"] == "job_done"] == [42]
+
+
+def test_while_the_models_load_the_snapshot_goes_out_by_the_clock(env):
+    q, store, steps, clock, events, job = env
+    _start(q, steps)
+    steps.do(("step", "Loading models…"))
+    _settle(steps, 1)
+    clock.now += 3
+    before = len(events)
+    wait_for(lambda: len(events) > before + 1, timeout=3)
+    progress = events[-1]["progress"]
+    assert progress["fraction"] == pytest.approx(DEFAULT_WEIGHTS["load"] * 0.5 / sum(DEFAULT_WEIGHTS.values()))
+
+
+def test_no_snapshots_by_the_clock_while_a_step_reports_its_share(env):
+    q, store, steps, clock, events, job = env
+    _start(q, steps)
+    steps.do(("step", "Transcribing audio…"))
+    _settle(steps, 1)
+    before = len(events)
+    import time
+    time.sleep(1.2)
+    assert len(events) == before

@@ -49,7 +49,9 @@ from pathlib import Path
 
 from app.logger import get_logger
 from app.services.audio_store import discard_owned_audio
-from app.services.job_progress import DEFAULT_WEIGHTS, JobProgress, default_weights, weights_from_history
+from app.services.job_progress import (
+    DEFAULT_WEIGHTS, TIMED_STEPS, JobProgress, default_weights, expected_seconds, weights_from_history,
+)
 from app.services.job_steps import KEYS, steps_of
 from app.services.job_store import JobStore
 from app.services.job_errors import job_error_code
@@ -130,6 +132,19 @@ class TranscriptionQueue:
     def start_worker(self) -> None:
         self._thread = threading.Thread(target=self._work, name="transcription-queue", daemon=True)
         self._thread.start()
+        threading.Thread(target=self._tick, name="transcription-queue-tick", daemon=True).start()
+
+    def _tick(self) -> None:
+        """A step that reports no share (loading the models) fills by the clock:
+        its snapshot goes out every SHARE_PUBLISH_INTERVAL meanwhile."""
+        while True:
+            with self._cond:
+                if self._stopping:
+                    return
+                timed = self._progress is not None and self._progress.step in TIMED_STEPS
+            if timed:
+                self._publish()
+            time.sleep(SHARE_PUBLISH_INTERVAL)
 
     def stop_worker(self, timeout: float = 10) -> None:
         """Stop the worker; a running job is interrupted and stays in the queue."""
@@ -289,6 +304,7 @@ class TranscriptionQueue:
                     log.warning(f"Could not read the step times of past jobs: {exc}")
                     history = []
                 if self._progress is not None:
+                    self._progress.expected = expected_seconds(history)
                     self._progress.weights = {step: weight for step, weight in
                                               weights_from_history(history, default_weights(self._device)).items()
                                               if step in self._progress.steps}
@@ -311,7 +327,7 @@ class TranscriptionQueue:
         if self._progress is None or self._running_id is None:
             return None
         now = self._clock()
-        return {"fraction": self._progress.fraction(), "elapsed": self._progress.elapsed(now),
+        return {"fraction": self._progress.fraction(now), "elapsed": self._progress.elapsed(now),
                 "remaining": self._progress.remaining(now)}
 
     def text_event(self) -> dict | None:

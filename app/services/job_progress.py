@@ -41,6 +41,13 @@ def default_weights(device: str | None) -> dict[str, float]:
     return {"cuda": GPU_WEIGHTS, "cpu": CPU_WEIGHTS}.get(device or "", DEFAULT_WEIGHTS)
 
 
+# Steps that report no share of their own fill by the time they usually take
+# (expected_seconds), never further than TIME_SHARE_CAP: loading the models is a
+# tenth of a short job on a GPU, and the fill would stand still through it.
+TIMED_STEPS = ("load", "build", "save")
+DEFAULT_SECONDS = {"load": 6.0, "build": 0.5, "save": 0.5}
+TIME_SHARE_CAP = 0.9
+
 # No estimate before the job is this far, nor this many seconds in: the models
 # load at the start, whatever the length of the audio.
 MIN_FRACTION = 0.05
@@ -61,6 +68,8 @@ class JobProgress:
         self.fragments: list[dict] = []
         self._step_started = now
         self._shown: tuple[float, float] | None = None   # (seconds left, at what time)
+        # How long the steps that report no share usually take (expected_seconds()).
+        self.expected: dict[str, float] = dict(DEFAULT_SECONDS)
 
     def enter(self, step: str, now: float) -> None:
         """The job is on `step` from `now`. The step it was on is done."""
@@ -83,12 +92,18 @@ class JobProgress:
         if self.step is not None:
             self.durations[self.step] = self.durations.get(self.step, 0.0) + now - self._step_started
 
-    def fraction(self) -> float:
+    def fraction(self, now: float | None = None) -> float:
+        """The share of the job done; given the time, a step that reports no share
+        counts by the time it usually takes."""
         total = sum(self.weights.values())
         if self.step is None or total <= 0:
             return 0.0
         index = self.steps.index(self.step)
-        done = sum(self.weights[s] for s in self.steps[:index]) + self.weights[self.step] * self.share
+        share = self.share
+        seconds = self.expected.get(self.step)
+        if now is not None and self.step in TIMED_STEPS and seconds:
+            share = max(share, min(TIME_SHARE_CAP, (now - self._step_started) / seconds))
+        done = sum(self.weights[s] for s in self.steps[:index]) + self.weights[self.step] * share
         return min(1.0, done / total)
 
     def elapsed(self, now: float) -> float:
@@ -96,7 +111,7 @@ class JobProgress:
 
     def remaining(self, now: float) -> float | None:
         """About how many seconds are left, or None while it cannot be told."""
-        fraction, elapsed = self.fraction(), self.elapsed(now)
+        fraction, elapsed = self.fraction(now), self.elapsed(now)
         if fraction < MIN_FRACTION or elapsed < MIN_SECONDS:
             return None
         pace = elapsed * (1 - fraction) / fraction
@@ -113,6 +128,17 @@ class JobProgress:
         at = len(self.fragments)
         self.fragments.extend(fragments)
         return at
+
+
+def expected_seconds(history: list[dict[str, float]]) -> dict[str, float]:
+    """How long each step that reports no share usually takes: the median over
+    past jobs (one dict of seconds per job), or DEFAULT_SECONDS."""
+    expected = dict(DEFAULT_SECONDS)
+    for step in TIMED_STEPS:
+        seconds = [job[step] for job in history if job.get(step)]
+        if seconds:
+            expected[step] = median(seconds)
+    return expected
 
 
 def weights_from_history(history: list[dict[str, float]], defaults: dict[str, float]) -> dict[str, float]:

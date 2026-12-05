@@ -3,7 +3,8 @@ how long is left, and the weights of its steps."""
 import pytest
 
 from app.services.job_progress import (
-    CPU_WEIGHTS, DEFAULT_WEIGHTS, GPU_WEIGHTS, JobProgress, default_weights, weights_from_history,
+    CPU_WEIGHTS, DEFAULT_SECONDS, DEFAULT_WEIGHTS, GPU_WEIGHTS, TIME_SHARE_CAP, JobProgress, default_weights,
+    expected_seconds, weights_from_history,
 )
 from app.services.job_steps import steps_of
 
@@ -177,3 +178,36 @@ def test_the_defaults_follow_the_device():
     assert default_weights(None) == DEFAULT_WEIGHTS
     # Diarization is the slow part on the CPU.
     assert CPU_WEIGHTS["diarize"] > GPU_WEIGHTS["diarize"]
+
+
+# ── Steps that report no share ──────────────────────────────────────────────
+
+def test_loading_the_models_fills_by_the_time_it_usually_takes():
+    p = progress()
+    p.expected = {"load": 6.0}
+    p.enter("load", 100)
+    assert p.fraction(now=103) == pytest.approx(0.5 / 4)
+    # Never all of it by the clock alone: the next step says it is done.
+    assert p.fraction(now=200) == pytest.approx(TIME_SHARE_CAP / 4)
+
+
+def test_a_step_that_reports_its_share_is_not_filled_by_the_clock():
+    p = progress()
+    p.expected = {"transcribe": 10.0}
+    p.enter("transcribe", 100)
+    assert p.fraction(now=105) == 0.25
+    p.set_share(0.2)
+    assert p.fraction(now=105) == pytest.approx(1.2 / 4)
+
+
+def test_without_a_time_the_fraction_is_what_was_reported():
+    p = progress()
+    p.expected = {"load": 6.0}
+    p.enter("load", 100)
+    assert p.fraction() == 0
+
+
+def test_the_usual_times_of_steps_that_report_no_share():
+    history = [{"load": 6, "transcribe": 20}, {"load": 4, "transcribe": 30}, {"load": 5, "transcribe": 25}]
+    assert expected_seconds(history) == {**DEFAULT_SECONDS, "load": 5}
+    assert expected_seconds([]) == DEFAULT_SECONDS

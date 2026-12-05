@@ -9,7 +9,7 @@ import type { JobProgressState } from '../../api/types'
 // snapshot comes at least that often while a step reports its share.
 export const AHEAD_SECONDS = 6
 // How quickly the fill closes on where it should be (seconds to cover about two thirds).
-export const EASE_SECONDS = 0.35
+export const EASE_SECONDS = 0.8
 // The fill is drawn this often at most: smooth to the eye, light while the models work.
 const FRAME_MS = 1000 / 30
 

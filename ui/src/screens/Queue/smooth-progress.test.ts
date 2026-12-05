@@ -24,7 +24,7 @@ test('it eases to the target and never goes back', () => {
   for (let i = 0; i < 10; i++) shown = step(shown, 0.5, 16)
   expect(shown).toBeGreaterThan(0.4)
   expect(shown).toBeLessThan(0.5)
-  for (let i = 0; i < 200; i++) shown = step(shown, 0.5, 16)
+  for (let i = 0; i < 600; i++) shown = step(shown, 0.5, 16)
   expect(shown).toBe(0.5)
   // A share lower than what is shown (the fill went ahead): it waits.
   expect(step(0.5, 0.45, 16)).toBe(0.5)
