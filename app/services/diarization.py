@@ -20,8 +20,11 @@ def to_frame(annotation) -> pd.DataFrame:
 
 
 # pyannote reports two steps, each counted from zero: segmentation, then the
-# embeddings of its speakers. As shares of the whole, as whisperx maps them.
-_STEP_SHARES = {"segmentation": (0.0, 0.5), "embeddings": (0.5, 0.99)}
+# embeddings of its speakers. As shares of the whole by the time they take:
+# segmentation is done in a second or two, the embeddings take the rest (a
+# 38-minute meeting on a GPU, a 3-minute one on the CPU). whisperx's own halves
+# made the share jump and the time left run out early.
+_STEP_SHARES = {"segmentation": (0.0, 0.1), "embeddings": (0.1, 0.99)}
 
 
 def progress_hook(on_share):

@@ -7,24 +7,39 @@ per running job, under its lock, and passes the time in.
 The share done counts the job's steps (job_steps.steps_of) with weights: how
 much of a whole job each step takes. They come from the steps' times of the
 last jobs of the same kind on the same device and model (weights_from_history),
-or DEFAULT_WEIGHTS before there are any.
+or the device's default_weights() before there are any.
 """
 from statistics import median
 
-# The steps of a 10-minute meeting with large-v3 on a GPU (RTX 4060: 6, 22,
-# 5.5, 17.6, 0.6 s) and of a 3-minute one on the CPU (5.6, 44.5, 9.2, 68.7,
-# 1.9 s), each as shares of its job, averaged. Diarization is the slow part on
-# the CPU. Only the first jobs on a machine use them: then its own history
-# takes over.
-DEFAULT_WEIGHTS = {
-    "load": 0.078,
-    "transcribe": 0.376,
-    "align": 0.087,
-    "diarize": 0.427,
-    "voices": 0.013,
-    "build": 0.012,
-    "save": 0.007,
+# Shares of a job each step takes, before this machine has a history of its own:
+# measured with large-v3 on a 10- and a 38-minute meeting on a GPU (RTX 4060) and a
+# 3-minute one on the CPU. Diarization is the slow part on the CPU. DEFAULT_WEIGHTS,
+# their average, holds until the job says its device.
+GPU_WEIGHTS = {
+    "load": 0.08,
+    "transcribe": 0.43,
+    "align": 0.10,
+    "diarize": 0.36,
+    "voices": 0.015,
+    "build": 0.01,
+    "save": 0.005,
 }
+CPU_WEIGHTS = {
+    "load": 0.04,
+    "transcribe": 0.34,
+    "align": 0.07,
+    "diarize": 0.53,
+    "voices": 0.015,
+    "build": 0.01,
+    "save": 0.005,
+}
+DEFAULT_WEIGHTS = {step: (GPU_WEIGHTS[step] + CPU_WEIGHTS[step]) / 2 for step in GPU_WEIGHTS}
+
+
+def default_weights(device: str | None) -> dict[str, float]:
+    """The weights of a job on this device before there is a history."""
+    return {"cuda": GPU_WEIGHTS, "cpu": CPU_WEIGHTS}.get(device or "", DEFAULT_WEIGHTS)
+
 
 # No estimate before the job is this far, nor this many seconds in: the models
 # load at the start, whatever the length of the audio.

@@ -49,7 +49,7 @@ from pathlib import Path
 
 from app.logger import get_logger
 from app.services.audio_store import discard_owned_audio
-from app.services.job_progress import DEFAULT_WEIGHTS, JobProgress, weights_from_history
+from app.services.job_progress import DEFAULT_WEIGHTS, JobProgress, default_weights, weights_from_history
 from app.services.job_steps import KEYS, steps_of
 from app.services.job_store import JobStore
 from app.services.job_errors import job_error_code
@@ -290,7 +290,7 @@ class TranscriptionQueue:
                     history = []
                 if self._progress is not None:
                     self._progress.weights = {step: weight for step, weight in
-                                              weights_from_history(history, DEFAULT_WEIGHTS).items()
+                                              weights_from_history(history, default_weights(self._device)).items()
                                               if step in self._progress.steps}
 
     def _keep_step_times(self, job: dict) -> None:

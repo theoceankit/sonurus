@@ -2,7 +2,9 @@
 how long is left, and the weights of its steps."""
 import pytest
 
-from app.services.job_progress import DEFAULT_WEIGHTS, JobProgress, weights_from_history
+from app.services.job_progress import (
+    CPU_WEIGHTS, DEFAULT_WEIGHTS, GPU_WEIGHTS, JobProgress, default_weights, weights_from_history,
+)
 from app.services.job_steps import steps_of
 
 STEPS = ["load", "transcribe", "align", "build"]
@@ -168,3 +170,10 @@ def test_every_step_of_every_kind_has_a_default_weight():
         for diarize in (True, False):
             for step in steps_of(kind, diarize):
                 assert DEFAULT_WEIGHTS[step] > 0
+
+
+def test_the_defaults_follow_the_device():
+    assert default_weights("cuda") == GPU_WEIGHTS and default_weights("cpu") == CPU_WEIGHTS
+    assert default_weights(None) == DEFAULT_WEIGHTS
+    # Diarization is the slow part on the CPU.
+    assert CPU_WEIGHTS["diarize"] > GPU_WEIGHTS["diarize"]

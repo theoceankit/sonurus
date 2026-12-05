@@ -195,6 +195,18 @@ def test_a_job_that_did_not_finish_keeps_no_times(env):
     assert store.recent_step_times(job, "cuda") == []
 
 
+def test_before_any_history_the_device_weighs_the_steps(env):
+    from app.services.job_progress import CPU_WEIGHTS
+    q, store, steps, clock, events, job = env
+    _start(q, steps)
+    steps.do(("meta", {"device": "cpu"}))
+    steps.do(("step", "Aligning words…"))
+    _settle(steps, 1)
+    weights = CPU_WEIGHTS
+    expected = (weights["load"] + weights["transcribe"]) / sum(weights.values())
+    assert q.snapshot()["progress"]["fraction"] == pytest.approx(expected)
+
+
 def test_past_jobs_on_the_device_weigh_the_steps(env):
     q, store, steps, clock, events, job = env
     for i in range(3):

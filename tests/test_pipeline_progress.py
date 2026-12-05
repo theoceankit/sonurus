@@ -151,7 +151,8 @@ def test_the_diarization_hook_maps_both_steps_onto_one_share():
     hook("embeddings", None, total=4, completed=0)     # same as before: not sent
     hook("embeddings", None, total=4, completed=2)
     hook("embeddings", None, total=None, completed=None)
-    assert shares == pytest.approx([0.25, 0.5, 0.745])
+    # Segmentation is quick: a tenth of the whole; the speakers' embeddings the rest.
+    assert shares == pytest.approx([0.05, 0.1, 0.545])
 
 
 def test_diarize_hands_the_hook_to_pyannote_only_when_asked():
