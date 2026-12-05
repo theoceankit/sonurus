@@ -5,7 +5,9 @@ import { Avatar } from '../Avatar/Avatar'
 import styles from './TurnHeader.module.css'
 
 export interface TurnHeaderSpeaker {
-  kind: 'named' | 'unknown' | 'unassigned'
+  // pending: not worked out yet, as while a job runs; the avatar and the name are
+  // skeletons where the speaker will be.
+  kind: 'named' | 'unknown' | 'unassigned' | 'pending'
   name: string
   color: SpeakerColor
   // A named speaker's photo.
@@ -36,12 +38,22 @@ export function TurnHeader({ speaker, time, open, onOpenMenu, onSeek, className,
         aria-haspopup={onOpenMenu ? 'dialog' : undefined}
         aria-expanded={onOpenMenu ? (open ?? false) : undefined}
         aria-disabled={onOpenMenu ? undefined : true}
+        aria-label={speaker.kind === 'pending' ? 'Speaker not known yet' : undefined}
         onClick={event => onOpenMenu?.(event.currentTarget)}
       >
-        {speaker.kind === 'named'
-          ? <Avatar size="small" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
-          : <Avatar size="small" kind={speaker.kind} aria-hidden />}
-        <span className={styles.label}>{speaker.name}</span>
+        {speaker.kind === 'pending' ? (
+          <>
+            <span className={styles.avatarSkeleton} />
+            <span className={styles.nameSkeleton} />
+          </>
+        ) : (
+          <>
+            {speaker.kind === 'named'
+              ? <Avatar size="small" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
+              : <Avatar size="small" kind={speaker.kind} aria-hidden />}
+            <span className={styles.label}>{speaker.name}</span>
+          </>
+        )}
       </button>
       <button type="button" tabIndex={-1} data-nav="" className={styles.time} aria-label={`Go to ${time}`} onClick={onSeek}><span className={styles.timeText}>{time}</span></button>
     </div>

@@ -361,6 +361,8 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
     else openRecording(recordingId)
   }, [queue.data, showJob, openRecording])
   const selectedQueueRow = jobId ?? queue.data?.jobs.find(job => job.transcript_id !== null && job.transcript_id === selectedId)?.id ?? null
+  // The job the centre shows, picked or of the open recording: the player follows it while it runs.
+  const centreJobId = jobId ?? (selectedId === null ? null : selectedQueueRow)
   const listOrder = useMemo(() => sections.flatMap(section => section.recordings.map(recording => recording.id)), [sections])
   const selectedIds = picked === null ? undefined : stillListed(listOrder, picked)
   // Back to the open one alone is no selection of its own: Escape then closes it.
@@ -485,7 +487,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
             onResizeCancel={() => showInspectorWidth(inspectorWidth)}
           />
         )}
-        <section aria-label="Player" className={cx(styles.panel, styles.player)}>{player ?? <EditorPlayer transcriptId={shownId} playback={playback} highlight={highlight} />}</section>
+        <section aria-label="Player" className={cx(styles.panel, styles.player)}>{player ?? <EditorPlayer transcriptId={shownId} playback={playback} highlight={highlight} jobId={centreJobId} />}</section>
       </div>
       {speakerDialog.value && (
         <SpeakerDialogs

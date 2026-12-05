@@ -8,6 +8,7 @@ const SPEAKERS: Record<string, TurnHeaderSpeaker> = {
   Named: { kind: 'named', name: 'Mark Ellis', color: 1 },
   Unknown: { kind: 'unknown', name: 'Unknown speaker 1', color: 6 },
   Unassigned: { kind: 'unassigned', name: 'Unassigned', color: 6 },
+  Pending: { kind: 'pending', name: '', color: 6 },
   'Long name': { kind: 'named', name: 'Alexandra Konstantinopolskaya-Vandenberghe of the Very Long Name', color: 3 },
 }
 
@@ -37,6 +38,8 @@ export const Named: Story = {}
 export const Unknown: Story = { args: { speaker: SPEAKERS.Unknown } }
 export const WithPhoto: Story = { args: { speaker: { ...SPEAKERS.Named, photo: portrait } } }
 export const Unassigned: Story = { args: { speaker: SPEAKERS.Unassigned } }
+// While a job runs: the speaker is not worked out yet.
+export const Pending: Story = { args: { speaker: SPEAKERS.Pending, onOpenMenu: undefined } }
 // A recording in the transcription queue: the speaker cannot be changed.
 export const WithoutMenu: Story = { args: { onOpenMenu: undefined } }
 export const LongName: Story = { args: { speaker: SPEAKERS['Long name'] } }

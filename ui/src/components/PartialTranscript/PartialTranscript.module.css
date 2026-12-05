@@ -1,0 +1,53 @@
+/* The transcript's own layout: the list's gaps, a paragraph's gutter as wide as an
+   avatar, its type. */
+.partialTranscript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  user-select: text;
+}
+
+/* A word as it is typed comes in softly. */
+.word {
+  animation: arrive var(--duration-slow) var(--ease-standard);
+}
+
+.paragraph {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+  padding-inline: var(--space-2);
+}
+
+.gutter {
+  flex: none;
+  width: var(--size-avatar-sm);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font: var(--font-body-lg);
+  overflow-wrap: anywhere;
+}
+
+.pending {
+  --shimmer-color: var(--color-text-secondary);
+
+  padding-top: var(--space-2);
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word {
+    animation: none;
+  }
+}

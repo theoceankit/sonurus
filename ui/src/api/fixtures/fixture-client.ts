@@ -3,7 +3,7 @@ import { fixtureSearch } from './search'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
 import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
-import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, queueSnapshot, WEEKLY_SYNC_ID } from './data'
+import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, PLANNING_CALL, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
 import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../../components/NoteEditor/note-content'
@@ -562,6 +562,7 @@ export function createFixtureClient({
         paused_by_recording: true,
         running_job_id: null,
         step: null,
+        progress: null,
         jobs: queue.jobs.map(j => (j.status === 'running' ? { ...j, status: 'waiting' } : j)),
       })
     return recording
@@ -665,6 +666,11 @@ export function createFixtureClient({
       const found = transcript(id)
       if (noAudio) throw new ApiError(404, 'Audio file not found')
       return fixtureLevels(found.segments, stretch)
+    }),
+    getJobWaveform: (_jobId, bars) => answer(() => {
+      // Every job of the fixtures is a recording of the length of the planning call.
+      const duration = PLANNING_CALL.segments.at(-1)?.end ?? 60
+      return { levels: fixtureLevels(PLANNING_CALL.segments, { bars, start: 0, end: duration }), duration }
     }),
     updateTranscriptTitle: (id, title) => answer(() => {
       transcript(id).title = title
@@ -899,6 +905,7 @@ export function createFixtureClient({
         paused_by_recording: false,
         running_job_id: null,
         step: null,
+        progress: null,
         jobs: queue.jobs.map(j => (j.status === 'running' ? { ...j, status: 'waiting' } : j)),
       })
       return queue

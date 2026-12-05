@@ -25,6 +25,11 @@
   font: var(--font-body);
 }
 
+/* The new text of a recording transcribed again, laid out as the list. */
+.partial {
+  padding: var(--space-2) var(--space-4) var(--space-6);
+}
+
 .list {
   display: flex;
   flex-direction: column;

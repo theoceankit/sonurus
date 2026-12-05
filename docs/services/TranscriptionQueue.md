@@ -58,10 +58,10 @@ The preparation is a lease of `RESTART_LEASE` (30 s), renewed by every call; the
 
 ## Running one job — `make_job_runner(storage, memory_db_path, on_saved, device)`
 
-1. `device()` is asked: the API passes `job_device(get_app_settings())` ([AppSettings](AppSettings.md)), so the choice of Settings → GPU acceleration counts from the next job on and never changes a running one. The job's language and models are checked (`require_job_models()`) and its file probed (`probe_audio()`), so a missing model or an unreadable file fails it with a code before any model loads ([the codes](../api/endpoints.md#job)). An `identify_speakers` job reads the recording's segments now, to align their text; no Whisper model is checked or loaded for it. Then `Loading models…`, then the pipeline's analysis (`TranscriptionController.analyse()`, or `analyse_segments()` for `identify_speakers`) — in a child process in production ([Pipeline Process](PipelineProcess.md)), in-process in tests (`create_controller()`, then `_release_models()`).
+1. `device()` is asked: the API passes `job_device(get_app_settings())` ([AppSettings](AppSettings.md)), so the choice of Settings → GPU acceleration counts from the next job on and never changes a running one. The job's language and models are checked (`require_job_models()`) and its file probed (`probe_audio()`), so a missing model or an unreadable file fails it with a code before any model loads ([the codes](../api/endpoints.md#job)). An `identify_speakers` job reads the recording's segments now, to align their text; no Whisper model is checked or loaded for it. The player's waveform levels start to be worked out in a thread of their own (`ensure_levels()`, cached next to the audio, [Player](../ui/electron/player.md)): the player shows them filling up as the job goes. Then `Loading models…`, then the pipeline's analysis (`TranscriptionController.analyse()`, or `analyse_segments()` for `identify_speakers`) — in a child process in production ([Pipeline Process](PipelineProcess.md)), in-process in tests (`create_controller()`, then `_release_models()`).
 2. If the job was cancelled meanwhile: `PipelineCancelled`, nothing is saved.
 3. `Building transcript…`: speaker memory is read from the database now, not when the job started, and `build_transcript()` resolves the speakers against it. A speaker named, created or recomputed while the job ran is recognized; one removed meanwhile is not matched.
-4. The job's title is set. The player's waveform levels are worked out (`ensure_levels()`, cached next to the audio, [Player](../ui/electron/player.md)); this takes seconds on a long recording, so it runs before the save. A failure is logged and the levels are worked out when the recording is first played.
+4. The job's title is set. The waveform levels are waited for, so only quick steps follow the save. A failure is logged and the levels are worked out when the recording is first played; a job deleted with its audio meanwhile leaves no levels behind.
 5. `Saving to database…`, `storage.save(transcript, job_id)`: the job is deleted from the queue in the same transaction. From here on the transcript exists and the job does not, so a backend that stops (quit, crash, kill) does not run the job again at the next start. Until the outcome, `running_job_id` still names the job while `jobs` no longer lists it.
    A job over a finished recording calls `storage.replace(transcript_id, transcript, job_id)` instead: the recording's segments are replaced and the job deleted in one transaction, its title is not touched. A recording deleted meanwhile gets nothing.
 6. `CommitService.commit_recognized_speakers()` with the same memory; `commit_replaced()` with the speakers of the old version for a job over a finished recording.
@@ -71,9 +71,25 @@ Nothing after the save fails the job: a failure in steps 6 or 7 is logged, the o
 
 ---
 
+## Progress of the running job
+
+`on_progress`, which the queue hands to `run_job`, is a reporter (`_Reporter`): called with a step as before (it raises `PipelineCancelled` once the job is cancelled), it also takes `share(value)`, `text(fragments)` and `meta(device=…, audio_seconds=…)` ([Pipeline Process](PipelineProcess.md)). The queue keeps a `JobProgress` (`app/services/job_progress.py`) for the running job, from the moment it starts:
+
+- **Share done.** The job's steps (`job_steps.steps_of(kind, diarize)`: `load`, `transcribe`, `align`, `diarize`, `voices`, `build`, `save`; a job without speakers has no `diarize` and `voices`, one identifying speakers no `transcribe`) each count by a weight; the steps before the current one count whole, the current one by its share. A skipped step (no speech) counts as done. The share never goes back.
+- **Weights.** Once `run_job` says the device, the weights are the median shares of each step over the last 10 finished jobs of the same kind, device, Whisper model and diarize (`JobStore.recent_step_times()`); a step none of them ran, and every step before there are any, keeps its share of the device's defaults (`default_weights()`: `GPU_WEIGHTS` or `CPU_WEIGHTS`, measured with large-v3 on AMI meetings; diarization is the slow part on the CPU). Until `run_job` says the device, their average.
+- **Steps that report no share.** Loading the models, building the transcript and saving report nothing while they run; the first is a tenth of a short job on a GPU. They count by the time they usually take (`expected_seconds()`: the median of the last like jobs, `DEFAULT_SECONDS` before there are any: 6 s to load), no further than 90 % of the step, and the queue sends a snapshot every `SHARE_PUBLISH_INTERVAL` while one runs (`_tick()`), so the fill does not stand still and then jump.
+- **Time.** `elapsed` runs from the start of the job; a job that is paused or cancelled starts over, and so does its time. `remaining` is null before the job is 5 % done and 20 s in (the models load first, whatever the audio's length); then it is the rest at the pace so far. It counts down by itself, drops at once when the pace says less, and rises only when the pace says more by a minute or more, so it does not jump up and down.
+- **Text.** Whisper's text as it comes is kept in order and sent as `text_fragments` events (with no snapshot after them); `text_event()` gives the whole text so far, which `WS /ws/queue` sends a window that connects. When the job ends — done, failed, paused, cancelled, deleted — its text and progress go, and an empty `text_fragments` with `reset` says so. Nothing of it is stored.
+- **Snapshot.** `progress` is `{fraction, elapsed, remaining}` of the running job, null otherwise. A new step publishes a snapshot at once; a share within a step at most every `SHARE_PUBLISH_INTERVAL` (0.5 s).
+- **Steps' times.** After a job is done (its transcript saved), the seconds of each step it ran go to `job_step_times` with its kind, device, Whisper model, diarize and the length of its audio (`JobStore.record_step_times()`; the newest 200 jobs are kept). A failure there is logged and never fails the job. A job that did not finish keeps nothing.
+
+The queue's clock is `time.monotonic`; tests pass one of their own.
+
+---
+
 ## Events
 
-`subscribe(callback)` delivers, after every change, a `snapshot` (the same shape as `GET /queue`) and the `job_done` / `job_failed` events. Snapshots are built and delivered under one lock, so a subscriber never gets an older snapshot after a newer one. Callbacks must be quick; `WS /ws/queue` hands them to the event loop with `call_soon_threadsafe`.
+`subscribe(callback)` delivers, after every change, a `snapshot` (the same shape as `GET /queue`) and the `job_done` / `job_failed` events, and the running job's `text_fragments` (see above). Snapshots are built and delivered under one lock, so a subscriber never gets an older snapshot after a newer one. Callbacks must be quick; `WS /ws/queue` hands them to the event loop with `call_soon_threadsafe`.
 
 ---
 
@@ -83,5 +99,6 @@ Tables in the same database file as transcripts (`DB_PATH`), made by `app/db/mig
 
 - `transcription_jobs` (`id` TEXT PK, `position`, `audio_path`, `title`, `whisper_model`, `language`, `status` `waiting`/`running`/`failed`, `error`, `error_code`, `error_language`, `created_at`, `diarize`, `kind`, `transcript_id`) — ordered by `position`.
 - `transcription_queue_settings` (`key` PK, `value`) — `start_mode`, `resume_after_restart`.
+- `job_step_times` (`job_id` TEXT PK, `kind`, `device`, `whisper_model`, `diarize`, `audio_seconds`, `steps` JSON `{step: seconds}`, `finished_at`) — the newest 200 finished jobs ([Progress](#progress-of-the-running-job)).
 
 Whether the queue is paused and which job runs are not stored.

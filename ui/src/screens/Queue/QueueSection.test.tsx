@@ -267,3 +267,15 @@ test('a drag that carries files is not a row\'s', async () => {
   expect(reorder).not.toHaveBeenCalled()
   expect(JOB_DRAG_TYPE).not.toBe('Files')
 })
+
+test('the running job says about how long it has left, once that can be told', async () => {
+  const { client } = await setup()
+  expect(within(rowRoot('Job a')).queryByText(/min/)).toBeNull()
+  act(() => {
+    client.playEvents({ steps: [{ afterMs: 0, event: { ...QUEUE, progress: { fraction: 0.4, elapsed: 120, remaining: 185 } } }] })
+  })
+  expect(await within(rowRoot('Job a')).findByText('3 min')).toBeTruthy()
+  expect(within(rowRoot('Job b')).queryByText(/min/)).toBeNull()
+  // Said with its state, so the row's name still ends with its title.
+  expect(within(rowButton('Job a')).getByRole('img', { name: 'Transcribing, about 3 min left' })).toBeTruthy()
+})

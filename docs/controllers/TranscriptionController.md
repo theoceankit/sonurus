@@ -28,7 +28,7 @@ With `diarize=False` only the first step runs, without diarization, and `voices`
 
 Returns plain data, so the [Pipeline Process](../services/PipelineProcess.md) child can send it back: `{"result": aligned WhisperX result, "voices": {SPEAKER_XX: voice}, "turns": [{start, end, speaker, embedding}]}`.
 
-`on_progress` is an optional callback `(step: str) → None` called at each step (`Transcribing audio…`, `Identifying speakers…`).
+`on_progress` is an optional callback `(step: str) → None` called as each step starts (`app/services/job_steps.py`): `Transcribing audio…` here, `Aligning words…` and `Identifying speakers…` from `TranscriptionService` as alignment and diarization start, `Recognizing voices…` before `extract_all()`. If it also has `share(value)` and `text(fragments)`, they are passed on: the share of Whisper, alignment, diarization and voices done, and Whisper's text as it comes. `analyse_segments()` reports the same, without Whisper.
 
 ---
 

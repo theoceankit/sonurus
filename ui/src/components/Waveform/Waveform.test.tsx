@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { Waveform, type WaveformBar } from './Waveform'
+import css from './Waveform.module.css?raw'
 
 const bars = (container: HTMLElement) => [...container.firstElementChild!.children] as HTMLElement[]
 const colors = (container: HTMLElement) => bars(container).map(bar => bar.style.background)
@@ -54,3 +55,18 @@ test('large: the bars of one speaker are their middle tone and the rest pauses, 
     'var(--color-border-default)', 'var(--color-speaker-1-mid)', 'var(--color-speaker-5-mid)', 'var(--color-border-default)',
   ])
 })
+
+test('a running job fills the bars its share has reached, and the one worked on now breathes', () => {
+  const { container } = render(<Waveform progress={0} heights={[1, 1, 1, 1]} processed={0.4} />)
+  // 40 %: the first two bars reached, the third worked on now, the last still grey.
+  expect(colors(container)).toEqual([
+    'var(--color-accent-fg)', 'var(--color-accent-fg)', 'var(--color-accent-fg)', 'var(--color-border-default)',
+  ])
+  expect(bars(container)[2].className).toMatch(/front/)
+  expect(bars(container)[1].className).not.toMatch(/front/)
+})
+
+test('a bar the share reaches turns to the accent softly', () => {
+  expect(css).toMatch(/\.processed \.bar \{\s*transition: background-color var\(--duration-fill\)/)
+})
+

@@ -4,7 +4,8 @@ import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
 import { useApi } from './ApiProvider'
 import { ApiError, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
-import type { HandleFormat, Highlight, HighlightPoint, Note, NoteDocument, QueueJob, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
+import type { HandleFormat, Highlight, HighlightPoint, Note, NoteDocument, QueueJob, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
+import { withTextEvent } from './job-text'
 import { announceMentionChange } from './note-mentions'
 
 // Everything below a transcript starts with its key, so invalidating
@@ -29,6 +30,8 @@ export const queryKeys = {
   // Not under the transcript: edits never change the audio.
   waveform: (id: number, { bars, start, end }: WaveformStretch) => ['waveform', id, bars, start, end],
   queue: ['queue'],
+  jobText: (jobId: string) => ['jobText', jobId],
+  jobWaveform: (jobId: string, bars: number) => ['jobWaveform', jobId, bars],
   models: ['models'],
   // Under the models: what changes them (a download, a delete) may make the folder.
   modelsFolder: ['models', 'folder'],
@@ -185,6 +188,30 @@ export function useModelsFolder() {
 export function useQueue() {
   const api = useApi()
   return useQuery({ queryKey: queryKeys.queue, queryFn: () => api.getQueue() })
+}
+
+// The text Whisper has made so far for a running job, as WS /ws/queue brings it
+// (useQueueEventsSync): never asked for, only filled in.
+export function useJobText(jobId: string | null): readonly TextFragment[] {
+  const { data } = useQuery({
+    queryKey: queryKeys.jobText(jobId ?? ''),
+    queryFn: () => [] as TextFragment[],
+    enabled: false,
+    staleTime: Infinity,
+  })
+  return jobId === null ? NO_TEXT : data ?? NO_TEXT
+}
+const NO_TEXT: readonly TextFragment[] = []
+
+// The waveform of a job's audio and its length, for the player while the job runs.
+export function useJobWaveform(jobId: string | null, bars: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: queryKeys.jobWaveform(jobId ?? '', bars),
+    queryFn: () => api.getJobWaveform(jobId!, bars),
+    enabled: jobId !== null,
+    staleTime: Infinity,
+  })
 }
 
 // The system audio sources, asked for only while enabled, and again each time a screen
@@ -761,6 +788,9 @@ export function useQueueEventsSync(onEvent?: (event: QueueUpdate) => void) {
   useEffect(() => api.subscribeQueueEvents(event => {
     if (event.type === 'snapshot') queries.setQueryData(queryKeys.queue, event)
     if (event.type === 'job_done') void refreshTranscriptsAndSpeakers(queries)
+    if (event.type === 'text_fragments') {
+      queries.setQueryData<TextFragment[]>(queryKeys.jobText(event.owner.job_id), text => withTextEvent(text, event))
+    }
     latestOnEvent.current?.(event)
   }, connected => {
     queries.setQueryData(queryKeys.connected, connected)

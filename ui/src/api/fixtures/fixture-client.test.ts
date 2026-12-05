@@ -334,7 +334,7 @@ describe('queue events', () => {
     expect((await client.getQueue()).step).toBe('Loading models…')
 
     await vi.advanceTimersByTimeAsync(10000)
-    expect(events.map(e => e.type)).toEqual(['snapshot', 'snapshot', 'snapshot', 'snapshot', 'job_done', 'snapshot'])
+    expect(events.map(e => e.type)).toEqual(['snapshot', 'snapshot', 'snapshot', 'text_fragments', 'snapshot', 'job_done', 'snapshot'])
     expect((await client.getQueue()).jobs).toEqual([])
     const [newest] = await client.listTranscripts()
     expect(newest.title).toBe('Planning call')

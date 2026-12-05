@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useQueue, useRetryQueueJob, useTranscripts } from '../../api/queries'
+import { useJobText, useQueue, useRetryQueueJob, useTranscripts } from '../../api/queries'
 import type { QueueJob } from '../../api/types'
+import { PartialTranscript } from '../../components/PartialTranscript/PartialTranscript'
 import { useLingering } from '../../presence'
 import { DeleteJobDialog } from './DeleteJobDialog'
 import { EditJobDialog } from './EditJobDialog'
 import { canEditJob } from './job-settings'
+import { elapsedText, TRANSCRIBING_STEP, useElapsed } from './progress'
 import { jobAdvice, jobKindLabel, jobStatusText, jobTitle } from './queue'
 import { QueueJobView } from './QueueJobView'
 import { refused } from './queue-toasts'
@@ -25,6 +27,9 @@ export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
   const [toDelete, setToDelete] = useState<QueueJob | null>(null)
   const deleteDialog = useLingering(toDelete)
   const job = snapshot?.jobs.find(j => j.id === jobId) ?? null
+  const running = !!snapshot && snapshot.running_job_id === jobId
+  const elapsed = useElapsed(running ? snapshot.progress : null)
+  const text = useJobText(running ? jobId : null)
 
   useEffect(() => {
     if (snapshot && !job) onGone()
@@ -44,7 +49,10 @@ export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
           onRetry={() => retry.mutate(job.id, { onError: refused })}
           onEdit={canEditJob(job) ? () => setEditing(job) : undefined}
           onDelete={() => setToDelete(job)}
-        />
+          elapsed={elapsed === null ? null : elapsedText(elapsed)}
+        >
+          {running && <PartialTranscript pieces={text} pending={snapshot.step === TRANSCRIBING_STEP} />}
+        </QueueJobView>
       )}
       <EditJobDialog job={editing} onClose={() => setEditing(null)} />
       {deleteDialog.value && (

@@ -28,6 +28,8 @@ EditorScreen: useTranscriptPlayback() → useAudioPlayback(url) → Playback (ui
 
 `Player` only draws and reports: it gets the state and the turns and calls back with what to do. Every state is therefore a story, and `initialCursor` shows the cursor over the waveform without a mouse. `EditorPlayer` connects it to the open recording, on the playback the screen holds, which the transcript follows too. The player is disabled until the audio is `ready`, so with no recording, no audio or audio that failed to load; the bars then take their length from the segments. A recording with nothing to play has `Audio file not found` over the bars (the `notice` prop), unless the backend is what is away.
 
+While the job in the centre runs (picked in the queue, or the open recording's), `EditorPlayer` shows its progress instead (`JobPlayer`): disabled, but the waveform, the levels of the job's audio, not dimmed, filled in the accent colour up to the share of the job done (`processed`: each bar reached turns to the accent over `--duration-fill`), moving smoothly between snapshots (`useSmoothFraction()`), the bar worked on now breathing. The clocks are 00:00 and the length of the job's audio ([Transcription → Progress of the running job](transcribe.md#progress-of-the-running-job)).
+
 A live recording in WebM has no duration in the file, so the audio element says Infinity. The length is then the end of the last segment, for the bars and the clock alike, and the playhead stops at the end of the waveform if the audio goes on.
 
 `Waveform` has two sizes:

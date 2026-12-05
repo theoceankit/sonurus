@@ -1,3 +1,10 @@
 .panel {
   width: calc(var(--size-search) + var(--space-8) * 2 + var(--space-6));
 }
+
+/* What the screen puts there: the step of the job and how long it has run. */
+.stickyStatus {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+}

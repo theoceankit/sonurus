@@ -9,16 +9,27 @@ export type EventScript = {
   result?: { item: TranscriptListItem; transcript: Transcript }
 }
 
-const running = (step: string) => queueSnapshot({
+const running = (step: string, fraction: number, elapsed: number) => queueSnapshot({
   running_job_id: QUEUE_JOB.id,
   step,
+  progress: { fraction, elapsed, remaining: fraction < 0.05 ? null : (elapsed * (1 - fraction)) / fraction },
   jobs: [{ ...QUEUE_JOB, status: 'running' }],
 })
 
 const started: EventStep[] = [
   { afterMs: 0, event: queueSnapshot({ jobs: [QUEUE_JOB] }) },
-  { afterMs: 800, event: running('Loading models…') },
-  { afterMs: 1200, event: running('Transcribing audio…') },
+  { afterMs: 800, event: running('Loading models…', 0, 0) },
+  { afterMs: 1200, event: running('Transcribing audio…', 0.1, 25) },
+  {
+    afterMs: 200,
+    event: {
+      type: 'text_fragments',
+      owner: { job_id: QUEUE_JOB.id },
+      at: 0,
+      reset: false,
+      fragments: [{ start: 0.4, end: 24.8, text: "Okay, let's go through the plan for next week, starting with the release." }],
+    },
+  },
 ]
 
 export const EVENT_SCRIPTS = {
@@ -26,7 +37,7 @@ export const EVENT_SCRIPTS = {
   transcribing: {
     steps: [
       ...started,
-      { afterMs: 1600, event: running('Saving to database…') },
+      { afterMs: 1600, event: running('Saving to database…', 0.98, 70) },
       { afterMs: 800, event: { type: 'job_done', job_id: QUEUE_JOB.id, title: QUEUE_JOB.title, transcript_id: PLANNING_CALL_ID } },
       { afterMs: 0, event: queueSnapshot() },
     ],

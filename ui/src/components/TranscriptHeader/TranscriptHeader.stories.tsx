@@ -13,6 +13,10 @@ type Story = StoryObj<typeof TranscriptHeader>
 
 export const Default: Story = {}
 export const Sticky: Story = { args: { sticky: true } }
+// A recording transcribed again: the step of its job and how long it has run.
+export const StickyWithJob: Story = {
+  args: { sticky: true, inQueue: true, status: <span className={styles.stickyStatus}>Transcribing audio… 1m 12s</span> },
+}
 export const Renaming: Story = { args: { initialRenaming: true } }
 export const NoLanguage: Story = { args: { language: undefined } }
 export const LongTitle: Story = { args: { title: 'Quarterly planning with the whole product team, the partners from the Acme account and everyone else who could come' } }

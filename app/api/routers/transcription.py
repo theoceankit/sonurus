@@ -7,14 +7,14 @@ queue after every change, plus job_done / job_failed events.
 import asyncio
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 import app.config as config
 from app.api.dependencies import get_transcription_queue
 from app.api.refusals import Refusal
 from app.api.required_models import job_language, require_models
 from app.api.schemas import (
-    JobDeleted, JobUpdateRequest, QueueJob, QueueOrderRequest, QueueSettingsRequest,
+    JobDeleted, JobUpdateRequest, JobWaveformResponse, QueueJob, QueueOrderRequest, QueueSettingsRequest,
     QueueSnapshot, RefusalResponse, TranscribeRequest,
 )
 from app.config import WHISPER_MODEL
@@ -23,6 +23,7 @@ from app.services.audio_store import discard_import, import_audio
 from app.services.transcription_queue import (
     JobNotFailed, JobNotFound, JobRunning, TranscriptionQueue,
 )
+from app.services.waveform import WINDOWS_PER_SECOND, WaveformError, bar_levels, ensure_levels
 
 logger = get_logger("transcription")
 
@@ -149,12 +150,46 @@ def retry_job(job_id: str, queue: TranscriptionQueue = Depends(get_transcription
         raise HTTPException(status_code=409, detail="Only a failed job can be retried")
 
 
+@router.get(
+    "/queue/jobs/{job_id}/waveform",
+    response_model=JobWaveformResponse,
+    responses={
+        404: {"description": "No such job, or its audio file is gone"},
+        500: {"description": "The audio could not be read"},
+    },
+)
+def get_job_waveform(
+    job_id: str,
+    bars: int = Query(ge=1, le=2000),
+    queue: TranscriptionQueue = Depends(get_transcription_queue),
+):
+    """Heights for the player's waveform of a job's audio, over its whole
+    length, and that length in seconds: the player shows a running job filling
+    it up. A running job works the levels out as it starts; if they are not
+    cached yet, this waits for them."""
+    try:
+        audio_path = queue.get(job_id)["audio_path"]
+    except JobNotFound:
+        raise HTTPException(status_code=404, detail="Job not found")
+    try:
+        db = ensure_levels(audio_path, config.RECORDINGS_DIR)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    except WaveformError as e:
+        logger.warning(f"Waveform of job {job_id}: {e}")
+        raise HTTPException(status_code=500, detail="Could not read the audio")
+    duration = len(db) / WINDOWS_PER_SECOND
+    return JobWaveformResponse(levels=bar_levels(db, bars, 0, max(duration, 1 / WINDOWS_PER_SECOND)),
+                               duration=duration)
+
+
 # ── Live updates ──────────────────────────────────────────────────────────────
 
 @router.websocket("/ws/queue")
 async def ws_queue(websocket: WebSocket, queue: TranscriptionQueue = Depends(get_transcription_queue)):
-    """Sends the current snapshot, then every snapshot and job event.
-    Heartbeats keep the connection alive while nothing changes."""
+    """Sends the current snapshot and the running job's text so far, then every
+    snapshot and event. Heartbeats keep the connection alive while nothing
+    changes."""
     await websocket.accept()
     loop = asyncio.get_running_loop()
     events: asyncio.Queue = asyncio.Queue()
@@ -168,6 +203,9 @@ async def ws_queue(websocket: WebSocket, queue: TranscriptionQueue = Depends(get
     unsubscribe = queue.subscribe(on_event)
     try:
         await websocket.send_json(queue.snapshot())
+        text = queue.text_event()
+        if text is not None:
+            await websocket.send_json(text)
         while True:
             try:
                 event = await asyncio.wait_for(events.get(), timeout=_HEARTBEAT_INTERVAL)

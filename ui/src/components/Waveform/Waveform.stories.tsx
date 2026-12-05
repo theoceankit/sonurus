@@ -61,3 +61,5 @@ export const Narrow: Story = {
   args: { progress: 0.66, bars: BARS, heights: LARGE },
   decorators: [Story => <div className={styles.narrow}><Story /></div>],
 }
+// The audio of a running job, two fifths of the job done.
+export const Processing: Story = { args: { progress: 0, heights: LARGE, processed: 0.4 } }

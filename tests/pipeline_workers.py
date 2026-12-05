@@ -85,3 +85,13 @@ def analysis_worker(args, conn):
         "voices": {"SPEAKER_00": voice},
         "turns": [{"start": 0.0, "end": 1.0, "speaker": "SPEAKER_00", "embedding": voice}],
     }))
+
+
+def progress_worker(args, conn):
+    """Steps, shares and text, as a real child sends them while it works."""
+    conn.send(("progress", "Transcribing audio…"))
+    conn.send(("text", [{"start": 0.0, "end": 24.3, "text": "Hello there."}]))
+    conn.send(("share", 0.5))
+    conn.send(("share", 1.0))
+    conn.send(("progress", "Aligning words…"))
+    conn.send(("done", {"segments": []}))

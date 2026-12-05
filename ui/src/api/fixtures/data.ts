@@ -239,6 +239,7 @@ export const queueSnapshot = (changes: Partial<QueueSnapshot> = {}): QueueSnapsh
   start_mode: 'auto',
   running_job_id: null,
   step: null,
+  progress: null,
   jobs: [],
   ...changes,
 })

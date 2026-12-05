@@ -135,3 +135,38 @@ def test_shares_the_db_file_with_transcripts(tmp_path):
     job = _add(JobStore(db_path=path), "a")
     TranscriptStorageService(db_path=path)
     assert JobStore(db_path=path).list() == [job]
+
+
+# ── Step times ──────────────────────────────────────────────────────────────
+
+def _job(job_id, **kw):
+    return {"id": job_id, "kind": "transcribe", "whisper_model": "large-v3", "diarize": True, **kw}
+
+
+def test_step_times_of_like_jobs_come_back_newest_first(store):
+    store.record_step_times(_job("a"), "cuda", {"load": 6, "transcribe": 22})
+    store.record_step_times(_job("b"), "cuda", {"load": 5, "transcribe": 20}, audio_seconds=600)
+    assert store.recent_step_times(_job("x"), "cuda") == [{"load": 5, "transcribe": 20}, {"load": 6, "transcribe": 22}]
+
+
+@pytest.mark.parametrize("other", [
+    {"kind": "identify_speakers"}, {"whisper_model": "small"}, {"diarize": False}, {"device": "cpu"},
+])
+def test_step_times_of_other_jobs_do_not_count(store, other):
+    device = other.pop("device", "cuda")
+    store.record_step_times(_job("a", **other), device, {"load": 1})
+    assert store.recent_step_times(_job("x"), "cuda") == []
+
+
+def test_only_the_last_jobs_are_asked_for(store):
+    for i in range(12):
+        store.record_step_times(_job(f"j{i}"), "cpu", {"load": i})
+    assert [t["load"] for t in store.recent_step_times(_job("x"), "cpu", limit=3)] == [11, 10, 9]
+
+
+def test_only_the_newest_step_times_are_kept(store, monkeypatch):
+    from app.services import job_store
+    monkeypatch.setattr(job_store, "STEP_TIMES_KEPT", 3)
+    for i in range(5):
+        store.record_step_times(_job(f"j{i}"), "cpu", {"load": i})
+    assert [t["load"] for t in store.recent_step_times(_job("x"), "cpu")] == [4, 3, 2]

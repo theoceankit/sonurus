@@ -77,7 +77,7 @@ def test_realign_aligns_the_given_text_and_diarizes_without_whisper():
     segments = [{"start": s.start, "end": s.end, "text": s.text} for s in STORED]
     with patch.object(module, "whisperx") as whisperx, patch.object(module, "torch"), \
          patch.object(module, "require_alignment"), \
-         patch.object(service, "_assign_speakers", side_effect=lambda r, a: (r, "diarization")) as assign:
+         patch.object(service, "_assign_speakers", side_effect=lambda r, a, **kw: (r, "diarization")) as assign:
         whisperx.load_align_model.return_value = (MagicMock(), {})
         whisperx.align.return_value = {"segments": segments}
         result, _, diarization = service.realign("/a.wav", segments, "en")
@@ -103,9 +103,10 @@ def test_analyse_segments_gives_what_analyse_gives():
     controller = TranscriptionController(transcription, embedding, MagicMock())
     analysis = controller.analyse_segments("/a.wav", [{"start": 0, "end": 1, "text": "x"}], "en",
                                            on_progress=steps.append)
-    transcription.realign.assert_called_once_with("/a.wav", [{"start": 0, "end": 1, "text": "x"}], "en")
+    assert transcription.realign.call_args.args == ("/a.wav", [{"start": 0, "end": 1, "text": "x"}], "en")
     assert analysis == {"result": _aligned(), "voices": {"SPEAKER_00": E_ANNA}, "turns": ["turn"], "diarized": True}
-    assert steps == ["Aligning text…", "Identifying speakers…"]
+    # Aligning and diarizing are reported by the service, as they start.
+    assert steps == ["Recognizing voices…"]
 
 
 def test_the_controller_for_identifying_speakers_loads_no_whisper(tmp_path):

@@ -29,18 +29,22 @@ class EmbeddingService:
         except (OSError, RuntimeError) as exc:
             raise RuntimeError(f"Failed to load the speaker embedding model: {exc}") from exc
 
-    def extract_all(self, audio, diarize_segments):
-        """Returns (aggregated_dict, segments_list) in a single pass of the model."""
-        segments = self._extract_segments(audio, diarize_segments)
+    def extract_all(self, audio, diarize_segments, on_share=None):
+        """Returns (aggregated_dict, segments_list) in a single pass of the model.
+        on_share(0…1) as the turns are done."""
+        segments = self._extract_segments(audio, diarize_segments, on_share)
         aggregated = self._aggregate_from_segments(segments)
         log.info(f"Extracted embeddings — {len(aggregated)} speakers, {len(segments)} segments")
         return aggregated, segments
 
-    def _extract_segments(self, audio, diarize_segments):
+    def _extract_segments(self, audio, diarize_segments, on_share=None):
         """Returns per-segment embeddings: [{"start", "end", "speaker", "embedding"}]."""
         result = []
+        total = len(diarize_segments)
 
-        for _, row in diarize_segments.iterrows():
+        for index, (_, row) in enumerate(diarize_segments.iterrows()):
+            if on_share is not None and total:
+                on_share(index / total)
             start = row["start"]
             end = row["end"]
             speaker = row["speaker"]

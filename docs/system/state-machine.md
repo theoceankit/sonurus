@@ -59,10 +59,12 @@ Each step sends a progress message over WebSocket, displayed in the sidebar job 
 | Step | Key calls |
 |---|---|
 | Loading models | Just before it, the models the job needs are checked (`require_job_models()`) and the file is probed (`probe_audio()`: `audio_unreadable` if ffmpeg cannot read its first second). Then, in the child, `create_controller()`: `TranscriptionService()`, and `EmbeddingService()` for a job with diarization |
-| Transcribing | `TranscriptionService.transcribe()` — WhisperX ASR + alignment + diarization |
-| Identifying speakers | `EmbeddingService.extract_all()` — a voice per diarization speaker and per turn |
+| Transcribing audio | `TranscriptionService.transcribe()`: WhisperX ASR, its text sent chunk by chunk as it is decoded |
+| Aligning words | WhisperX alignment, inside `transcribe()` |
+| Identifying speakers | pyannote diarization, inside `transcribe()` |
+| Recognizing voices | `EmbeddingService.extract_all()` — a voice per diarization speaker and per turn |
 | Building transcript | In the backend: `SpeakerMemoryService()` read now → `resolve()` → `TranscriptBuilder.build()` → `TranscriptBuilder.attach_embeddings()` |
-| Saving | `ensure_levels()` (the waveform, before the save) → `TranscriptStorageService.save(transcript, job_id)`, which deletes the job → `CommitService.commit_recognized_speakers()`. A job over a finished recording: `replace(db_id, transcript, job_id)` → `commit_replaced()` |
+| Saving | `TranscriptStorageService.save(transcript, job_id)`, which deletes the job → `CommitService.commit_recognized_speakers()`. A job over a finished recording: `replace(db_id, transcript, job_id)` → `commit_replaced()` |
 
 ---
 

@@ -57,7 +57,7 @@ def _run_in_process(db, during_pipeline):
 
     transcription = MagicMock()
 
-    def transcribe(audio_path, language=None, diarize_speakers=True):
+    def transcribe(audio_path, language=None, diarize_speakers=True, **progress):
         during_pipeline(db)
         return RESULT, MagicMock(), MagicMock()
 

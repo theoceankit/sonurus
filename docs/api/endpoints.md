@@ -172,6 +172,8 @@ A child process killed without a word (the system's OOM killer) is not taken for
   "start_mode": "auto",           // "auto" | "manual"
   "running_job_id": null,
   "step": null,                   // progress step of the running job
+  "progress": null,               // the running job: { "fraction": 0…1 (never back),
+                                  //   "elapsed": s since it started, "remaining": s or null }
   "jobs": [ /* Job, in queue order */ ]
 }
 ```
@@ -239,9 +241,13 @@ Deletes the job **and its audio** — the live recording, or the copy of an impo
 
 A failed job becomes `waiting` again at the end of the queue, its error cleared. `404` unknown job, `409` if the job has not failed, `400` if its explicit language has no alignment model, its Whisper model is not in the catalog, or its Whisper (not for `identify_speakers`), diarization (when the job looks for speakers) or (explicit-language) alignment model is not installed (same codes and texts as `POST /queue/jobs`; the job stays failed).
 
+### `GET /queue/jobs/{id}/waveform?bars=N`
+
+The player's waveform of a job's audio: `{"levels": [N heights, 0…1], "duration": seconds}`, the levels over the whole audio as `GET /transcripts/{id}/waveform` gives them. A running job works them out as it starts; if they are not cached yet, the request waits. `404` unknown job or audio file gone, `500` audio ffmpeg cannot read.
+
 ### `WS /ws/queue`
 
-Sends the current snapshot on connect, then a snapshot after every change and these events:
+Sends the current snapshot on connect, and the running job's text so far as one `text_fragments` event with `reset`; then a snapshot after every change and these events:
 
 ```json
 { "type": "job_done",   "job_id": "…", "title": "Weekly sync", "transcript_id": 42 }
@@ -252,12 +258,16 @@ Sends the current snapshot on connect, then a snapshot after every change and th
 { "type": "recording_system_silent", "title": "Standup" }   // saved and queued; macOS system audio held zeros only
 { "type": "mic_app_active", "app_id": "discord", "name": "Discord" }   // a call may have started
 { "type": "call_ended", "reason": "mic_released" }   // or "silence": the call may have ended
+{ "type": "text_fragments", "owner": { "job_id": "…" }, "at": 3, "reset": false,
+  "fragments": [ { "start": 81.2, "end": 109.6, "text": "…" } ] }   // Whisper's text as it comes
 { "type": "heartbeat" }   // every 10 s while nothing changes — ignore
 ```
 
+`text_fragments` carries the running job's text before alignment and speakers, a chunk of up to 30 s at a time, without the chunks the no-speech check drops: the fragments from index `at` of its text. With `reset` they are its whole text (on connect), or an empty list when the job ends, paused or not. A fragment at an index the window already has came with the whole text: skip it. No snapshot follows a text event.
+
 A recording pauses a running queue; when it ends, the queue resumes only in `auto` mode and only if the recording paused it.
 
-The running job's progress is the snapshot's `step`: `Loading models…`, `Transcribing audio…`, `Identifying speakers…`, `Building transcript…`, `Saving to database…`. Closing the socket changes nothing in the queue.
+The running job's progress is the snapshot's `step` (`Loading models…`, `Transcribing audio…`, `Aligning words…`, `Identifying speakers…`, `Recognizing voices…`, `Building transcript…`, `Saving to database…`; a job without speakers skips two, one identifying speakers skips Whisper) and `progress`: the share done counts the steps by weight from the times of the last like jobs on this machine ([Transcription Queue → Progress](../services/TranscriptionQueue.md#progress-of-the-running-job)). A share within a step moves the snapshot at most twice a second; a new step at once. Closing the socket changes nothing in the queue.
 
 ---
 
@@ -271,8 +281,12 @@ What changed in the app's data, whoever changed it, for the UI to follow ([AppEv
 { "type": "connected" }
 { "type": "note_changed", "transcript_id": 42, "version": 18, "writer": { "kind": "mcp", "name": "Claude Code" } }
 { "type": "note_changed", "transcript_id": 42, "version": null, "writer": { "kind": "editor", "name": null } }   // deleted
+{ "type": "text_fragments", "owner": { "job_id": "…" }, "at": 3, "reset": false,
+  "fragments": [ { "start": 81.2, "end": 109.6, "text": "…" } ] }   // Whisper's text as it comes
 { "type": "heartbeat" }   // every 10 s while nothing changes — ignore
 ```
+
+`text_fragments` carries the running job's text before alignment and speakers, a chunk of up to 30 s at a time, without the chunks the no-speech check drops: the fragments from index `at` of its text. With `reset` they are its whole text (on connect), or an empty list when the job ends, paused or not. A fragment at an index the window already has came with the whole text: skip it. No snapshot follows a text event.
 
 `note_changed` comes after every write and delete of a note, through any route, the writer's own included: a writer knows its own by the version it got back. Mentions rewritten after a speaker is merged or deleted change no version and send nothing. Closing the socket changes nothing.
 

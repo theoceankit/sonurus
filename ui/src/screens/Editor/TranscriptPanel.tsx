@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   useAddHighlight, useDeleteHighlight, useDeleteSegment, useHighlightComment, useHighlights, useMarkOpened, useRemoveHighlightWords, useSpeakers, useTranscript,
-  useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
+  useJobText, useQueue, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
 } from '../../api/queries'
 import { effectiveSpeaker, type Highlight, type HighlightPoint, type Speaker, type Transcript } from '../../api/types'
 import { touchesHighlight, wordIndex } from '../../api/highlight-words'
 import { HighlightCard } from '../../components/HighlightCard/HighlightCard'
+import { PartialTranscript } from '../../components/PartialTranscript/PartialTranscript'
 import { Button } from '../../components/Button/Button'
 import { ScrollFade, useScrollEdges } from '../../components/ScrollFade/ScrollFade'
 import { SpeakerMenu } from '../../components/SpeakerMenu/SpeakerMenu'
@@ -34,6 +35,9 @@ import { useTextSelection } from './useTextSelection'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { useIdentifySpeakersAction } from './identify-speakers'
 import { jobHoldsRecording } from '../Queue/queue'
+import { JobStep } from '../Queue/JobStep'
+import { elapsedText, TRANSCRIBING_STEP, useElapsed } from '../Queue/progress'
+import { useStickToBottom } from '../Queue/stick-to-bottom'
 import { TranscribeAgain } from './TranscribeAgainDialog'
 import { TranscriptJobNotice } from './TranscriptJobNotice'
 import styles from './TranscriptPanel.module.css'
@@ -131,6 +135,17 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const job = useTranscriptJob(transcriptId)
   const locked = jobHoldsRecording(job)
   const identify = useIdentifySpeakersAction(transcript)
+  // Transcribed again: the new text as it comes stands in for the current version,
+  // which stays until the new one is saved.
+  const queue = useQueue().data
+  const again = job?.kind === 'transcribe_again' && queue?.running_job_id === job.id
+  const newText = useJobText(again ? job.id : null)
+  // The bar at the top says what the running job is doing, as its line does above.
+  const jobRuns = !!job && queue?.running_job_id === job.id
+  const elapsed = useElapsed(jobRuns ? queue.progress : null)
+  const jobStatus = jobRuns
+    ? <JobStep step={queue.step || 'Starting…'} elapsed={elapsed === null ? null : elapsedText(elapsed)} />
+    : undefined
   const [againOpen, setAgainOpen] = useState(false)
 
   // Highlights
@@ -178,6 +193,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const openExportSettings = () => settingsDialog.open('export')
 
   const { area, scrollRef, bottom } = useScrollEdges()
+  useStickToBottom(again ? area : null)
   const keepInPlace = useKeepRowInPlace(area, segments)
 
   const rows = useMemo<TranscriptRows>(() => ({
@@ -314,9 +330,10 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
               }}
             />
           </div>
-          {job && <TranscriptJobNotice job={job} onShowJob={onShowJob && (() => onShowJob(job.id))} />}
-          {segments.length === 0 && <div className={styles.noSpeech}>No speech in this recording</div>}
-          {segments.length > 0 && <TranscriptList turns={blocks} rows={rows} />}
+          {job && !again && <TranscriptJobNotice job={job} onShowJob={onShowJob && (() => onShowJob(job.id))} />}
+          {again && <PartialTranscript pieces={newText} pending={queue.step === TRANSCRIBING_STEP} className={styles.partial} />}
+          {!again && segments.length === 0 && <div className={styles.noSpeech}>No speech in this recording</div>}
+          {!again && segments.length > 0 && <TranscriptList turns={blocks} rows={rows} />}
           {selection && (
             <div
               ref={selectionBar}
@@ -356,7 +373,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
           )}
         </div>
       </div>
-      {stuck && <TranscriptHeader sticky title={title} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
+      {stuck && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
       <TranscribeAgain recordings={[{ id: transcriptId, title }]} open={againOpen} onClose={() => setAgainOpen(false)} />
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}

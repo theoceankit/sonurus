@@ -4,7 +4,7 @@ import { Profiler, useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
 import { ApiError } from '../../api/client'
-import { useKeepNote, useSetSpeakerPhoto } from '../../api/queries'
+import { useKeepNote, useQueueEventsSync, useSetSpeakerPhoto } from '../../api/queries'
 import { DESIGN_REVIEW_ID, QUEUE_JOB, queueSnapshot, SPEAKER_IDS, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
 import { effectiveSpeaker } from '../../api/types'
 import { createFixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
@@ -785,6 +785,30 @@ describe('scrolling', () => {
     expect(screen.getAllByRole('button', { name: 'Pin' })).toHaveLength(1)
   })
 
+  test('the sticky header of a recording whose job runs says its step and how long it has run', async () => {
+    const job = { ...QUEUE_JOB, kind: 'identify_speakers' as const, transcript_id: WEEKLY_SYNC_ID, status: 'running' as const }
+    setup({
+      overrides: {
+        getQueue: async () => queueSnapshot({
+          running_job_id: job.id, step: 'Identifying speakers…', progress: { fraction: 0.6, elapsed: 72, remaining: 40 }, jobs: [job],
+        }),
+      },
+    })
+    await text(FIRST)
+    fireEvent.scroll(scrollArea(), { target: { scrollTop: 300 } })
+    const bar = await screen.findByText('1m 12s')
+    expect(bar.closest('header')!.textContent).toContain('Identifying speakers…')
+  })
+
+  test('the sticky header of a recording waiting in the queue says nothing more', async () => {
+    const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID }
+    setup({ overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
+    await text(FIRST)
+    fireEvent.scroll(scrollArea(), { target: { scrollTop: 300 } })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(screen.queryByText(/^\d+m \d+s$/)).toBeNull()
+  })
+
   test('new data keeps the place: the list is not rebuilt', async () => {
     const { client } = setup()
     const row = await text(MARK_FIRST)
@@ -1057,5 +1081,36 @@ describe('transcribe again', () => {
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     expect((await screen.findByRole('menuitem', { name: /Transcribe again/ })).getAttribute('aria-disabled')).toBe('true')
+  })
+  test('a recording transcribed again shows the new text as it comes, without the line over it', async () => {
+    const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID, status: 'running' as const }
+    const Synced = ({ children }: { children: ReactNode }) => {
+      useQueueEventsSync()
+      return children
+    }
+    const { client } = setup({}, WEEKLY_SYNC_ID, panel => <Synced>{panel}</Synced>)
+    await text(FIRST)
+    client.playEvents({
+      steps: [
+        { afterMs: 0, event: queueSnapshot({ running_job_id: job.id, step: 'Transcribing audio…', jobs: [job] }) },
+        {
+          afterMs: 0,
+          event: { type: 'text_fragments', owner: { job_id: job.id }, at: 0, reset: true, fragments: [{ start: 0.4, end: 24.3, text: 'Brand new words here.' }] },
+        },
+      ],
+    })
+    await waitFor(() => expect(document.body.textContent).toContain('Brand new words here.'), { timeout: 3000 })
+    // The current version is not shown meanwhile, nor the line about the job.
+    expect(screen.queryByText(FIRST)).toBeNull()
+    expect(screen.queryByText('Transcribing again…')).toBeNull()
+    expect(screen.getByText('Transcribing…')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Speaker not known yet' })).toBeTruthy()
+  })
+
+  test('a recording whose speakers are identified keeps its text and the line over it', async () => {
+    const job = { ...QUEUE_JOB, kind: 'identify_speakers' as const, transcript_id: WEEKLY_SYNC_ID, status: 'running' as const }
+    setup({ overrides: { getQueue: async () => queueSnapshot({ running_job_id: job.id, step: 'Aligning words…', jobs: [job] }) } })
+    await text(FIRST)
+    expect(await screen.findByText('Identifying speakers…')).toBeTruthy()
   })
 })

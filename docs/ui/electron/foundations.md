@@ -185,6 +185,7 @@ One standard for everything that moves, seen in Storybook under Foundations/Moti
 | `--delay-busy` | 300 ms | how long a busy button looks as before, so a quick action shows no spinner |
 | `--delay-search` | 250 ms | how long typing in the search rests before the query is sent |
 | `--duration-located` | 1200 ms | how long the place a search result leads to stays marked before it fades |
+| `--duration-fill` | 1000 ms | how long a bar of the player's waveform takes to turn to the accent as a running job reaches it (on `--ease-pulse`) |
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | what stays on screen: panels, height, width, colour |
 | `--ease-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | what appears |
 | `--ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | what leaves the screen |

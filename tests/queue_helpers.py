@@ -15,10 +15,13 @@ class Runner:
         self.gates = {}              # title → Event
         self.outcomes = {}           # title → int | Exception
         self.cancelled = []          # titles whose run was cancelled
+        self.texts = {}              # title → text fragments Whisper "made"
 
     def __call__(self, job, on_progress, cancel_event):
         self.started.append(job["title"])
         on_progress("Transcribing audio…")
+        if self.texts.get(job["title"]):
+            on_progress.text(self.texts[job["title"]])
         gate = self.gates.get(job["title"])
         while gate is not None and not gate.is_set():
             if cancel_event.wait(0.01):

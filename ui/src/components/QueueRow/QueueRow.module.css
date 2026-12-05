@@ -64,6 +64,18 @@
   white-space: nowrap;
 }
 
+/* About how long the running job has left. */
+.meta {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.queueRow:is(:hover, :focus-within, :has([data-state='open'])) .meta {
+  visibility: hidden;
+}
+
 /* Not transcribed: the secondary text colour, as on the meta of the lists. */
 .pale {
   color: var(--color-text-secondary);

@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentPropsWithRef } from 'react'
+import { useRef, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { markNotImplemented } from '../../not-implemented'
 import type { ExportFormat } from '../../platform/electron-api'
 import { cx } from '../../styles/cx'
@@ -16,6 +16,10 @@ type TranscriptHeaderProps = Omit<ComponentPropsWithRef<'header'>, 'title' | 'ch
   language?: string
   // The bar that stays at the top while the list scrolls under it.
   sticky?: boolean
+  // The bar only: what a job of the recording is doing now, after the title.
+  status?: ReactNode
+  // The bar only: buttons of its own in place of the transcript's, as for a job.
+  actions?: ReactNode
   // Gets what was typed; checking it is up to the caller.
   onRename?: (title: string) => void
   onDelete?: () => void
@@ -79,7 +83,7 @@ const Actions = ({ onDelete, onCopy, onExport, onExportSettings, onTranscribeAga
 )
 
 export function TranscriptHeader({
-  title, date, language, sticky, onRename, onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue,
+  title, date, language, sticky, status, actions: ownActions, onRename, onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue,
   initialRenaming = false, className, ...props
 }: TranscriptHeaderProps) {
   const actions = { onDelete, onCopy, onExport, onExportSettings, onTranscribeAgain, onIdentifySpeakers, inQueue }
@@ -90,7 +94,8 @@ export function TranscriptHeader({
     return (
       <header className={cx(styles.sticky, className)} {...props}>
         <span className={styles.stickyTitle}>{title}</span>
-        <Actions {...actions} />
+        {status}
+        {ownActions ?? <Actions {...actions} />}
       </header>
     )
   }

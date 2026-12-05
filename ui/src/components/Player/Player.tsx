@@ -43,6 +43,10 @@ export interface PlayerProps {
   // The levels of the audio, one per bar over the length of the waveform. Flat
   // until they are there.
   heights?: readonly number[] | null
+  // The audio of a running job: how far it is worked through, drawn on the waveform
+  // (see Waveform). Playback is off meanwhile and the player is dimmed as any
+  // disabled one, all but the waveform: it is the job's progress.
+  processed?: number | null
   // For a story: the cursor over the waveform at this time, pressed or not.
   initialCursor?: { at: number; dragging?: boolean }
 }
@@ -52,7 +56,7 @@ function ControlButton({ label, ...props }: IconButtonProps) {
 }
 
 export function Player({
-  state, turns, disabled, notice, onToggle, onSeek, onRateChange, onVolumeChange, highlightedSpeaker, heights, initialCursor,
+  state, turns, disabled, notice, onToggle, onSeek, onRateChange, onVolumeChange, highlightedSpeaker, heights, processed, initialCursor,
 }: PlayerProps) {
   const { currentTime, rate, volume } = state
   const { elapsed, playing } = playerClock(state)
@@ -150,7 +154,7 @@ export function Player({
       <div className={styles.area}>
         <div
           ref={track}
-          className={disabled ? styles.trackDisabled : styles.track}
+          className={processed != null ? styles.trackBusy : disabled ? styles.trackDisabled : styles.track}
           role="slider"
           tabIndex={disabled ? undefined : 0}
           aria-label="Position"
@@ -172,6 +176,7 @@ export function Player({
             highlight={hovered && [share(hovered.start), share(hovered.end)]}
             speakerBars={ownBars}
             heights={heights ?? undefined}
+            processed={processed}
           />
           {!disabled && !dragging && <Playhead position={share(currentTime)} />}
           {!disabled && cursor !== null && (

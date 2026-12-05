@@ -42,7 +42,7 @@ The model is loaded once at object construction — not on every `transcribe()` 
 
 ---
 
-### `transcribe(audio_path, language=None, diarize_speakers=True) → (result, audio, diarization)`
+### `transcribe(audio_path, language=None, diarize_speakers=True, on_step=None, on_share=None, on_text=None) → (result, audio, diarization)`
 
 `language` is the job's language, or `None` to detect it; with `diarize_speakers=False` (a job without diarization) steps 4 and 5 are skipped. Runs five sequential steps:
 
@@ -71,6 +71,8 @@ The log names the language, its probability, how much speech in how many windows
 **Chunks without speech.** WhisperX decodes each chunk the VAD passes (up to 30 s) in one `generate()` call, without Whisper's own safeguards: no temperature fallback and no compression-ratio, log-probability or no-speech check. Digital silence and room noise never reach the decoder, the VAD drops them; ring tones and music do, and Whisper writes a stock phrase there ("Thank you.", "Продолжение следует...", "Дякую за перегляд!"). On such a chunk Whisper's own no-speech probability is high while its log probability is not low, so `app/services/no_speech.py` checks the no-speech probability alone. `__init__` wraps the pipeline's CTranslate2 model (`install()`): `generate()` is called as WhisperX calls it, plus `return_no_speech_prob=True`, and the probability of every chunk is kept in order. Right after `transcribe()`, before alignment, a segment (one per chunk) whose probability is at or above `NO_SPEECH_THRESHOLD` (0.8) is dropped with its text; nothing is decoded again. If the probabilities do not match the segments one to one (a WhisperX change), every segment is kept and a warning is logged. A segment whose text is empty or only whitespace (a chunk Whisper heard no words in) is dropped too: aligned, it became an empty segment of up to 30 s with a speaker. A recording with no segments left goes on as one where the VAD found no speech (below). The log names what was dropped, e.g. `Dropped 1 of 8 chunks as no speech: 0:15–0:16 (0.89) "Thank you."`.
 
 The threshold was chosen on Whisper large-v3, the default model; for small and medium it is not checked. How it does on recordings with silence, noise, a ring tone or music before and between the speech: [Quality tests → Hallucinations](../testing/quality.md#hallucinations).
+
+**Progress.** All optional, for the progress of the job ([Transcription Queue](TranscriptionQueue.md)). `on_step(text)` is called as alignment (`Aligning words…`) and diarization (`Identifying speakers…`) start. `on_share(value)` follows the share done of each of Whisper (chunks decoded), alignment (WhisperX's `progress_callback`) and diarization (a pyannote hook, `diarization.progress_hook()`: segmentation 0–0.1 and the speakers' embeddings 0.1–0.99, by the time each takes, never back). `on_text(fragments)` gets Whisper's text chunk by chunk as it is decoded, `[{start, end, text}]` with the chunk's times: `app/services/whisper_progress.py` records the VAD's chunks from `merge_chunks` (as language detection does) and gives the pipeline a subclass whose `__call__` passes WhisperX's per-chunk outputs through it. A chunk the no-speech check will drop, or one with no words, is not sent, so what is shown is what the transcript keeps before alignment. A pipeline whose class cannot be swapped sends no text and logs a warning. `realign()` reports the same, without Whisper.
 
 **No speech.** With no segments after step 2, alignment and diarization are skipped and neither model is loaded: `transcribe()` returns `{"segments": [], "word_segments": [], "language": ...}` and `diarization` is `None`, and the job saves an empty transcript. The language is whatever Whisper guessed and is not checked.
 
@@ -112,7 +114,7 @@ The exclusive diarization is returned for the voice embeddings: its spans hold o
 
 ---
 
-### `realign(audio_path, segments, language) → (result, audio, diarization)`
+### `realign(audio_path, segments, language, on_step=None, on_share=None) → (result, audio, diarization)`
 
 For a finished recording transcribed without speakers ([Identify speakers](../api/endpoints.md#post-transcriptsididentify-speakers)). Its stored segments (`{start, end, text}`, the user's edits included) are aligned in its language as in step 3, without Whisper, then diarized and assigned speakers as in steps 4 and 5. The text stays as it is: `TranscriptBuilder` cuts a sentence where its speaker changes, word for word. Text that was never said, or a sentence rewritten whole, does not align; WhisperX keeps it at the segment's own time and the segment takes the speaker it overlaps most. On three 3-minute AMI clips the speakers matched those of the regular pipeline in 98–100% of the time, with digits, letters outside the model's alphabet and corrected or deleted words.
 

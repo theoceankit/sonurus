@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 3
+LATEST = 4
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -396,6 +396,28 @@ def _step_3(conn) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_highlights_transcription ON highlights(transcription_id)")
 
 
+def _step_4(conn) -> None:
+    """How long each step of a finished job took, for the share of a running
+    job done and the time left (app/services/job_progress.py): one row per
+    job, its steps as JSON {step: seconds}. Matched on kind, device, Whisper
+    model and diarize; the oldest rows go as new ones come
+    (JobStore.record_step_times)."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS job_step_times (
+            job_id        TEXT PRIMARY KEY,
+            kind          TEXT NOT NULL,
+            device        TEXT NOT NULL,
+            whisper_model TEXT,
+            diarize       INTEGER NOT NULL,
+            audio_seconds REAL,
+            steps         TEXT NOT NULL,
+            finished_at   TEXT NOT NULL
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_job_step_times_match "
+                 "ON job_step_times(kind, device, whisper_model, diarize, finished_at)")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -405,4 +427,5 @@ STEPS = {
     1: _step_1,
     2: _step_2,
     3: _step_3,
+    4: _step_4,
 }

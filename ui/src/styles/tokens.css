@@ -182,6 +182,9 @@
   --delay-search: 250ms;
   /* How long the place a search result leads to stays marked before it fades. */
   --duration-located: 1200ms;
+  /* A bar of the player's waveform turning to the accent as a running job reaches it:
+     slow and even (--ease-pulse), so the colour is seen to flow in. */
+  --duration-fill: 1000ms;
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);

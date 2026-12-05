@@ -23,6 +23,11 @@ type WaveformProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   // One per bar, from 0 to 1 of the height, as the levels of the audio give them.
   // Without them the bars are flat.
   heights?: readonly number[]
+  // Large only: the share of a running job done, from 0 to 1, in place of speakers
+  // and what has played. Each bar the share reaches turns from grey to the accent
+  // softly (--duration-fill), one after another as the share moves; the bar worked
+  // on now breathes.
+  processed?: number | null
 }
 
 function largeColor(bar: WaveformBar | undefined, played: boolean) {
@@ -30,8 +35,17 @@ function largeColor(bar: WaveformBar | undefined, played: boolean) {
   return `var(--color-speaker-${bar}-${played ? 'mid' : 'bg'})`
 }
 
-export function Waveform({ size = 'large', progress, bars, highlight, speakerBars, heights, className, ...props }: WaveformProps) {
+// The bar the job works on now: the first the share done has not reached.
+function frontBar(count: number, processed: number) {
+  const index = Math.floor(processed * count + 0.5)
+  return index < count ? index : -1
+}
+
+export function Waveform({ size = 'large', progress, bars, highlight, speakerBars, heights, processed, className, ...props }: WaveformProps) {
   const shown = heights ?? FLAT_HEIGHTS[size]
+  if (size === 'large' && processed != null) {
+    return <ProcessedWaveform heights={shown} processed={processed} className={className} {...props} />
+  }
   return (
     <div className={cx(styles.waveform, styles[size], className)} aria-hidden {...props}>
       {shown.map((height, i) => {
@@ -42,6 +56,24 @@ export function Waveform({ size = 'large', progress, bars, highlight, speakerBar
           ? speakerBars ? largeColor(speakerBars[i], true) : largeColor(bars?.[i], lit)
           : `var(--color-${played ? 'text-primary' : 'speaker-6-mid'})`
         return <span key={i} className={styles.bar} style={{ height: `${height * 100}%`, background }} />
+      })}
+    </div>
+  )
+}
+
+// Grey bars that turn to the accent, softly, as the share done reaches each.
+function ProcessedWaveform({ heights, processed, className, ...props }: Omit<ComponentPropsWithRef<'div'>, 'children'> & {
+  heights: readonly number[]
+  processed: number
+}) {
+  const share = Math.max(0, Math.min(1, processed))
+  const front = frontBar(heights.length, share)
+  return (
+    <div className={cx(styles.waveform, styles.large, styles.processed, className)} aria-hidden {...props}>
+      {heights.map((height, i) => {
+        const reached = (i + 0.5) / heights.length <= share
+        const background = `var(--color-${reached || i === front ? 'accent-fg' : 'border-default'})`
+        return <span key={i} className={cx(styles.bar, i === front && styles.front)} style={{ height: `${height * 100}%`, background }} />
       })}
     </div>
   )

@@ -381,6 +381,44 @@ def test_order(api):
     assert tc.put("/queue/order", json={"job_ids": [a["id"]]}).status_code == 400
 
 
+# ── Waveform of a job ───────────────────────────────────────────────────────
+
+def test_a_jobs_waveform_has_its_levels_and_its_length(api):
+    import numpy as np
+    from app.api.routers import transcription as router
+    tc, _, _, tmp_path = api
+    job = _post(tc, tmp_path)
+    levels = np.full(20 * 90, -20.0, dtype=np.float32)    # 90 s, 20 windows a second
+    with patch.object(router, "ensure_levels", return_value=levels) as ensure:
+        r = tc.get(f"/queue/jobs/{job['id']}/waveform", params={"bars": 30})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["duration"] == 90 and len(body["levels"]) == 30
+    assert ensure.call_args.args[0] == job["audio_path"]
+
+
+def test_the_waveform_of_a_job_not_in_the_queue_is_404(api):
+    tc, *_ = api
+    assert tc.get("/queue/jobs/nope/waveform", params={"bars": 30}).status_code == 404
+
+
+def test_the_waveform_of_a_job_whose_audio_is_gone_is_404(api):
+    from app.api.routers import transcription as router
+    tc, _, _, tmp_path = api
+    job = _post(tc, tmp_path)
+    with patch.object(router, "ensure_levels", side_effect=FileNotFoundError):
+        assert tc.get(f"/queue/jobs/{job['id']}/waveform", params={"bars": 30}).status_code == 404
+
+
+def test_audio_that_cannot_be_read_is_500(api):
+    from app.api.routers import transcription as router
+    from app.services.waveform import WaveformError
+    tc, _, _, tmp_path = api
+    job = _post(tc, tmp_path)
+    with patch.object(router, "ensure_levels", side_effect=WaveformError("bad")):
+        assert tc.get(f"/queue/jobs/{job['id']}/waveform", params={"bars": 30}).status_code == 500
+
+
 # ── WebSocket ─────────────────────────────────────────────────────────────────
 
 def test_ws_sends_a_snapshot_then_changes_and_job_events(api):
@@ -397,6 +435,29 @@ def test_ws_sends_a_snapshot_then_changes_and_job_events(api):
         done = next(e for e in seen if e["type"] == "job_done")
         assert (done["job_id"], done["title"]) == (job["id"], "Team Meeting")
         assert any(e["type"] == "snapshot" and e["step"] == "Transcribing audio…" for e in seen)
+
+
+def test_ws_gives_a_window_that_connects_mid_job_its_text_so_far(api):
+    tc, queue, runner, tmp_path = api
+    runner.hold("Team Meeting")
+    runner.texts["Team Meeting"] = [{"start": 0.0, "end": 24.3, "text": "Hello there."}]
+    job = _post(tc, tmp_path)
+    tc.post("/queue/start")
+    wait_for(lambda: tc.get("/queue").json()["progress"] is not None)
+    wait_for(lambda: (queue.text_event() or {}).get("fragments"))
+    with tc.websocket_connect("/ws/queue") as ws:
+        snapshot = ws.receive_json()
+        assert snapshot["type"] == "snapshot" and snapshot["running_job_id"] == job["id"]
+        assert snapshot["progress"]["fraction"] > 0
+        text = ws.receive_json()
+        assert text == {"type": "text_fragments", "owner": {"job_id": job["id"]}, "at": 0, "reset": True,
+                        "fragments": [{"start": 0.0, "end": 24.3, "text": "Hello there."}]}
+        runner.release("Team Meeting")
+        seen = []
+        while not any(e["type"] == "job_done" for e in seen):
+            seen.append(ws.receive_json())
+        cleared = [e for e in seen if e["type"] == "text_fragments"]
+        assert cleared and cleared[-1]["reset"] and cleared[-1]["fragments"] == []
 
 
 # ── Guards elsewhere ──────────────────────────────────────────────────────────

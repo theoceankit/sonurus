@@ -1,0 +1,78 @@
+/* A window of the app, cut down to what the progress of a job touches. */
+.window {
+  /* raw-value: a story frame, not a component */
+  width: 1200px;
+  /* raw-value: a story frame, not a component */
+  height: 760px;
+  display: grid;
+  grid-template-columns: var(--size-panel-side) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--size-player);
+  grid-template-areas:
+    'sidebar center'
+    'player player';
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--color-bg-sunken);
+}
+
+.sidebar {
+  grid-area: sidebar;
+  padding: var(--space-2);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-sidebar);
+}
+
+.center {
+  grid-area: center;
+  min-height: 0;
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-window);
+}
+
+.transcript {
+  grid-area: center;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-window);
+}
+
+.title {
+  margin: 0;
+  padding: 0 var(--space-6) var(--space-3);
+  font: var(--font-title-lg);
+}
+
+/* The transcript's list: its padding, scrolling under the line. */
+.transcriptText {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-2) var(--space-4) var(--space-6);
+}
+
+.player {
+  grid-area: player;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-window);
+}
+
+.player > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.controls {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-lg);
+  font: var(--font-caption);
+}

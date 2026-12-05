@@ -33,3 +33,31 @@
   flex: none;
   width: var(--size-waveform-bar-small);
 }
+
+/* A running job's share done: a bar the share reaches turns to the accent softly. */
+.processed .bar {
+  transition: background-color var(--duration-fill) var(--ease-pulse);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .processed .bar {
+    transition: none;
+  }
+}
+
+/* The bar a running job works on now, breathing. */
+.front {
+  animation: working var(--duration-pulse) var(--ease-pulse) infinite;
+}
+
+@keyframes working {
+  50% {
+    opacity: var(--opacity-disabled);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .front {
+    animation: none;
+  }
+}
