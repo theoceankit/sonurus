@@ -79,6 +79,8 @@ The docs site (`website/`) uses the same files, imported from `ui/src/assets/ico
 
 A column and a row. Spacing props accept only the steps of the scale: `'half'`, `1`, `2`, `3`, `4`, `5`, `6`, `8`.
 
+They lay out screens and blocks put together from components, such as a dialog's body or a panel's rows. Inside a component, its `gap` and `padding` are set in its CSS module, with tokens of the scale only ([Raw values](#raw-values)), so the component brings no wrappers of its own into the DOM.
+
 ```tsx
 <Stack gap={2} padding={4}>…</Stack>
 <Inline gap={1} paddingX={3} paddingY={1} justify="between">…</Inline>
@@ -88,9 +90,9 @@ A column and a row. Spacing props accept only the steps of the scale: `'half'`, 
 
 ## Base controls
 
-`Button`, `IconButton`, `Avatar`, `AvatarStack`, `AvatarButton`, `AvatarModal`, `PhotoCrop`, `Tab`, `Tabs`, `NavTab`, `Toggle`, `Slider`, `TextField`, `SearchField`, `MenuItem`, `Disclosure`, `ColorSwatch`, `ColorPicker`, `Kbd`, `Badge`, `SectionHeader` and `MetaItem`, in `ui/src/components/`, named after their Penpot components.
+`Button`, `IconButton`, `Avatar`, `AvatarStack`, `AvatarButton`, `AvatarModal`, `PhotoCrop`, `Tab`, `Tabs`, `NavTab`, `Toggle`, `Slider`, `TextField`, `SearchField`, `MenuItem`, `ColorSwatch`, `ColorPicker`, `Kbd`, `Badge`, `SectionHeader` and `MetaItem`, in `ui/src/components/`, named after their Penpot components.
 
-Penpot's Type is the `variant` prop, because `type` on a button is the HTML attribute. Pairs that do not exist on the boards, such as an inverse button at medium size, are type errors. `Tabs`, `ColorPicker` and `Disclosure` are built on Radix Primitives, which bring the arrow keys and the tab order; `Tab` works only inside `Tabs`, `ColorSwatch` only inside a radio group. `Button`, `IconButton` and `MenuItem` pass on `ref` and other attributes, so Radix can wrap them with `asChild`.
+Penpot's Type is the `variant` prop, because `type` on a button is the HTML attribute. Pairs that do not exist on the boards, such as an inverse button at medium size, are type errors. `Tabs` and `ColorPicker` are built on Radix Primitives, which bring the arrow keys and the tab order; `Tab` works only inside `Tabs`, `ColorSwatch` only inside a radio group. `Button`, `IconButton` and `MenuItem` pass on `ref` and other attributes, so Radix can wrap them with `asChild`.
 
 A `Button` with `loading` is busy at once: it ignores clicks and says so with `aria-busy`. What it shows changes only after 300 ms (`--delay-busy`), when a spinner takes the place of its icon and label, which stay under it out of sight but still name the button for a screen reader. So a quick action ends with nothing changed, and a long one does not change the width of the button or move its neighbours.
 
@@ -99,7 +101,7 @@ A `Button` with `loading` is busy at once: it ignores clicks and says so with `a
 `ui/src/styles/control.module.css` holds what controls share, taken with `composes`:
 
 - `stateLayer` draws Hover and Pressed as a layer under the content. A control sets `--state-hover` and `--state-pressed` when its layer is not `--color-fill-hover` and `--color-fill-pressed`.
-- `focusRing` draws the ring on `:focus-visible`, two pixels away from the control. `MenuItem`, `Tab` and `Disclosure` draw their own: inside the row, or wider than it is tall.
+- `focusRing` draws the ring on `:focus-visible`, two pixels away from the control. `MenuItem` and `Tab` draw their own: inside the row, or wider than it is tall.
 - `reset` removes the browser's button styling.
 
 `composes` puts these rules wherever the first module that uses them loads, so every selector in the file sits in `:where()`. With no specificity of their own they lose to a component's rules from any place in the cascade. A test checks that.
@@ -205,7 +207,7 @@ One standard for everything that moves, seen in Storybook under Foundations/Moti
 | Modal and scrim | 200 | 150 | fade and scale; Choose speaker and New speaker turn into each other with neither. The strip of the window buttons dims with the scrim, on the same curves: see [Window and Editor shell](overview.md#window-and-editor-shell) |
 | Toast | 200 | 150 | fade and 8 px up |
 | Panel, on its button | 250 | 250 | the frame moves, the text wraps on every frame, the panel's content fades |
-| What opens in place | 200 | 150 | height and fade: Show N more, speaker rows that fit or no longer fit, Disclosure, the text of a review card, a file added to the import dialog (it goes at once) |
+| What opens in place | 200 | 150 | height and fade: Show N more, speaker rows that fit or no longer fit, the text of a review card, a file added to the import dialog (it goes at once) |
 | Review dock: the card, Close review, Resume | 250 | 250 | height and fade, as far and as long as a panel |
 | Show inspector | 200 | 150 | from 8 px to the side the inspector leaves to, on the panel's curve from a fifth of its way, so that both settle in the same frame; as the inspector opens it goes back the same way, fading and shrinking 8 px towards that side, and takes no click on the way. Its room opens and closes on the panel's move (250 ms), so Speakers and Settings slide aside rather than jump; with reduced motion the room is there or not at once |
 | Bubble of the player | 100 | 100 | width, when the text has changed it |
@@ -221,7 +223,7 @@ Pressed and the focus ring change at once. So do the text and data of the transc
 - `ui/src/styles/motion.module.css` holds the rules, taken with `composes`. A component sets `--motion-in`, `--motion-out`, `--motion-from-scale`, `--motion-to-scale` and `--motion-from-shift`. Scale and shift use the `scale` and `translate` properties, which do not fight the `transform` that centres a modal or that Radix positions with.
 - Radix keeps an element until the animation of `data-state="closed"` has ended. What is shown for a value of state needs that value until then: `useLingering()` in `ui/src/presence.tsx` keeps it, and `ExitSignal` inside the element says when it is gone. Its `key` is unique among all lingering values, not only its own: windows shown for them side by side are siblings, and two siblings with one key make React lose one of them, which then stays in the page after it has closed.
 - Radix now and then misses the end of a window's way out, most often when the window closes as another opens over the same one, and the closed window stays in the page, keeping the window under it hidden from assistive technology. `Modal` therefore calls `onExited` itself when a closed window is still there 250 ms after its way out should have ended, so its owner lets it go.
-- `Collapse` and `Disclosure` take their height from Radix, with no measuring of their own. Radix measures the content as it would be on its own, so a block that the layout squeezes, such as the review dock in a low inspector, would grow past its place and jump back at the end. `Reveal` is for such content: it moves on grid rows (`0fr` to `1fr`), which reach the height the layout gives, and on the way the content keeps the size it has at the end it comes from or goes to, cut at the bottom rather than squeezed. The review dock and the text of a review card use it. It keeps its content until the way out is over.
+- `Collapse` takes its height from Radix, with no measuring of its own. Radix measures the content as it would be on its own, so a block that the layout squeezes, such as the review dock in a low inspector, would grow past its place and jump back at the end. `Reveal` is for such content: it moves on grid rows (`0fr` to `1fr`), which reach the height the layout gives, and on the way the content keeps the size it has at the end it comes from or goes to, cut at the bottom rather than squeezed. The review dock and the text of a review card use it. It keeps its content until the way out is over.
 - Waits that a script keeps, as the delay of a highlighted speaker or of a tooltip, come from the same tokens: `ui/src/styles/motion.ts` reads them from `tokens.css`.
 - `appear` in `motion.module.css` plays the way in of something that is simply mounted, with no state to play out, as the Show inspector button. `--motion-delay` holds it back: that button answers no click of its own, and come at once it would be over before the eye gets there. It ends with the panel's move. `disappear` plays its way back: the component keeps it, inert, until its animations have finished, and drops it at once where nothing animates.
 - `EditorScreen` always has three columns, because the number of columns cannot animate, and a closed panel's column has no width. The move is marked with `data-moving` on the element, not in state, so its end renders nothing. The text of the centre wraps again on every frame, as in native apps: on a three-hour recording that is under 2 ms of layout a frame. Wrapping once for the width it is heading for was tried and dropped: the text jumped on the first frame and was cut off by the frame or left a gap beside it. A window being resized follows at once.

@@ -154,8 +154,9 @@ App rules:
   third-party telemetry stays forced off (`app/__init__.py`).
 - Icons are files in `ui/src/assets/icons/` used through `Icon`, and values come from
   `ui/src/styles/tokens.css`: no raw colours or spacing and no palette tokens in components, a test enforces it
-  (`docs/ui/electron/foundations.md`). Layout spacing goes through `Stack` and `Inline`.
-  Speaker initials are worked out only by `Avatar`; a test enforces it.
+  (`docs/ui/electron/foundations.md`). Screens and blocks put together from components are laid out
+  with `Stack` and `Inline`; inside a component, its `gap` and `padding` are set in its CSS module, with
+  tokens of the scale only. Speaker initials are worked out only by `Avatar`; a test enforces it.
 - A control whose feature does not exist yet is marked with `markNotImplemented()`
   (`ui/src/not-implemented.ts`, as props on the control)
   — never hidden and never faked. When the feature lands, remove its id and the call.
