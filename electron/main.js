@@ -16,6 +16,7 @@ const { appUserModelId, micApps, notificationsOn, promptFor, rememberMicApp, sto
 const { createNotifier, notificationRefusal, rememberNotificationRefusal } = require('./notifications')
 const { createJobNotices, windowAway } = require('./job-notices')
 const { uiEntry } = require('./ui-entry')
+const { fromPage, guardIpc } = require('./ipc-sender')
 const { windowChrome, themeSource, overlayDimmer } = require('./window-chrome')
 const { configureLog, log, rotateLog } = require('./log')
 
@@ -80,12 +81,16 @@ let windowIntent = null
 let autoStop = null
 const AUTO_STOP_WAIT_MS = 60000
 
+// What the window loads, and so the only page main answers over IPC (ipc-sender.js).
+const entry = uiEntry({
+  isPackaged: app.isPackaged,
+  devUrl: process.env.SONORUS_UI_DEV_URL,
+  electronDir: __dirname,
+})
+const fromUi = win => event => fromPage(event, win, entry)
+const ipc = guardIpc(ipcMain, { fromPage: event => fromPage(event, mainWin, entry), log })
+
 function createWindow() {
-  const entry = uiEntry({
-    isPackaged: app.isPackaged,
-    devUrl: process.env.SONORUS_UI_DEV_URL,
-    electronDir: __dirname,
-  })
   if (entry.file && !fs.existsSync(entry.file)) {
     dialog.showErrorBox('Sonorus — UI not built', `${entry.file} does not exist.\n\nRun: npm run build:ui`)
     quitNow()
@@ -123,7 +128,7 @@ function createWindow() {
     // Held while the tray check settles; then destroyed for the tray, or quit as asked.
     event.preventDefault()
     // The page saves what waits first: a note typed a moment ago.
-    void askWindowToFinish(win, { ipc: ipcMain }).then(() => hasTray).then(available => {
+    void askWindowToFinish(win, { ipc: ipcMain, fromPage: fromUi(win) }).then(() => hasTray).then(available => {
       if (closeAction({ closeToTray: savedSettings().closeToTray, trayAvailable: available }) === 'quit') {
         void requestQuit()
         return
@@ -187,7 +192,7 @@ const DEFAULT_SETTINGS = {
 
 // The theme: 'system' follows the OS. themeSource also sets prefers-color-scheme in
 // the page, which the UI follows (ui/src/platform/theme.ts).
-ipcMain.handle('set-theme', (_e, source) => {
+ipc.handle('set-theme', (_e, source) => {
   nativeTheme.themeSource = themeSource(source)
 })
 
@@ -200,11 +205,11 @@ nativeTheme.on('updated', () => {
   titleBarDimmer?.setTheme(nativeTheme.shouldUseDarkColors)
 })
 
-ipcMain.handle('set-zoom', (_e, factor) => {
+ipc.handle('set-zoom', (_e, factor) => {
   if (mainWin) mainWin.webContents.setZoomFactor(factor)
 })
 
-ipcMain.handle('read-settings', () => {
+ipc.handle('read-settings', () => {
   try {
     return JSON.parse(fs.readFileSync(getSettingsPath(), 'utf8'))
   } catch {
@@ -212,13 +217,13 @@ ipcMain.handle('read-settings', () => {
   }
 })
 
-ipcMain.handle('write-settings', (_e, data) => {
+ipc.handle('write-settings', (_e, data) => {
   const p = getSettingsPath()
   fs.mkdirSync(path.dirname(p), { recursive: true })
   fs.writeFileSync(p, JSON.stringify(data, null, 2), 'utf8')
 })
 
-ipcMain.handle('open-files', async () => {
+ipc.handle('open-files', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog({
     defaultPath: dialogFolder(getDialogStatePath()),
     properties: ['openFile', 'multiSelections'],
@@ -232,29 +237,27 @@ ipcMain.handle('open-files', async () => {
 })
 
 // A modal is open or closed: the window buttons dim with its scrim.
-ipcMain.on('window-dimmed', (event, dimmed, startedAt) => {
-  if (event.sender === mainWin?.webContents) titleBarDimmer?.set(Boolean(dimmed), Number(startedAt))
+ipc.on('window-dimmed', (_e, dimmed, startedAt) => {
+  titleBarDimmer?.set(Boolean(dimmed), Number(startedAt))
 })
 
 // The dialog a notification asked for, taken once by the window (on load, or when
 // told an intent is waiting).
-ipcMain.handle('take-window-intent', event => {
-  if (event.sender !== mainWin?.webContents) return null
+ipc.handle('take-window-intent', () => {
   const intent = windowIntent
   windowIntent = null
   return intent
 })
-ipcMain.handle('get-mic-apps', () => micApps(getAppStatePath()))
-ipcMain.handle('get-notification-refusal', () => notificationRefusal(getAppStatePath()))
+ipc.handle('get-mic-apps', () => micApps(getAppStatePath()))
+ipc.handle('get-notification-refusal', () => notificationRefusal(getAppStatePath()))
 
-ipcMain.handle('get-platform', () => process.platform)
-ipcMain.handle('get-tray-available', () => hasTray)
-ipcMain.handle('get-app-version', () => app.getVersion())
+ipc.handle('get-platform', () => process.platform)
+ipc.handle('get-tray-available', () => hasTray)
+ipc.handle('get-app-version', () => app.getVersion())
 
-ipcMain.handle('write-clipboard', async (_e, text) => { await clipboard.writeText(text) })
+ipc.handle('write-clipboard', async (_e, text) => { await clipboard.writeText(text) })
 
-ipcMain.handle('save-export', (event, request) => {
-  if (event.sender !== mainWin?.webContents) return { status: 'canceled' }
+ipc.handle('save-export', (_e, request) => {
   return saveExport(request, {
     statePath: getExportDialogStatePath(),
     showSaveDialog: options => dialog.showSaveDialog(mainWin, options),
@@ -272,10 +275,10 @@ ipcMain.handle('save-export', (event, request) => {
 })
 
 // Ctrl/⌘+click on a link in a note.
-ipcMain.handle('open-link', (_e, address) => openLink(address, { openExternal: url => shell.openExternal(url) }))
-ipcMain.handle('open-third-party-components', () => openThirdPartyComponents({ openExternal: url => shell.openExternal(url) }))
+ipc.handle('open-link', (_e, address) => openLink(address, { openExternal: url => shell.openExternal(url) }))
+ipc.handle('open-third-party-components', () => openThirdPartyComponents({ openExternal: url => shell.openExternal(url) }))
 
-ipcMain.handle('show-models-folder', () => showModelsFolder({ openPath: p => shell.openPath(p) }))
+ipc.handle('show-models-folder', () => showModelsFolder({ openPath: p => shell.openPath(p) }))
 
 function savedSettings() {
   try {
@@ -289,7 +292,7 @@ const runCommand = (cmd, args) => new Promise((resolve, reject) => {
 
 // GPU acceleration applied or removed: the renderer asks once the backend
 // said it may restart (POST /gpu/restart → ready).
-ipcMain.handle('restart-backend', async () => {
+ipc.handle('restart-backend', async () => {
   await restartBackend()
 })
 
@@ -521,7 +524,7 @@ async function requestQuit() {
       sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     })
     if (!go) return
-    await askWindowToFinish(mainWin, { ipc: ipcMain })
+    await askWindowToFinish(mainWin, { ipc: ipcMain, fromPage: fromUi(mainWin) })
     quitNow()
   } finally {
     quitAsked = false
