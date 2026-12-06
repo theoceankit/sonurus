@@ -1,10 +1,15 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderBare, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import { ReviewCard } from './ReviewCard'
 import reviewCardCss from './ReviewCard.module.css?raw'
 import inspectorCss from '../Inspector/Inspector.module.css?raw'
 import voiceClipCss from '../VoiceClip/VoiceClip.module.css?raw'
+
+// The New speaker button has a tooltip, which needs the overlays of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 const UNKNOWN = { kind: 'unknown', name: 'Unknown speaker 1' } as const
 const CANDIDATES = [
@@ -23,6 +28,14 @@ test('shows the speaker, the candidates and More speakers', () => {
   expect(screen.queryByRole('button', { name: 'Search speakers' })).toBeNull()
 })
 
+test('New speaker sits by Select speaker, for an unknown speaker and a possible match', () => {
+  const { rerender } = card()
+  const header = () => screen.getByText('Select speaker').parentElement!
+  expect(header().contains(screen.getByRole('button', { name: 'New speaker' }))).toBe(true)
+  rerender(<ReviewCard speaker={{ name: 'Oliver Grant', color: 3 }} possibleMatch clip={CLIP} candidates={CANDIDATES} />)
+  expect(header().contains(screen.getByRole('button', { name: 'New speaker' }))).toBe(true)
+})
+
 test('Assign waits for a choice', () => {
   const { rerender } = card()
   expect((screen.getByRole('button', { name: 'Assign' }) as HTMLButtonElement).disabled).toBe(true)
@@ -32,15 +45,16 @@ test('Assign waits for a choice', () => {
 })
 
 test('every action calls back', async () => {
-  const handlers = { onSelect: vi.fn(), onMore: vi.fn(), onSkip: vi.fn(), onAssign: vi.fn(), onClose: vi.fn() }
+  const handlers = { onSelect: vi.fn(), onMore: vi.fn(), onNewSpeaker: vi.fn(), onSkip: vi.fn(), onAssign: vi.fn(), onClose: vi.fn() }
   card({ ...handlers, selectedId: 'mark' })
   await userEvent.click(screen.getByRole('button', { name: /Lena Kovacs/ }))
   expect(handlers.onSelect).toHaveBeenCalledWith('lena')
   await userEvent.click(screen.getByRole('button', { name: 'More speakers' }))
+  await userEvent.click(screen.getByRole('button', { name: 'New speaker' }))
   await userEvent.click(screen.getByRole('button', { name: 'Skip' }))
   await userEvent.click(screen.getByRole('button', { name: 'Assign' }))
   await userEvent.click(screen.getByRole('button', { name: 'Close review' }))
-  for (const handler of [handlers.onMore, handlers.onSkip, handlers.onAssign, handlers.onClose]) expect(handler).toHaveBeenCalledOnce()
+  for (const handler of [handlers.onMore, handlers.onNewSpeaker, handlers.onSkip, handlers.onAssign, handlers.onClose]) expect(handler).toHaveBeenCalledOnce()
 })
 
 test('the text of the clip opens with the chevron', async () => {

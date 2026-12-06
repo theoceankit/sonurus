@@ -50,6 +50,10 @@ export const LongClip: Story = {
     clip: { ...CLIP, duration: '0:29', text: 'I went through a long meeting with it yesterday, and the part that helped most was hearing a voice before choosing, because names in the list mean little when you have not met everyone, and a short clip tells you more than any percentage.' },
   },
 }
+// New speaker names itself only in its tooltip, which a story shows with the focus on it.
+export const NewSpeakerTooltip: Story = {
+  play: ({ canvasElement }) => { canvasElement.querySelector<HTMLButtonElement>('[aria-label="New speaker"]')!.focus() },
+}
 export const Busy: Story = { args: { selectedId: 'mark', busy: true } }
 export const LongNames: Story = {
   args: {

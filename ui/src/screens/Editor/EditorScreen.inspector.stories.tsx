@@ -103,3 +103,12 @@ export const NewSpeaker: Story = {
     typeInto(await waitFor(() => document.querySelector('[role="dialog"] input[placeholder="Speaker name"]')) as HTMLInputElement, 'Olivia Brown')
   },
 }
+
+// New speaker on the card: the window opens at once, without Choose a speaker first.
+export const NewSpeakerFromReview: Story = {
+  ...review,
+  play: async () => {
+    ;(await byLabel('New speaker') as HTMLButtonElement).click()
+    typeInto(await waitFor(() => document.querySelector('[role="dialog"] input[placeholder="Speaker name"]')) as HTMLInputElement, 'Olivia Brown')
+  },
+}

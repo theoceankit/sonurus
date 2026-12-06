@@ -6,6 +6,7 @@ import { Button } from '../Button/Button'
 import { Candidate } from '../Candidate/Candidate'
 import { IconButton } from '../IconButton/IconButton'
 import { SectionHeader } from '../SectionHeader/SectionHeader'
+import { Tooltip } from '../Tooltip/Tooltip'
 import { VoiceClip, type VoiceClipProps } from '../VoiceClip/VoiceClip'
 import styles from './ReviewCard.module.css'
 
@@ -29,8 +30,10 @@ type ReviewCardProps = Omit<ComponentPropsWithRef<'section'>, 'children' | 'onSe
   candidates: readonly ReviewCardCandidate[]
   selectedId?: string | null
   onSelect?: (id: string) => void
-  // The other speakers, and a new one, are in a window of their own.
+  // The other speakers are in a window of their own.
   onMore?: () => void
+  // A new speaker for this voice, without the search first.
+  onNewSpeaker?: () => void
   onSkip?: () => void
   onAssign?: () => void
   onClose?: () => void
@@ -41,7 +44,7 @@ type ReviewCardProps = Omit<ComponentPropsWithRef<'section'>, 'children' | 'onSe
 }
 
 export function ReviewCard({
-  speaker, possibleMatch, clip, candidates, selectedId = null, onSelect, onMore, onSkip, onAssign, onClose, busy, initialTextExpanded = false, className, ...props
+  speaker, possibleMatch, clip, candidates, selectedId = null, onSelect, onMore, onNewSpeaker, onSkip, onAssign, onClose, busy, initialTextExpanded = false, className, ...props
 }: ReviewCardProps) {
   return (
     <section aria-label={`Who is ${speaker.name}?`} className={cx(styles.reviewCard, className)} {...props}>
@@ -55,7 +58,10 @@ export function ReviewCard({
       <IconButton icon="close" size="small" label="Close review" className={styles.close} onClick={onClose} />
       {clip && <VoiceClip {...clip} initialTextExpanded={initialTextExpanded} className={styles.clip} />}
       <div className={styles.answer}>
-        <SectionHeader title="Select speaker" />
+        <SectionHeader
+          title="Select speaker"
+          action={<Tooltip text="New speaker"><IconButton icon="add" size="small" label="New speaker" onClick={onNewSpeaker} /></Tooltip>}
+        />
         {candidates.map(candidate => (
           <Candidate
             key={candidate.id}
