@@ -11,7 +11,7 @@ interface CollapseProps {
 }
 
 // Content that opens in place and pushes down what is under it. The control that
-// opens it is somewhere else; with the control next to it, there is Disclosure.
+// opens it is somewhere else, usually a button next to it.
 export function Collapse({ open, children, className }: CollapseProps) {
   return (
     <Collapsible.Root open={open} className={styles.root}>

@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { Button } from '../components/Button/Button'
 import { Collapse } from '../components/Collapse/Collapse'
-import { Disclosure } from '../components/Disclosure/Disclosure'
 import { IconButton } from '../components/IconButton/IconButton'
 import { Inline } from '../components/Inline/Inline'
 import { Menu, MenuAction } from '../components/Menu/Menu'
@@ -91,7 +90,6 @@ function Everything() {
       </Stack>
       <Stack gap={2}>
         <span className={styles.heading}>What opens in place</span>
-        <Disclosure label="Optional details">Handle goes here.</Disclosure>
         <Button variant="ghost" size="small" onClick={() => setMore(!more)}>{more ? 'Show less' : 'Show 3 more'}</Button>
         <Collapse open={more}><Stack gap={1}><span>Oliver Grant</span><span>Sofia Ramos</span><span>Lena Klein</span></Stack></Collapse>
       </Stack>
