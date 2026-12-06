@@ -1,10 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderBare, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import { SpeakerRow } from './SpeakerRow'
 import css from './SpeakerRow.module.css?raw'
 
 const ANNA = { name: 'Anna Petrova', color: 5 } as const
+
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 test('shows the avatar, the name and the time', () => {
   render(<SpeakerRow speaker={ANNA} time="0:19" />)
@@ -50,6 +54,22 @@ test('only what is passed gets a button', () => {
   render(<SpeakerRow speaker={{ kind: 'unassigned', name: 'Unassigned' }} time="0:04" onAssign={() => {}} />)
   expect(screen.getByRole('button', { name: 'Assign Unassigned' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Play Unassigned' })).toBeNull()
+})
+
+test('each button names itself in a tooltip, one passed to the next', async () => {
+  const { container } = render(<SpeakerRow speaker={ANNA} time="0:19" onPlay={() => {}} onAssign={() => {}} />)
+  await userEvent.tab()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Play Anna Petrova' }))
+  expect(screen.getByRole('tooltip').textContent).toBe('Play')
+  await userEvent.tab()
+  expect(screen.getByRole('tooltip').textContent).toBe('Assign speaker')
+  expect(container.querySelector('[data-tooltip-group]')).toBeTruthy()
+})
+
+test('playing: the tooltip says Pause', async () => {
+  render(<SpeakerRow speaker={ANNA} time="0:19" playing onPlay={() => {}} />)
+  await userEvent.tab()
+  expect(screen.getByRole('tooltip').textContent).toBe('Pause')
 })
 
 test('the buttons appear on hover and on focus, in place of the time', () => {

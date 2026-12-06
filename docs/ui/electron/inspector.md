@@ -29,7 +29,7 @@ How many rows show depends on the room between talk time and the review dock, wi
 
 The room is measured on a box that takes it whatever is in it (`useRowSlots()` in `InspectorPanel`), so what shows never changes what is measured, and `splitRows()` in `inspector.ts` works out the rows from it. Rows are 28 px with 2 px between them (`--size-control-md`, `--space-half`). The first measure comes before the first paint, so nothing folds when a recording opens. After that, a row that no longer fits folds away and one that fits again opens, as `Reveal` does: when the window is resized, when the dock comes or goes, and when the card grows with the text of its clip. A list opened by hand with Show N more closes again when the number of rows that fit changes.
 
-On hover and focus a row has two buttons in place of the time: Play for the speaker's first segment, and Assign, which opens Choose a speaker for all of the speaker's segments in this recording. Unassigned has only Assign. A click on a speaker who is under review opens the card on them.
+On hover and focus a row has two buttons in place of the time: Play for the speaker's first segment, and Assign, which opens Choose a speaker for all of the speaker's segments in this recording. Unassigned has only Assign. They share one tooltip (`TooltipGroup`), which names each: Play or Pause, and Assign speaker. A click on a speaker who is under review opens the card on them.
 
 ### Highlighting a speaker
 

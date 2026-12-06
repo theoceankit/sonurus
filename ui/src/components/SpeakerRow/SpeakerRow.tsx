@@ -3,6 +3,7 @@ import { cx } from '../../styles/cx'
 import { Avatar, avatarOf, type LabelledSpeaker } from '../Avatar/Avatar'
 import { Icon } from '../Icon/Icon'
 import { IconButton } from '../IconButton/IconButton'
+import { Tooltip, TooltipGroup } from '../Tooltip/Tooltip'
 import styles from './SpeakerRow.module.css'
 
 type Common = Omit<ComponentPropsWithRef<'div'>, 'children' | 'onSelect'> & {
@@ -68,18 +69,26 @@ export function SpeakerRow(props: SpeakerRowProps) {
         ? <button type="button" className={styles.main} aria-current={selected ? 'true' : undefined} onClick={onSelect}>{content}</button>
         : <div className={styles.main}>{content}</div>}
       {hasActions && (
-        <span className={styles.actions}>
-          {onPlay && (
-            <IconButton
-              size="xs"
-              icon={playing ? 'pause' : 'play-outline'}
-              label={`${playing ? 'Pause' : 'Play'} ${speaker.name}`}
-              disabled={playDisabled}
-              onClick={onPlay}
-            />
-          )}
-          {onAssign && <IconButton size="xs" icon="change-speaker" label={`Assign ${speaker.name}`} onClick={onAssign} />}
-        </span>
+        <TooltipGroup>
+          <span className={styles.actions}>
+            {onPlay && (
+              <Tooltip text={playing ? 'Pause' : 'Play'}>
+                <IconButton
+                  size="xs"
+                  icon={playing ? 'pause' : 'play-outline'}
+                  label={`${playing ? 'Pause' : 'Play'} ${speaker.name}`}
+                  disabled={playDisabled}
+                  onClick={onPlay}
+                />
+              </Tooltip>
+            )}
+            {onAssign && (
+              <Tooltip text="Assign speaker">
+                <IconButton size="xs" icon="change-speaker" label={`Assign ${speaker.name}`} onClick={onAssign} />
+              </Tooltip>
+            )}
+          </span>
+        </TooltipGroup>
       )}
     </div>
   )
