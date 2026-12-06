@@ -7,7 +7,7 @@ const LOGGED_ADDRESS = 200
 
 // The address belongs to the UI the window loads: the built index.html (any hash or
 // query), or anything of the dev server's origin in development.
-function isUiAddress(address, entry) {
+function isUiAddress(address, entry, toFileUrl = pathToFileURL) {
   let url
   try {
     url = new URL(address)
@@ -15,8 +15,15 @@ function isUiAddress(address, entry) {
     return false
   }
   if (entry.url) return url.origin === new URL(entry.url).origin
-  const built = pathToFileURL(entry.file)
-  return url.protocol === 'file:' && url.host === built.host && url.pathname === built.pathname
+  const built = toFileUrl(entry.file)
+  return url.protocol === 'file:' && url.host === built.host &&
+    withCapitalDrive(url.pathname) === withCapitalDrive(built.pathname)
+}
+
+// Chromium shows a Windows drive letter in capitals (file:///C:/…), while __dirname
+// keeps the case the app was started with.
+function withCapitalDrive(pathname) {
+  return pathname.replace(/^\/([a-z]):/, (_m, drive) => `/${drive.toUpperCase()}:`)
 }
 
 // The message came from the main frame of the window, which shows the UI.

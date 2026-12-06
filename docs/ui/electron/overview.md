@@ -240,7 +240,7 @@ Main answers only the window's own page. Every handler is registered through `gu
 
 - it comes from the `webContents` of the main window;
 - from its main frame, not from a frame inside the page;
-- that frame shows the UI the window loads (`ui-entry.js`): the built `ui/dist/index.html`, with any hash or query, or in development any address of the dev server's origin (`SONORUS_UI_DEV_URL`).
+- that frame shows the UI the window loads (`ui-entry.js`): the built `ui/dist/index.html`, with any hash or query and a Windows drive letter in either case, or in development any address of the dev server's origin (`SONORUS_UI_DEV_URL`).
 
 Anything else is refused before the handler runs: `invoke` rejects with an error, a message sent with `send` is dropped, and `sonorus.log` gets a line with the channel and the address of the sender. The page itself never meets a refusal. A test of the main process loads `main.js` against a stand-in `electron`, checks that main answers exactly the channels `preload.js` uses, and that every one of them refuses a stranger (`tests/electron/ipc-sender.test.js`).
 

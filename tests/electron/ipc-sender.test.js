@@ -42,6 +42,17 @@ test('another file, another scheme or no address is not the built UI', () => {
   assert.equal(isUiAddress(undefined, BUILT), false)
 })
 
+test('on Windows the built UI is the page whatever the case of its drive letter', () => {
+  // Chromium shows the drive letter in capitals; __dirname may have it small.
+  const toFileUrl = file => pathToFileURL(file, { windows: true })
+  const entry = { file: 'c:\\Program Files\\Sonorus\\resources\\app.asar\\ui\\dist\\index.html' }
+  const shown = 'file:///C:/Program%20Files/Sonorus/resources/app.asar/ui/dist/index.html'
+  assert.equal(isUiAddress(shown, entry, toFileUrl), true)
+  assert.equal(isUiAddress(`${shown}#/editor`, { file: entry.file.replace('c:', 'C:') }, toFileUrl), true)
+  assert.equal(isUiAddress(shown.replace('file:///C:', 'file:///D:'), entry, toFileUrl), false, 'another drive')
+  assert.equal(isUiAddress(shown.replace('Sonorus', 'Other'), entry, toFileUrl), false, 'another folder')
+})
+
 test('in development the page is anything of the dev server origin, and nothing else', () => {
   assert.equal(isUiAddress('http://localhost:5173/', DEV), true)
   assert.equal(isUiAddress('http://localhost:5173/src/main.tsx?t=1', DEV), true)
