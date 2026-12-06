@@ -117,6 +117,10 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const savedInCentre = useNotesInCentre()
   const [chosenInCentre, setChosenInCentre] = useState<boolean | null>(initialNotes?.inCentre ?? null)
   const notesInCentre = chosenInCentre ?? savedInCentre
+  // Once the settings have it, they lead again: Reset preferences puts the transcript back.
+  useEffect(() => {
+    if (chosenInCentre !== null && chosenInCentre === savedInCentre) setChosenInCentre(null)
+  }, [chosenInCentre, savedInCentre])
   // The tab of the right panel, for the recording shown: another one opens on Speakers,
   // or on Transcript if the transcript was in view there.
   const [notesState, setNotesState] = useState<{ id: number | null; tab: string }>({ id: shownId, tab: initialNotes?.tab ?? 'speakers' })
