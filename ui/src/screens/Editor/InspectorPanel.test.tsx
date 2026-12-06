@@ -479,6 +479,47 @@ describe('speaker windows from the card', () => {
     expect(screen.getByText('1 of 1')).toBeTruthy()
   })
 
+  test('New speaker on the card opens the window at once, and Back returns to the card', async () => {
+    setup()
+    await counter('1 of 4')
+    await userEvent.click(within(card()).getByRole('button', { name: /Priya Shah/ }))
+    await userEvent.click(within(card()).getByRole('button', { name: 'New speaker' }))
+    expect((await screen.findByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('')
+    expect(screen.queryByRole('searchbox', { name: 'Search speakers' })).toBeNull()
+    await userEvent.click(button('Back'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByText('1 of 4')).toBeTruthy()
+    expect(within(card()).getByRole('button', { name: /Priya Shah/ }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  test('New speaker on the card: Create and assign takes the whole voice and goes on, Undo brings it back', async () => {
+    const { client } = setup()
+    await counter('1 of 4')
+    const { unknown2 } = SPEAKER_IDS
+    const voice = (await client.getTranscript(DESIGN_REVIEW_ID)).segments.filter(s => effectiveSpeaker(s) === unknown2).map(s => s.start)
+    await userEvent.click(within(card()).getByRole('button', { name: 'New speaker' }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'Olivia Brown')
+    await userEvent.click(button('Create and assign'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await screen.findByText('Assigned to Olivia Brown')).toBeTruthy()
+    expect(await counter('2 of 4')).toBeTruthy()
+    const olivia = (await client.listSpeakers()).find(s => s.name === 'Olivia Brown')!
+    expect((await client.getTranscript(DESIGN_REVIEW_ID)).segments.filter(s => effectiveSpeaker(s) === olivia.id).map(s => s.start)).toEqual(voice)
+    await userEvent.click(button('Undo'))
+    expect(await counter('1 of 4')).toBeTruthy()
+    expect((await client.listSpeakers()).some(s => s.name === 'Olivia Brown')).toBe(false)
+  })
+
+  test('a possible match can be given a new speaker too', async () => {
+    const { client } = setup(WEEKLY_SYNC_ID, possibleMatches, { initialSpeakerId: oliver })
+    await screen.findByText('Possible match')
+    await userEvent.click(within(card()).getByRole('button', { name: 'New speaker' }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'Olivia Brown')
+    await userEvent.click(button('Create and assign'))
+    expect(await screen.findByText('Assigned to Olivia Brown')).toBeTruthy()
+    expect((await client.getTranscript(WEEKLY_SYNC_ID)).segments.some(s => effectiveSpeaker(s) === oliver)).toBe(false)
+  })
+
   test('New speaker from More speakers: Back returns to Choose speaker', async () => {
     setup(WEEKLY_SYNC_ID)
     await counter('1 of 1')

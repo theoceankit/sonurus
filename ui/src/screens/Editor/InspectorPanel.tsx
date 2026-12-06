@@ -293,6 +293,7 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
               busy={busy || confirming}
               onSelect={id => setPicked({ speakerId: current.id, candidateId: id === selectedId ? null : id })}
               onMore={() => ask(current.id, 'choose', selectedId)}
+              onNewSpeaker={() => ask(current.id, 'new')}
               onSkip={() => setReview(state => skipSpeaker(state, pending))}
               onAssign={assignPicked}
               onClose={() => setReview(closeReview)}
