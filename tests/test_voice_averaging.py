@@ -96,7 +96,7 @@ def test_recordings_still_weigh_the_same(tmp_path):
     _, memory, storage, commit = _services(tmp_path)
     _save(storage, [_seg(0.0, 1.0, SPK, _v(1, 0, 0))], audio="files/a.wav")
     _save(storage, [_seg(0.0, 60.0, SPK, _v(0, 1, 0))], audio="files/b.wav")
-    commit.commit(Transcript(audio_path="files/b.wav", segments=[_seg(0.0, 60.0, SPK, _v(0, 1, 0))]))
+    commit.commit_speaker(SPK)
     assert memory.known_speakers[SPK] == pytest.approx(_unit([1, 1, 0]))
 
 

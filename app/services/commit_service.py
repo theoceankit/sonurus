@@ -78,25 +78,6 @@ class CommitService:
         }
 
     @_holding_memory_lock
-    def commit(self, transcript):
-        """Recompute embeddings for all speakers in transcript from all DB segments."""
-        speaker_ids = {
-            seg.speaker_resolved
-            for seg in transcript.segments
-            if seg.speaker_resolved and not seg.speaker_resolved.startswith('SPEAKER_')
-        }
-        updated = 0
-        for spk_id in speaker_ids:
-            avg, count = self._avg_from_db(spk_id)
-            if avg is None:
-                continue
-            self.memory.update_embedding(spk_id, avg, count)
-            updated += 1
-        if updated:
-            self.memory.save()
-        log.info(f"Committed {updated} speakers to memory")
-
-    @_holding_memory_lock
     def commit_speaker(self, speaker_id: str):
         """Recompute embedding for one speaker from all their DB segments. With
         nothing to recompute from the profile stays as it is."""

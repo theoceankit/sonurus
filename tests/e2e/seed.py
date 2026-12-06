@@ -84,7 +84,8 @@ def seed_full() -> None:
         segment(8.0, 12.0, "Agreed, I will draft two options.", "SPEAKER_01", mark, 2),
     ])
     storage.save(older)
-    commit.commit(older)
+    for speaker_id in (anna, mark):
+        commit.commit_speaker(speaker_id)
 
     weekly = RECORDINGS_DIR / "weekly-sync.wav"
     tone(weekly, 24)
@@ -97,7 +98,8 @@ def seed_full() -> None:
         segment(20.0, 24.0, "Then we meet again on Friday.", "SPEAKER_00", anna, 1),
     ])
     storage.save(newest)
-    commit.commit(newest)
+    for speaker_id in (anna, mark, unnamed):
+        commit.commit_speaker(speaker_id)
 
 
 def seed_long() -> None:
@@ -116,7 +118,9 @@ def seed_long() -> None:
     ]
     long = Transcript(audio_path=str(audio), language="en", title="Long meeting", segments=segments)
     storage.save(long)
-    CommitService(memory, storage).commit(long)
+    commit = CommitService(memory, storage)
+    for speaker_id in (lena, omar):
+        commit.commit_speaker(speaker_id)
 
 
 def main(profile: str) -> None:
