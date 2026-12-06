@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 import app.config as config
 from app.logger import get_logger
@@ -27,6 +28,7 @@ from app.api.schemas import (
     SpeakerAssignmentResponse, SpeakerAssignmentUndoRequest, WaveformResponse, RefusalResponse,
     NoteResponse, NoteRequest, NoteSaved, NoteConflictResponse, NoteWriterKind,
 )
+from app.services import audio_export
 from app.services.audio_store import discard_levels
 from app.services.transcript_text import effective_speaker
 from app.services.speaker_candidates import is_possible_match, possible_match_candidates, rank_candidates, voice_centroid
@@ -196,6 +198,37 @@ def get_transcript_audio(
     if not audio_path or not os.path.isfile(audio_path):
         raise HTTPException(status_code=404, detail="Audio file not found")
     return FileResponse(audio_path)
+
+
+@router.get(
+    "/{transcript_id}/audio/mp3",
+    response_class=FileResponse,
+    responses={
+        200: {"content": {"audio/mpeg": {}}},
+        404: {"description": "No such transcript, or its audio file is gone"},
+        500: {"description": "The audio could not be encoded"},
+    },
+)
+def get_transcript_audio_mp3(
+    transcript_id: int,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+):
+    """The audio of a recording as an mp3, for Export: an mp3 as it is, anything
+    else encoded with ffmpeg into a temporary file that is deleted once sent.
+    Nothing is written to the recordings directory."""
+    try:
+        audio_path = storage.audio_file(transcript_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    if not audio_path or not os.path.isfile(audio_path):
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    try:
+        mp3 = audio_export.mp3_of(audio_path)
+    except audio_export.AudioExportError as e:
+        log.warning(f"mp3 of transcript {transcript_id}: {e}")
+        raise HTTPException(status_code=500, detail="Could not encode the audio")
+    cleanup = BackgroundTask(Path(mp3.path).unlink, missing_ok=True) if mp3.temporary else None
+    return FileResponse(mp3.path, media_type="audio/mpeg", background=cleanup)
 
 
 @router.get(

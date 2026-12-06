@@ -3,6 +3,7 @@ API tests — REST endpoints for transcripts and speakers.
 The transcription queue (/queue, /ws/queue) is tested in test_queue_api.py
 because it runs the ML pipeline.
 """
+from unittest.mock import patch
 import uuid as uuid_module
 
 import numpy as np
@@ -1407,6 +1408,49 @@ def test_audio_missing_file_is_404(client, tmp_path):
 
 def test_audio_empty_path_is_404(client):
     assert client.get(f"/transcripts/{_save('')}/audio").status_code == 404
+
+
+# ── GET /transcripts/{id}/audio/mp3 ───────────────────────────────────────────
+
+def test_audio_mp3_of_an_mp3_is_the_file_itself(client, tmp_path):
+    audio = tmp_path / "talk.mp3"
+    audio.write_bytes(b"ID3 mp3")
+    res = client.get(f"/transcripts/{_save(audio)}/audio/mp3")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "audio/mpeg"
+    assert res.content == b"ID3 mp3"
+    assert audio.exists()
+
+
+def test_audio_mp3_is_encoded_and_the_temporary_file_goes(client, tmp_path):
+    from app.services import audio_export
+    audio = tmp_path / "talk.wav"
+    audio.write_bytes(b"RIFF")
+    made = tmp_path / "made.mp3"
+    made.write_bytes(b"encoded")
+    with patch.object(audio_export, "mp3_of", return_value=audio_export.Mp3(str(made), temporary=True)):
+        res = client.get(f"/transcripts/{_save(audio)}/audio/mp3")
+    assert res.status_code == 200
+    assert res.content == b"encoded"
+    assert not made.exists(), "the temporary mp3 is deleted once sent"
+    assert audio.exists()
+
+
+def test_audio_mp3_that_cannot_be_encoded_is_500(client, tmp_path):
+    from app.services import audio_export
+    audio = tmp_path / "talk.wav"
+    audio.write_bytes(b"RIFF")
+    with patch.object(audio_export, "mp3_of", side_effect=audio_export.AudioExportError("bad")):
+        res = client.get(f"/transcripts/{_save(audio)}/audio/mp3")
+    assert res.status_code == 500
+    assert res.json()["detail"] == "Could not encode the audio"
+
+
+def test_audio_mp3_unknown_transcript_or_missing_file_is_404(client, tmp_path):
+    assert client.get("/transcripts/999/audio/mp3").status_code == 404
+    res = client.get(f"/transcripts/{_save(tmp_path / 'gone.wav')}/audio/mp3")
+    assert res.status_code == 404
+    assert res.json()["detail"] == "Audio file not found"
 
 
 # ── Speaker assignments ───────────────────────────────────────────────────────
