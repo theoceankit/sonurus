@@ -24,7 +24,7 @@ async function setup(options: FixtureOptions = {}) {
   render(<ApiProvider client={client}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
   await userEvent.click(await findTitlebarButton('Speakers'))
   const dialog = await findDialog('Speakers')
-  await within(dialog).findByRole('button', { name: /Anna Petrova/ })
+  await within(dialog).findAllByText('Anna Petrova')
   return { client, dialog }
 }
 
@@ -33,12 +33,18 @@ const rowNames = (dialog: HTMLElement) =>
   [...within(dialog).getByLabelText('Speakers').querySelectorAll('button')]
     .map(button => [...button.children].slice(1).map(part => part.textContent).join(''))
 
-const saveButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement
-const cancelButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement
+// A button found by its text or its label. Even inside the dialog a role query costs
+// a tenth of a second, most of it working out whether each element is hidden, and
+// several times that on CI (docs/ui/electron/development.md, A region is not always small enough).
+const textButton = (container: HTMLElement, text: string) => within(container).getByText(text).closest('button')!
+const labelButton = (container: HTMLElement, label: string) => within(container).getByLabelText(label, { selector: 'button' }) as HTMLButtonElement
+
+const saveButton = (dialog: HTMLElement) => textButton(dialog, 'Save')
+const cancelButton = (dialog: HTMLElement) => textButton(dialog, 'Cancel')
 
 const openCard = async (dialog: HTMLElement, name: RegExp) => {
-  await userEvent.click(within(dialog).getAllByRole('button', { name })[0])
-  return within(dialog).findByRole('button', { name: 'Back to speakers' })
+  await userEvent.click(within(dialog).getAllByText(name)[0].closest('button')!)
+  return within(dialog).findByLabelText('Back to speakers', { selector: 'button' })
 }
 
 test('opens from the titlebar on every speaker, named first', async () => {
@@ -554,12 +560,12 @@ async function uploadPhoto() {
   expect(within(window).getByText(/JPEG, PNG or WebP, up to 20 MB\./)).toBeTruthy()
   fireEvent.change(within(window).getByLabelText('Photo file'), { target: { files: [new File(['x'], 'me.jpg', { type: 'image/jpeg' })] } })
   const crop = await avatarWindow()
-  await within(crop).findByRole('group', { name: 'Photo position' })
+  await within(crop).findByLabelText('Photo position')
   const picture = crop.querySelector('img')!
   Object.defineProperty(picture, 'naturalWidth', { value: 300 })
   Object.defineProperty(picture, 'naturalHeight', { value: 300 })
   fireEvent.load(picture)
-  await userEvent.click(within(crop).getByRole('button', { name: 'Save photo' }))
+  await userEvent.click(textButton(crop, 'Save photo'))
   await waitFor(() => expect(within(crop).queryByLabelText('Photo position')).toBeNull())
 }
 
@@ -567,25 +573,25 @@ async function uploadPhoto() {
 test('a click on the avatar opens the Avatar window: a photo kept at once shows on the card and in the list; Remove photo takes it away', async () => {
   const { client, dialog } = await setup()
   await openCard(dialog, /Lena Kovacs/)
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Change avatar' }))
+  await userEvent.click(labelButton(dialog, 'Change avatar'))
   await uploadPhoto()
   const window = await avatarWindow()
-  await within(window).findByRole('button', { name: 'Remove photo' })
-  await userEvent.click(within(window).getByRole('button', { name: 'Done' }))
+  await within(window).findByLabelText('Remove photo')
+  await userEvent.click(textButton(window, 'Done'))
   const lena = (await client.listSpeakers()).find(speaker => speaker.name === 'Lena Kovacs')!
   expect(lena.photo_url).toMatch(/^data:image\/jpeg/)
   await waitFor(() => expect(dialog.querySelector(`img[src="${lena.photo_url}"]`)).toBeTruthy())
   // Nothing to Save: the photo is not an edit of the card.
   expect(saveButton(dialog).disabled).toBe(true)
 
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Change avatar' }))
+  await userEvent.click(labelButton(dialog, 'Change avatar'))
   const again = await avatarWindow()
-  await userEvent.click(await within(again).findByRole('button', { name: 'Remove photo' }))
-  await waitFor(() => expect(within(again).queryByRole('button', { name: 'Remove photo' })).toBeNull())
-  await userEvent.click(within(again).getByRole('button', { name: 'Done' }))
+  await userEvent.click(await within(again).findByLabelText('Remove photo'))
+  await waitFor(() => expect(within(again).queryByLabelText('Remove photo')).toBeNull())
+  await userEvent.click(textButton(again, 'Done'))
   expect((await client.listSpeakers()).find(speaker => speaker.name === 'Lena Kovacs')!.photo).toBeNull()
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Back to speakers' }))
-  expect(within(dialog).getAllByRole('button', { name: /Lena Kovacs/ })[0].querySelector('img')).toBeNull()
+  await userEvent.click(labelButton(dialog, 'Back to speakers'))
+  expect(within(dialog).getAllByText('Lena Kovacs')[0].closest('button')!.querySelector('img')).toBeNull()
 })
 
 test('a card goes: name and handle, what the speaker did, the sample, the recordings', async () => {

@@ -9,6 +9,7 @@ import { OverlayProvider } from '../OverlayProvider'
 import { createMockElectronAPI } from '../platform/electron-api-mock'
 import { EditorScreen } from '../screens/Editor/EditorScreen'
 import { SettingsProvider } from '../screens/Settings/SettingsProvider'
+import { getTitlebarButton } from '../test-queries'
 import { RecordingProvider, useRecording } from './RecordingProvider'
 
 afterEach(() => {
@@ -32,12 +33,14 @@ async function recording() {
       <QueueSync /><EditorScreen /><Probe />
     </SettingsProvider></RecordingProvider></OverlayProvider></ApiProvider>,
   )
-  await screen.findAllByRole('button', { name: /Weekly product sync/ })
+  await screen.findAllByText('Weekly product sync')
   act(() => control.start({ mic: false, micDeviceId: null, system: true, systemSourceId: '@DEFAULT_MONITOR@', title: 'Standup', model: null, language: null }))
   return client
 }
 
-const section = () => screen.queryByRole('region', { name: 'Recording' })
+// Found by label: a role query over the whole Editor costs a quarter of a second,
+// more on CI, and these run many times a test (docs/ui/electron/development.md).
+const section = () => screen.queryByLabelText('Recording', { selector: 'section' })
 
 test('the recording stands above the queue in the sidebar without its time or Stop, and goes when queued', async () => {
   const client = await recording()
@@ -50,14 +53,14 @@ test('the recording stands above the queue in the sidebar without its time or St
   expect((await client.getQueue()).jobs.map(job => job.title)).toEqual(['Standup'])
 })
 
-const titlebar = () => screen.getByRole('button', { name: 'Toggle sidebar' }).closest('header')!
-const control_ = () => within(titlebar()).queryByRole('group', { name: 'Recording' })
+const titlebar = () => getTitlebarButton('Toggle sidebar').closest('header')!
+const control_ = () => within(titlebar()).queryByLabelText('Recording', { selector: '[role="group"]' })
 
 test('the title bar shows the recording with the sidebar open or hidden, and its Stop queues it', async () => {
   const client = await recording()
   await waitFor(() => expect(control.phase).toBe('live'))
   expect(within(control_()!).getByLabelText(/^Recording \d+:\d\d$/)).toBeTruthy()
-  await userEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
+  await userEvent.click(getTitlebarButton('Toggle sidebar'))
   expect(control_()).toBeTruthy()
   await userEvent.click(within(control_()!).getByRole('button', { name: 'Stop recording' }))
   await waitFor(async () => expect((await client.getQueue()).jobs.map(job => job.title)).toEqual(['Standup']))
@@ -79,10 +82,11 @@ test('the arrow of a source switches its device without stopping', async () => {
   const client = await recording()
   await waitFor(() => expect(control.phase).toBe('live'))
   await userEvent.click(within(control_()!).getByRole('button', { name: 'Change microphone' }))
-  const current = await screen.findByRole('menuitemradio', { name: 'Default microphone' })
+  const menu = (await screen.findByText('Default microphone')).closest<HTMLElement>('[role="menu"]')!
+  const current = within(menu).getByRole('menuitemradio', { name: 'Default microphone' })
   expect(current.getAttribute('aria-checked')).toBe('true')
   const [webcam] = FIXTURE_MIC_INPUTS
-  await userEvent.click(screen.getByRole('menuitemradio', { name: webcam.label }))
+  await userEvent.click(within(menu).getByRole('menuitemradio', { name: webcam.label }))
   await waitFor(async () => expect((await client.getQueue()).recording?.mic.device).toBe(webcam.id))
   expect(control.phase).toBe('live')
 })
