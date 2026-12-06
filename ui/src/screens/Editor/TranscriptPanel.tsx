@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  useAddHighlight, useDeleteHighlight, useDeleteSegment, useHighlightComment, useHighlights, useMarkOpened, useRemoveHighlightWords, useSpeakers, useTranscript,
+  useAddHighlight, useDeleteHighlight, useDeleteSegment, useHighlightComment, useHighlights, useMarkOpened, useNote, useRemoveHighlightWords, useSpeakers, useTranscript,
   useJobText, useQueue, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
 } from '../../api/queries'
 import { effectiveSpeaker, type Highlight, type HighlightPoint, type Speaker, type Transcript } from '../../api/types'
@@ -18,22 +18,23 @@ import { TextSelectionBar } from '../../components/TextSelectionBar/TextSelectio
 import { TranscriptHeader } from '../../components/TranscriptHeader/TranscriptHeader'
 import { createKeyStore, useActiveSegment, type KeyStore } from '../../media/active-segment'
 import type { Playback } from '../../media/playback'
-import type { ExportFormat } from '../../platform/electron-api'
+import { DEFAULT_SETTINGS, settingsStore, useSettings } from '../../platform/settings'
 import { useLingering } from '../../presence'
 import {
   buildTurns, formatRecordingDate, languageLabel, listBlocks, recordingTitle, speakerMenuRows, talkTimes, titleToSave, transcriptText,
 } from './transcript'
-import type { NoteQuote } from '../../components/NoteEditor/note-content'
+import { isEmptyNote, type NoteQuote } from '../../components/NoteEditor/note-content'
+import type { ExportSheetProps } from '../../components/ExportSheet/ExportSheet'
 import { copyToClipboard } from './clipboard'
 import type { RecordingToDelete } from './DeleteRecordingDialog'
 import { selectionQuotes } from './quotes'
 import { createMarksStore, paragraphMarks, selectionWords } from './highlight-selection'
 import { useKeepRowInPlace } from './useKeepRowInPlace'
 import { useTranscriptExport } from './useTranscriptExport'
+import { exportChoices, exportSettingsPatch } from './export-settings'
 import { useSpeakerChange } from './useSpeakerChange'
 import { TranscriptList, type MenuKey, type TranscriptRows } from './TranscriptList'
 import { useTextSelection } from './useTextSelection'
-import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { useIdentifySpeakersAction } from './identify-speakers'
 import { jobHoldsRecording } from '../Queue/queue'
 import { JobStep } from '../Queue/JobStep'
@@ -202,9 +203,17 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const deleteRecording = () => onDelete?.({ id: transcriptId, title })
   const copyTranscript = turns.length > 0 ? () => void copyToClipboard(transcriptText(title, turns, transcript.diarized)) : undefined
   const saveTranscript = useTranscriptExport(transcript, title, turns, speakers)
-  const exportTranscript = turns.length > 0 ? (format: ExportFormat) => void saveTranscript(format) : undefined
-  const settingsDialog = useSettingsDialog()
-  const openExportSettings = () => settingsDialog.open('export')
+  // Export saves the transcript, the note or both: with neither there is nothing to save.
+  const settings = useSettings() ?? DEFAULT_SETTINGS
+  const hasNote = !isEmptyNote(useNote(transcriptId).data?.content)
+  const hasSpeech = turns.length > 0
+  const exporting: Omit<ExportSheetProps, 'trigger'> | undefined = hasSpeech || hasNote ? {
+    choices: exportChoices(settings),
+    onChange: change => void settingsStore().patch(exportSettingsPatch(change)),
+    onExport: format => void saveTranscript(format),
+    hasSpeech,
+    hasNote,
+  } : undefined
 
   const { area, scrollRef, bottom } = useScrollEdges()
   useStickToBottom(again ? area : null)
@@ -337,8 +346,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
               language={languageLabel(transcript.language)}
               onDelete={deleteRecording}
               onCopy={copyTranscript}
-              onExport={exportTranscript}
-              onExportSettings={openExportSettings}
+              exporting={exporting}
               {...queueActions}
               onRename={typed => {
                 const next = titleToSave(typed, title)
@@ -389,7 +397,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
           )}
         </div>
       </div>
-      {stuck && !side && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} onExport={exportTranscript} onExportSettings={openExportSettings} {...queueActions} className={styles.sticky} />}
+      {stuck && !side && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} exporting={exporting} {...queueActions} className={styles.sticky} />}
       <TranscribeAgain recordings={[{ id: transcriptId, title }]} open={againOpen} onClose={() => setAgainOpen(false)} />
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}

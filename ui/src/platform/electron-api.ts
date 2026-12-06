@@ -15,6 +15,9 @@ export type ElectronSettings = {
   transcribeLang: string
   transcribeModel: string | null
   transcribeModelHistory: string[]
+  // What goes into an export, as picked in its Options: the transcript and the note
+  // each on or off, and how the transcript reads.
+  exportTranscript: boolean
   exportTimestamps: boolean
   exportSpeakers: boolean
   // A speaker in an export: by name, or by @handle where they have one.

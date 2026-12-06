@@ -1,16 +1,18 @@
 import { useCallback, useRef } from 'react'
 import { useReadHighlights, useReadNote } from '../../api/queries'
 import type { Speaker, Transcript } from '../../api/types'
+import { exportParts } from '../../components/ExportSheet/export-choices'
 import { noteMarkdown } from '../../components/NoteEditor/note-markdown'
 import { toast } from '../../components/Toast/toast-store'
 import type { ExportFormat } from '../../platform/electron-api'
 import { settingsStore } from '../../platform/settings'
+import { exportChoices } from './export-settings'
 import { speakerFinder } from './note-speakers'
 import type { TranscriptTurn } from './transcript'
 import { exportContent, headingsBelowNotes } from './transcript-export'
 
-// Export in the header: the format picked in its menu, with what Settings asks for, into
-// the file picked in the save dialog.
+// Export in the header: the file picked in its sheet, with what its Options ask for,
+// into the place picked in the save dialog. Without speech it is the note alone.
 // The note comes from the cache, which has what the editor holds, saved or not, and so
 // do the highlights.
 export function useTranscriptExport(transcript: Transcript, title: string, turns: readonly TranscriptTurn[], speakers: readonly Speaker[]) {
@@ -23,17 +25,21 @@ export function useTranscriptExport(transcript: Transcript, title: string, turns
     if (running.current) return
     running.current = true
     try {
-      const settings = await settingsStore().read()
+      const choices = exportChoices(await settingsStore().read())
+      // Whether the note has anything in it is known once it is read.
+      const parts = exportParts(choices, { hasSpeech: turns.length > 0, hasNote: true })
       let note: string | null | undefined
-      if (settings.exportNotes) {
+      if (parts.notes) {
         const { content } = await readNote(id)
-        note = content ? noteMarkdown(format === 'md' ? headingsBelowNotes(content) : content, speakerFinder(speakers)) || null : null
+        // Under the transcript's "# Notes" in Markdown, the note's headings go one level down.
+        const below = format === 'md' && parts.transcript
+        note = content ? noteMarkdown(below ? headingsBelowNotes(content) : content, speakerFinder(speakers)) || null : null
       }
-      const highlights = settings.exportHighlights ? await readHighlights(id) : undefined
+      const highlights = parts.transcript && choices.highlights ? await readHighlights(id) : undefined
       const text = exportContent(
         format,
-        { title, language, turns, note, diarized, highlights },
-        { timestamps: settings.exportTimestamps, speakers: settings.exportSpeakers, speakerLabel: settings.exportSpeakerLabel },
+        { title, language, turns, note, diarized, highlights, transcript: parts.transcript },
+        { timestamps: choices.timestamps, speakers: choices.speakers, speakerLabel: choices.speakerLabel },
       )
       const result = await window.electronAPI.saveExport({ title, format, text })
       if (result.status === 'saved') toast({ message: 'Exported' })

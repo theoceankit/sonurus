@@ -170,6 +170,7 @@ const DEFAULT_SETTINGS = {
   transcribeLang: 'auto',
   transcribeModel: null,
   transcribeModelHistory: [],
+  exportTranscript: true,
   exportTimestamps: true,
   exportSpeakers: true,
   exportSpeakerLabel: 'name',

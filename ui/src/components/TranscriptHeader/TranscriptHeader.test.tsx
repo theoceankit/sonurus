@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
@@ -43,23 +43,22 @@ test.each([false, true])('sticky %s: Pin is not available yet', sticky => {
   expect(screen.getByRole('button', { name: 'Pin' }).getAttribute('aria-disabled')).toBe('true')
 })
 
-test.each([false, true])('sticky %s: Export offers the formats, then its settings', async sticky => {
-  const onExport = vi.fn()
-  setup({ sticky, onExport })
-  await userEvent.click(screen.getByRole('button', { name: 'Export' }))
-  expect(screen.getAllByRole('menuitem').map(row => row.textContent?.trim())).toEqual(['Plain text.txt', 'Markdown.md', 'JSON.json', 'Export settings'])
-  await userEvent.click(screen.getByRole('menuitem', { name: /JSON/ }))
-  expect(onExport).toHaveBeenCalledExactlyOnceWith('json')
+const exporting = (onExport = vi.fn()) => ({
+  choices: { transcript: true, notes: false, speakers: true, speakerLabel: 'name', timestamps: true, highlights: true } as const,
+  onChange: vi.fn(),
+  onExport,
+  hasSpeech: true,
+  hasNote: false,
 })
 
-test.each([false, true])('sticky %s: Export settings is in the menu of Export', async sticky => {
+test.each([false, true])('sticky %s: Export offers the formats, then Options, and a format is saved', async sticky => {
   const onExport = vi.fn()
-  const onExportSettings = vi.fn()
-  setup({ sticky, onExport, onExportSettings })
+  setup({ sticky, exporting: exporting(onExport) })
   await userEvent.click(screen.getByRole('button', { name: 'Export' }))
-  await userEvent.click(screen.getByRole('menuitem', { name: 'Export settings' }))
-  expect(onExportSettings).toHaveBeenCalledOnce()
-  expect(onExport).not.toHaveBeenCalled()
+  const sheet = screen.getByRole('dialog', { name: 'Export' })
+  expect(within(sheet).getAllByRole('button').map(button => button.textContent)).toEqual(['Plain text.txt', 'Markdown.md', 'JSON.json', 'Audio.mp3', 'Options'])
+  await userEvent.click(within(sheet).getByRole('button', { name: 'JSON' }))
+  expect(onExport).toHaveBeenCalledExactlyOnceWith('json')
 })
 
 test.each([false, true])('sticky %s: Export is off with nothing to export', sticky => {
@@ -77,7 +76,7 @@ test.each([false, true])('sticky %s: More offers to delete the recording', async
 
 // The header stands at the top of the transcript: its tooltips hang below the buttons.
 test.each([false, true])('sticky %s: the tooltips of the buttons show below them', async sticky => {
-  setup({ sticky, onCopy: vi.fn() })
+  setup({ sticky, onCopy: vi.fn(), exporting: exporting() })
   for (const name of ['Pin', 'Copy transcript', 'Export', 'More']) {
     fireEvent.pointerMove(screen.getByRole('button', { name }))
     await waitFor(() => expect(screen.getByRole('tooltip').textContent).toBe(name))
@@ -153,7 +152,7 @@ test.each([false, true])('sticky %s: with nothing to copy, Copy transcript is th
 })
 
 test.each([false, true])('sticky %s: Pin, Copy transcript, Export and More name themselves in tooltips', async sticky => {
-  setup({ sticky, onCopy: () => {} })
+  setup({ sticky, onCopy: () => {}, exporting: exporting() })
   for (const name of ['Pin', 'Copy transcript', 'Export', 'More']) {
     await userEvent.hover(screen.getByRole('button', { name }))
     await waitFor(() => expect(screen.getByRole('tooltip').textContent).toContain(name))

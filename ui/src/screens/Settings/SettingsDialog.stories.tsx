@@ -135,7 +135,6 @@ export const IntegrationsSwitchFails: Story = {
   parameters: { api: { overrides: { setMcpEnabled: async () => { throw new Error('Backend error') } } } },
 }
 
-export const Export: Story = { args: { section: 'export' } }
 
 export const Data: Story = { args: { section: 'data' } }
 

@@ -15,7 +15,6 @@ export const NOT_IMPLEMENTED = [
   'choose-speaker.invited',
   'choose-speaker.recently-added',
   'export.audio',
-  'settings.export-audio',
   'settings.app-language',
   'settings.call-start-prompts',
   'settings.search',
