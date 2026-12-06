@@ -1,0 +1,135 @@
+/* The surface of a menu; its pages set its width. */
+.sheet {
+  composes: presence popup from '../../styles/motion.module.css';
+  z-index: var(--z-popover);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-md);
+  outline: var(--border-width-default) solid var(--color-border-default);
+  outline-offset: calc(var(--border-width-default) * -1);
+  color: var(--color-text-primary);
+  font: var(--font-body);
+}
+
+/* The sheet moves to the size of the page that comes in. */
+.size {
+  transition: width var(--duration-move) var(--ease-standard), height var(--duration-move) var(--ease-standard);
+}
+
+.measured {
+  width: max-content;
+}
+
+/* The formats are the rows of a compact menu. */
+.menu {
+  display: flex;
+  flex-direction: column;
+  width: var(--size-menu-compact);
+  padding: var(--space-1);
+}
+
+/* Each format has the colour of its file icon. */
+.txt {
+  --menu-item-icon: var(--color-file-txt);
+}
+
+.md {
+  --menu-item-icon: var(--color-file-md);
+}
+
+.json {
+  --menu-item-icon: var(--color-file-json);
+}
+
+.mp3 {
+  --menu-item-icon: var(--color-file-mp3);
+}
+
+.divider {
+  height: var(--border-width-default);
+  margin-block: var(--space-1);
+  background: var(--color-border-default);
+}
+
+.options {
+  width: var(--size-export-options);
+  padding: var(--space-4);
+}
+
+.title {
+  font: var(--font-body-strong);
+}
+
+/* Options comes in from the end, the formats from the start. */
+.forward,
+.back {
+  animation: page var(--duration-move) var(--ease-standard);
+}
+
+.forward {
+  --page-from: var(--space-8);
+}
+
+.back {
+  --page-from: calc(var(--space-8) * -1);
+}
+
+@keyframes page {
+  from {
+    opacity: 0;
+    translate: var(--page-from) 0;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Nothing travels: the page fades in where it stands, and the size changes at once. */
+@media (prefers-reduced-motion: reduce) {
+  .forward,
+  .back {
+    animation-name: fade;
+  }
+
+  .size {
+    transition: none;
+  }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-sunken);
+}
+
+.row {
+  min-height: var(--size-control-lg);
+  padding: var(--space-1) var(--space-3);
+}
+
+.row + .row {
+  border-top: var(--border-width-default) solid var(--color-border-default);
+}
+
+.rowText {
+  min-width: 0;
+}
+
+.off {
+  color: var(--color-text-disabled);
+}
+
+.hint {
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+.select {
+  width: calc(var(--size-menu-narrow) + var(--space-6));
+}

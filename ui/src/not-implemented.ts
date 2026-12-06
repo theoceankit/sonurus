@@ -14,9 +14,10 @@ import { toast } from './components/Toast/toast-store'
 export const NOT_IMPLEMENTED = [
   'choose-speaker.invited',
   'choose-speaker.recently-added',
+  'export.audio',
+  'settings.export-audio',
   'settings.app-language',
   'settings.call-start-prompts',
-  'settings.export-audio',
   'settings.search',
   'sidebar.pin',
   'speakers.recently-added',
