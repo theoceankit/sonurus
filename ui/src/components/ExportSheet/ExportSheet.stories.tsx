@@ -51,6 +51,7 @@ export const NothingPicked: Story = { args: { choices: { transcript: false } } }
 export const NothingPickedOptions: Story = { args: { page: 'options', choices: { transcript: false } } }
 export const NoNote: Story = { args: { page: 'options', hasNote: false } }
 // Nothing was said, but a note was written: the note is what a format saves.
+export const NoteOnly: Story = { args: { hasSpeech: false } }
 // The audio file is gone: Audio is off, the text formats are not.
 export const NoAudio: Story = { args: { hasAudio: false } }
 // Nothing was said and no note written: only the audio is left to save.
