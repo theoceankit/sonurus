@@ -10,7 +10,7 @@ const read = rel => fs.readFileSync(path.join(ELECTRON_DIR, rel), 'utf8')
 // Settings over preload (the line itself: ui/src/screens/Settings/sections.test.ts).
 
 test('main process answers get-app-version from app.getVersion()', () => {
-  assert.match(read('main.js'), /ipcMain\.handle\(\s*'get-app-version'\s*,\s*\(\)\s*=>\s*app\.getVersion\(\)\s*\)/)
+  assert.match(read('main.js'), /ipc\.handle\(\s*'get-app-version'\s*,\s*\(\)\s*=>\s*app\.getVersion\(\)\s*\)/)
 })
 
 test('preload exposes electronAPI.getAppVersion', () => {

@@ -233,7 +233,7 @@ test('main.js follows the saved theme and the system', () => {
   const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8')
   assert.match(main, /theme: 'system',/)
   assert.match(main, /app\.whenReady\(\)\.then\(async \(\) => \{[\s\S]*nativeTheme\.themeSource = themeSource\(savedSettings\(\)\.theme\)[\s\S]*createWindow\(\)/)
-  assert.match(main, /ipcMain\.handle\('set-theme', \(_e, source\) => \{\s*nativeTheme\.themeSource = themeSource\(source\)/)
+  assert.match(main, /\bipc\.handle\('set-theme', \(_e, source\) => \{\s*nativeTheme\.themeSource = themeSource\(source\)/)
   assert.match(main, /nativeTheme\.on\('updated'/)
   assert.match(main, /dark: nativeTheme\.shouldUseDarkColors,/)
   assert.match(main, /titleBarDimmer\?\.setTheme\(nativeTheme\.shouldUseDarkColors\)/)
@@ -243,7 +243,7 @@ test('main.js follows the saved theme and the system', () => {
 
 test('main.js dims the strip of the window buttons except on macOS', () => {
   const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8')
-  assert.match(main, /ipcMain\.on\('window-dimmed', \(event, dimmed, startedAt\) =>/)
+  assert.match(main, /\bipc\.on\('window-dimmed', \(_e, dimmed, startedAt\) =>/)
   assert.match(main, /if \(process\.platform !== 'darwin'\) \{\s*titleBarDimmer = overlayDimmer/)
   const preload = fs.readFileSync(path.join(ROOT, 'electron', 'preload.js'), 'utf8')
   assert.match(preload, /setWindowDimmed:\s*\(dimmed, startedAt\) => ipcRenderer\.send\('window-dimmed', dimmed, startedAt\)/)

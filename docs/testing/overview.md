@@ -59,7 +59,7 @@ Both pass in the CI environment: the schema is taken with the ML libraries stubb
 
 ### Electron tests
 
-`tests/electron/` tests the main process (`electron/`) with `node:test` and no dependencies: which backend may be reused, the folder of the file dialog, the GPU pack, the app log, the app version on its way to the backend and the window, and that the app makes no third-party requests and captures no system audio in the window.
+`tests/electron/` tests the main process (`electron/`) with `node:test` and no dependencies: which backend may be reused, the folder of the file dialog, the GPU pack, the app log, the app version on its way to the backend and the window, that only the window's own page may call main, and that the app makes no third-party requests and captures no system audio in the window.
 
 ### End-to-end tests
 
@@ -231,6 +231,7 @@ One row per test file: Python unit and API tests (`tests/test_*.py`, no ML model
 | `tests/electron/page-permissions.test.js` | `electron/main.js` keeps a permission handler and refuses every request of the page, the microphone included (the backend records; without a handler Electron grants all) |
 | `tests/electron/links.test.js` | `openLink()` (`electron/links.js`): `http`, `https` and `mailto` addresses go to `shell.openExternal`; `file:`, `javascript:`, other schemes, relative and non-string addresses open nothing |
 | `tests/electron/window-closing.test.js` | `askWindowToFinish()` (`electron/window-closing.js`): main waits for the page's answer before the window goes, only a while for a page that does not answer; an answer from another page or to another ask does not count; a window already gone is not asked |
+| `tests/electron/ipc-sender.test.js` | `electron/ipc-sender.js`: `isUiAddress()` (the built `index.html` with a hash or query, its Windows drive letter in either case, the dev server's origin; another file, scheme, port or host is not), `fromPage()` (the main frame of the main window; another window, a subframe, a frame gone, a window elsewhere, gone or destroyed is not), `guardIpc()` (a refused invoke rejects without calling the handler, a refused message is dropped, each with a log line, a long address cut); `main.js` loaded against a stand-in `electron`: it answers exactly the channels `preload.js` uses, every handler and listener refuses a stranger, nothing in `electron/` registers on `ipcMain` past the guard, the answer to `window-closing` goes through the same check |
 | `tests/e2e/home.test.js` | End to end, empty library: the empty state of the sidebar and the centre, its Settings link opens Settings on Models |
 | `tests/e2e/import-queue.test.js` | End to end: a file from the (stubbed) file dialog goes into the paused queue with the default model, its title changes in Transcription settings, Delete from queue removes the job and keeps the original file |
 | `tests/e2e/editor.test.js` | End to end: the newest recording opens at start; Play moves the clock; a turn changes speaker and back with Undo; the title changes in the editor and the list; a paragraph's text is edited and saved |

@@ -69,7 +69,7 @@ test('a damaged state file → the system decides, the next pick repairs it', ()
 
 test('main.js opens the file dialog in the remembered folder and remembers the pick', () => {
   const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8')
-  const handler = main.slice(main.indexOf("ipcMain.handle('open-files'"))
+  const handler = main.slice(main.indexOf("ipc.handle('open-files'"))
   const body = handler.slice(0, handler.indexOf('\n})') + 3)
   assert.match(body, /defaultPath:\s*dialogFolder\(/)
   assert.match(body, /rememberDialogFolder\(/)

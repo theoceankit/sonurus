@@ -203,9 +203,9 @@ test('the tray notice is a notification too: all notifications off stops it', ()
   assert.match(hint.slice(0, hint.indexOf('\n}')), /notificationsOn\(savedSettings\(\)\)/)
 })
 
+// Like every handler, through the check of the sender (tests/electron/ipc-sender.test.js).
 test('only the window takes the intent of a notification', () => {
-  const handler = main.slice(main.indexOf("ipcMain.handle('take-window-intent'"))
-  assert.match(handler.slice(0, handler.indexOf('\n})')), /event\.sender !== mainWin\?\.webContents/)
+  assert.match(main, /\bipc\.handle\('take-window-intent'/)
 })
 
 // Windows shows a toast only for an app with an AppUserModelID: the installer's

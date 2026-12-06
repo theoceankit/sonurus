@@ -176,6 +176,7 @@ electron/
   taskbar-theme.js     — The colour of the Windows taskbar, for the tray icon
   window-chrome.js     — Frameless window, window buttons and their dimming
   window-closing.js    — Asks the page to save what waits before the window goes or the app quits
+  ipc-sender.js        — Who may call main over IPC: only the window's own page
   links.js             — Links of a note: which addresses open outside the app
   preload.js           — contextBridge: exposes electronAPI.*
   assets/
@@ -227,11 +228,21 @@ ui/
 | `getPlatform()` | Returns `process.platform` (`'win32'`, `'darwin'`, `'linux'`) |
 | `getAppVersion()` | Returns `app.getVersion()` — the `version` field of `package.json` |
 | `getTrayAvailable()` | Whether the system has a tray to keep the app in when its window closes (see [Tray and quitting](#tray-and-quitting)) |
-| `takeWindowIntent()` | What a click on a notification or the tray menu asked for, once; `null` when none waits. A call: `{dialog: 'new-recording', app}` or `{dialog: 'stop-recording'}` (see [Live Recording → Calls](live-recording.md#calls-starting-and-ending)); a transcription: `{open: 'recording', transcriptId}`, `{open: 'job', jobId}` or `{open: 'alignment-model', language}` (see [Tray and quitting](#tray-and-quitting)). Only the window's own page gets it |
+| `takeWindowIntent()` | What a click on a notification or the tray menu asked for, once; `null` when none waits. A call: `{dialog: 'new-recording', app}` or `{dialog: 'stop-recording'}` (see [Live Recording → Calls](live-recording.md#calls-starting-and-ending)); a transcription: `{open: 'recording', transcriptId}`, `{open: 'job', jobId}` or `{open: 'alignment-model', language}` (see [Tray and quitting](#tray-and-quitting)). Only the window's own page gets it, like every call (see [Who may call](#who-may-call)) |
 | `onWindowIntent(callback)` | Calls back when an intent waits for the window already open; returns what stops listening |
 | `getMicApps()` | The apps that held a microphone long enough to suggest a recording, `{id, name}`, from `micApps` in `app-state.json` |
 | `getNotificationRefusal()` | The last notification the system did not show, `{title, error}`, from `notificationRefusal` in `app-state.json`; `null` once one shows again (see [Tray and quitting](#tray-and-quitting)) |
 | `onNotificationRefusal(callback)` | Calls back when that changes; returns what stops listening |
+
+### Who may call
+
+Main answers only the window's own page. Every handler is registered through `guardIpc()` in `ipc-sender.js`, never with `ipcMain.handle` or `ipcMain.on` directly, and the answer to `window-closing` goes through the same check. A message counts as the page's when all three hold:
+
+- it comes from the `webContents` of the main window;
+- from its main frame, not from a frame inside the page;
+- that frame shows the UI the window loads (`ui-entry.js`): the built `ui/dist/index.html`, with any hash or query and a Windows drive letter in either case, or in development any address of the dev server's origin (`SONORUS_UI_DEV_URL`).
+
+Anything else is refused before the handler runs: `invoke` rejects with an error, a message sent with `send` is dropped, and `sonorus.log` gets a line with the channel and the address of the sender. The page itself never meets a refusal. A test of the main process loads `main.js` against a stand-in `electron`, checks that main answers exactly the channels `preload.js` uses, and that every one of them refuses a stranger (`tests/electron/ipc-sender.test.js`).
 
 ---
 
