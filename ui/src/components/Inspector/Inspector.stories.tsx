@@ -40,3 +40,5 @@ export const Empty: Story = { args: { children: undefined } }
 
 // The Notes tab, with what the screen puts in it.
 export const NotesTab: Story = { args: { notes: <p>The note of the recording</p>, tab: 'notes' } }
+// The note in the centre: the transcript has the second tab.
+export const TranscriptTab: Story = { args: { transcript: <p>The transcript of the recording</p>, tab: 'transcript' } }

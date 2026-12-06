@@ -18,7 +18,7 @@ import styles from './EditorNotes.module.css'
 
 interface EditorNotesProps {
   transcriptId: number
-  // Tab: in the right panel. Expanded: in place of the transcript.
+  // Tab: in the right panel. Expanded: in the centre, the transcript in the right panel.
   mode: 'tab' | 'expanded'
   title?: string
   saver: NoteAutosave
@@ -27,7 +27,8 @@ interface EditorNotesProps {
   // Quotes from the transcript to insert once the editor is there; onQuoted says they are in.
   quotes?: NoteQuote[] | null
   onQuoted?: () => void
-  onToggleExpanded: () => void
+  // Swaps the note and the transcript between the centre and the right panel.
+  onSwap: () => void
 }
 
 // The editor (Tiptap and ProseMirror) is a third of the UI's code: it loads the
@@ -39,7 +40,7 @@ const openLink = (href: string) => { void window.electronAPI?.openLink(href) }
 
 // The note of a recording, saved as it is typed. It opens with what the editor had
 // last, saved or not, so moving it between the tab and the transcript loses nothing.
-export function EditorNotes({ transcriptId, mode, title, saver, playback, quotes, onQuoted, onToggleExpanded }: EditorNotesProps) {
+export function EditorNotes({ transcriptId, mode, title, saver, playback, quotes, onQuoted, onSwap }: EditorNotesProps) {
   const note = useNote(transcriptId)
   const speakers = useSpeakers().data
   const findSpeaker = useMemo(() => speakerFinder(speakers ?? []), [speakers])
@@ -88,7 +89,7 @@ export function EditorNotes({ transcriptId, mode, title, saver, playback, quotes
         quotes={quotes}
         onQuoted={onQuoted}
         onChange={change}
-        onToggleExpanded={onToggleExpanded}
+        onSwap={onSwap}
       />
     </Suspense>
   )
@@ -103,7 +104,7 @@ interface NoteBodyProps extends Omit<EditorNotesProps, 'saver'> {
 
 // The editor reads the note once, as it opens: what it has after that is its own,
 // and the cache follows it rather than the other way round.
-function NoteBody({ transcriptId, mode, title, findSpeaker, candidates, changesFromElsewhere, playback, quotes, onQuoted, onChange, onToggleExpanded }: NoteBodyProps) {
+function NoteBody({ transcriptId, mode, title, findSpeaker, candidates, changesFromElsewhere, playback, quotes, onQuoted, onChange, onSwap }: NoteBodyProps) {
   const queries = useQueryClient()
   const [content] = useState(() => queries.getQueryData<Note>(queryKeys.note(transcriptId))?.content as JSONContent | null | undefined)
   const time = usePlayback(playback, state => Math.floor(state.currentTime))
@@ -126,18 +127,9 @@ function NoteBody({ transcriptId, mode, title, findSpeaker, candidates, changesF
       onChange={onChange}
       onCopy={copy}
       onOpenLink={openLink}
-      onToggleExpanded={onToggleExpanded}
+      onSwap={onSwap}
       autoFocus={mode === 'expanded'}
     />
   )
 }
 
-// The Notes tab while the note is open in place of the transcript.
-export function NotesElsewhere({ onCollapse }: { onCollapse: () => void }) {
-  return (
-    <Stack gap={2} padding={2} align="start" className={styles.message}>
-      <span>The note is open in place of the transcript.</span>
-      <Button size="small" icon="collapse" onClick={onCollapse}>Collapse notes</Button>
-    </Stack>
-  )
-}

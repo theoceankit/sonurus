@@ -190,9 +190,45 @@ test('a checkbox stands level with its text', async t => {
   await page.keyboard.type('Send the draft')
   await inspector.getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Checkbox' }).click()
   assert.ok(await offset() <= 0.5, `in the tab, ${await offset()} px off`)
-  await inspector.getByRole('button', { name: 'Expand notes' }).click()
+  await inspector.getByRole('button', { name: 'Swap transcript and notes' }).click()
   await page.getByRole('main', { name: 'Transcript' }).getByRole('textbox', { name: 'Notes' }).waitFor()
-  assert.ok(await offset() <= 0.5, `expanded, ${await offset()} px off`)
+  assert.ok(await offset() <= 0.5, `in the centre, ${await offset()} px off`)
+})
+
+// Swap transcript and notes: the transcript goes to the right panel at the paragraph it
+// was at, the note to the centre, and the layout holds after a restart until Escape.
+test('the transcript and the note swap places and stay so after a restart', async t => {
+  const app = await startApp({ seed: 'long' })
+  t.after(app.stop)
+  let page = app.page
+  const centre = () => page.getByRole('main', { name: 'Transcript' })
+  const inspector = () => page.getByRole('region', { name: 'Inspector' })
+  const swap = 'Swap transcript and notes'
+  // The first paragraph in view of a list.
+  const firstInView = root => root.locator('[data-transcript-scroll]').evaluate(scroller => {
+    const top = scroller.getBoundingClientRect().top
+    const paragraph = [...scroller.querySelectorAll('[data-segment-start]')].find(node => node.getBoundingClientRect().bottom > top)
+    return paragraph.dataset.segmentStart
+  })
+
+  await page.getByRole('complementary', { name: 'Recordings' }).getByText('Long meeting').click()
+  await centre().getByRole('heading', { level: 1, name: 'Long meeting' }).waitFor()
+  await centre().locator('[data-transcript-scroll]').evaluate(scroller => { scroller.scrollTop = scroller.scrollHeight / 2 })
+  const start = await firstInView(centre())
+  assert.ok(Number(start) > 0, `the transcript is scrolled, at ${start}`)
+  await inspector().getByRole('tab', { name: 'Notes' }).click()
+  await inspector().getByRole('button', { name: swap }).click()
+  await centre().getByRole('textbox', { name: 'Notes' }).waitFor()
+  await assertEventually(async () => await inspector().getByRole('tab', { name: 'Transcript' }).getAttribute('aria-selected') === 'true', 'the Transcript tab opens')
+  await assertEventually(async () => await page.locator('[data-swapping]').count() === 0, 'the swap ends')
+  assert.strictEqual(await firstInView(inspector()), start, 'the transcript is at the paragraph it was at')
+  assert.strictEqual(await inspector().getByRole('heading', { level: 1 }).count(), 0, 'no header in the right panel')
+
+  page = await app.relaunch()
+  await page.getByRole('main', { name: 'Transcript' }).getByRole('textbox', { name: 'Notes' }).waitFor()
+  await page.getByRole('region', { name: 'Inspector' }).getByRole('tab', { name: 'Transcript' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('main', { name: 'Transcript' }).getByRole('heading', { level: 1 }).waitFor()
 })
 
 // The check of the chosen style takes room from its name, which is never cut.

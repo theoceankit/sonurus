@@ -13,10 +13,10 @@ import boards from './EditorScreen.stories.module.css'
 
 // The notes as the app has them: stored through the API on fixtures (the weekly sync
 // has a note), saved as they are typed.
-function AppNotes({ id = WEEKLY_SYNC_ID, tab, expanded }: { id?: number; tab?: 'speakers' | 'notes'; expanded?: boolean }) {
+function AppNotes({ id = WEEKLY_SYNC_ID, tab, inCentre }: { id?: number; tab?: 'speakers' | 'notes' | 'transcript'; inCentre?: boolean }) {
   return (
     <div className={boards.board}>
-      <EditorScreen pinnedIds={[WEEKLY_SYNC_ID, 2]} initialSelectedId={id} initialNotes={{ tab, expanded }} />
+      <EditorScreen pinnedIds={[WEEKLY_SYNC_ID, 2]} initialSelectedId={id} initialNotes={{ tab, inCentre }} />
     </div>
   )
 }
@@ -93,8 +93,9 @@ export const Closed: AppStory = { render: args => <AppNotes {...args} />, args: 
 // No note yet: an empty editor that says what Markdown does.
 export const NotesTabEmpty: AppStory = { render: args => <AppNotes {...args} />, args: { id: DESIGN_REVIEW_ID, tab: 'notes' } }
 export const NotesTabWithText: AppStory = { render: args => <AppNotes {...args} />, args: { tab: 'notes' } }
-// In place of the transcript, the player still there. Escape or Collapse puts it back.
-export const NotesExpanded: AppStory = { render: args => <AppNotes {...args} />, args: { expanded: true } }
+// The note in the centre and the transcript in the right panel, the player still there.
+// Escape or Swap transcript and notes puts them back.
+export const NotesInCentre: AppStory = { render: args => <AppNotes {...args} />, args: { inCentre: true, tab: 'transcript' } }
 // Every save fails, as with the backend gone: typing says so once, the text stays.
 export const SaveFailed: AppStory = {
   render: args => <AppNotes {...args} />,

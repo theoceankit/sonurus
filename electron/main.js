@@ -188,6 +188,7 @@ const DEFAULT_SETTINGS = {
   promptStartSelected: [],
   promptEnd: 'suggest',
   inspectorWidth: null,
+  notesInCentre: false,
 }
 
 // The theme: 'system' follows the OS. themeSource also sets prefers-color-scheme in

@@ -4,7 +4,7 @@ sidebar_position: 7
 
 # Inspector
 
-The right panel of the Editor in the UI: who speaks and for how long, and the review of speakers with no name. Its tabs are Speakers and Notes, the note of the recording ([Notes](notes.md)). `EditorScreen` keeps which tab shows, so every recording opens on Speakers.
+The right panel of the Editor in the UI: who speaks and for how long, and the review of speakers with no name. Its tabs are Speakers and Notes, the note of the recording ([Notes](notes.md)); with the note swapped into the centre, Transcript takes the place of Notes ([The note in the centre](notes.md#the-note-in-the-centre)). `EditorScreen` keeps which tab shows, so every recording opens on Speakers, or on Transcript while the transcript is in the right panel and was in view there. The buttons of the second tab stand in the row of the tabs, left of Close inspector (`InspectorActions`).
 
 ```
 EditorScreen → InspectorPanel → Inspector → TalkTime, SpeakerRow

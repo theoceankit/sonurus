@@ -43,13 +43,15 @@ export interface InspectorPanelProps {
   highlight?: KeyStore<string | null>
   // The Notes tab and which tab shows (EditorNotes); without them Notes is still to come.
   notes?: ReactNode
+  // The transcript, with the note in the centre: its tab takes the place of Notes.
+  transcriptTab?: ReactNode
   tab?: string
   onTabChange?: (tab: string) => void
 }
 
 // Nothing shows until the recording has loaded, as in the transcript.
-export function InspectorPanel({ transcriptId, playback, open = true, onClose, onChooseSpeaker, initialSpeakerId, highlight, notes, tab, onTabChange }: InspectorPanelProps) {
-  const tabs = { notes, tab, onTabChange }
+export function InspectorPanel({ transcriptId, playback, open = true, onClose, onChooseSpeaker, initialSpeakerId, highlight, notes, transcriptTab, tab, onTabChange }: InspectorPanelProps) {
+  const tabs = { notes, transcript: transcriptTab, tab, onTabChange }
   const transcript = useTranscript(transcriptId)
   const speakers = useSpeakers()
   const diarized = transcript.data?.diarized !== false
@@ -102,7 +104,10 @@ export function InspectorPanel({ transcriptId, playback, open = true, onClose, o
       onChooseSpeaker={onChooseSpeaker}
       initialSpeakerId={initialSpeakerId}
       highlight={highlight}
-      {...tabs}
+      notes={notes}
+      transcriptTab={transcriptTab}
+      tab={tab}
+      onTabChange={onTabChange}
     />
   )
 }
@@ -137,7 +142,7 @@ interface InspectorViewProps extends Omit<InspectorPanelProps, 'transcriptId'> {
   candidates: SpeakerCandidates
 }
 
-function InspectorView({ transcript, speakers, candidates, playback, open, onClose, onChooseSpeaker, initialSpeakerId, highlight: givenHighlight, notes, tab, onTabChange }: InspectorViewProps) {
+function InspectorView({ transcript, speakers, candidates, playback, open, onClose, onChooseSpeaker, initialSpeakerId, highlight: givenHighlight, notes, transcriptTab, tab, onTabChange }: InspectorViewProps) {
   const api = useApi()
   const { id: transcriptId, segments } = transcript
   const { change, busy } = useSpeakerChange()
@@ -313,7 +318,7 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
   )
 
   return (
-    <Inspector review={dock} onClose={onClose} notes={notes} tab={tab} onTabChange={onTabChange}>
+    <Inspector review={dock} onClose={onClose} notes={notes} transcript={transcriptTab} tab={tab} onTabChange={onTabChange}>
       {rows.length === 0
         ? <span className={styles.message}>No speakers</span>
         : (

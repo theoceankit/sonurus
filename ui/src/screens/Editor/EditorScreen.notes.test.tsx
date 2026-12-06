@@ -11,6 +11,8 @@ import { dismissAllToasts } from '../../components/Toast/toast-store'
 import { OverlayProvider } from '../../OverlayProvider'
 import type { Playback, PlaybackState } from '../../media/playback'
 import { createMockElectronAPI } from '../../platform/electron-api-mock'
+import type { ElectronSettings } from '../../platform/electron-api'
+import { settingsStore } from '../../platform/settings'
 import { runBeforeClose } from '../../platform/before-close'
 import { announceMentionChange } from '../../api/note-mentions'
 import unknownSpeakerSvg from '../../assets/icons/speaker-unknown.svg?raw'
@@ -57,16 +59,18 @@ function fakePlayback(at: Partial<PlaybackState> = {}) {
   return { playback, set }
 }
 
-async function open(id = WEEKLY_SYNC_ID, options: FixtureOptions = {}, { width = 1200, playback }: { width?: number; playback?: Playback } = {}) {
+async function open(id = WEEKLY_SYNC_ID, options: FixtureOptions = {}, { width = 1200, playback, settings }: { width?: number; playback?: Playback; settings?: Partial<ElectronSettings> } = {}) {
   atWidth(width)
   const client = createFixtureClient(options)
   const electron = createMockElectronAPI({ openLink: vi.fn(async () => true) })
+  if (settings) await electron.writeSettings({ ...(await electron.readSettings()), ...settings })
   window.electronAPI = electron
   render(
     <ApiProvider client={client}>
       <OverlayProvider><EditorScreen initialSelectedId={id} playback={playback} /></OverlayProvider>
     </ApiProvider>,
   )
+  if (settings?.notesInCentre) return { client, electron }
   await within(center()).findByRole('heading', { level: 1 })
   return { client, electron }
 }
@@ -187,60 +191,146 @@ describe('saving', () => {
   })
 })
 
-describe('expanded over the transcript', () => {
-  const expand = async () => {
+describe('the note in the centre, the transcript in the right panel', () => {
+  const SWAP = 'Swap transcript and notes'
+  const swap = async () => {
     await openNotes()
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Expand notes' }))
+    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
     return editorIn(center())
   }
+  // The header of the transcript, not a heading of the note in its place.
+  const transcriptInCentre = (title: string) => waitFor(() => {
+    expect(center().querySelector('[data-transcript-scroll]')).not.toBeNull()
+    expect(within(center()).getByRole('heading', { level: 1, name: title })).toBeTruthy()
+  })
+  const GOOD = 'Good. What about the import flow? I saw a couple of complaints about large files.'
 
-  test('takes the place of the transcript with the text so far; the tab says where it is', async () => {
+  test('they swap places with the text so far, and the right panel opens on Transcript', async () => {
     await open(DESIGN_REVIEW_ID)
     const editor = await openNotes()
     act(() => { editor.commands.insertContent('Not saved yet') })
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Expand notes' }))
-    const expanded = await editorIn(center())
-    expect(expanded.getText()).toBe('Not saved yet')
+    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    const inCentre = await editorIn(center())
+    expect(inCentre.getText()).toBe('Not saved yet')
     expect(within(center()).queryByRole('heading', { level: 1, name: 'Design review' })).toBeNull()
     expect(within(center()).getByText('Design review')).toBeTruthy()
-    expect(tab('Speakers').getAttribute('aria-selected')).toBe('true')
-    await userEvent.click(tab('Notes'))
-    expect(within(inspector()).getByText('The note is open in place of the transcript.')).toBeTruthy()
+    expect(tab('Transcript').getAttribute('aria-selected')).toBe('true')
+    expect(within(inspector()).queryByRole('tab', { name: 'Notes' })).toBeNull()
+    // The transcript without its header: the title is over the note.
+    expect(within(inspector()).queryByRole('heading', { level: 1 })).toBeNull()
+    expect(inspector().querySelector('[data-transcript-scroll] [data-segment-start]')).toBeTruthy()
     expect(within(screen.getByRole('region', { name: 'Player' })).getByRole('button', { name: 'Play' })).toBeTruthy()
   })
 
-  test('Escape collapses it, typed in or not; the next Escape closes the recording', async () => {
+  test('the swap is a view transition, its two sides named only while it runs', async () => {
     await open()
-    const editor = await expand()
+    let named: string[] = []
+    let done = () => {}
+    const start = vi.fn((update: () => void) => {
+      update()
+      named = [...document.querySelectorAll('[data-swapping] [data-swap]')].map(node => (node as HTMLElement).dataset.swap!)
+      return { finished: new Promise<void>(resolve => { done = resolve }) }
+    })
+    Object.defineProperty(document, 'startViewTransition', { value: start, configurable: true })
+    try {
+      await swap()
+      expect(start).toHaveBeenCalledOnce()
+      expect(named.sort()).toEqual(['notes', 'transcript'])
+      await act(async () => done())
+      expect(document.querySelector('[data-swapping]')).toBeNull()
+    } finally {
+      delete (document as { startViewTransition?: unknown }).startViewTransition
+    }
+  })
+
+  test('the layout is saved, and another recording opens in it, on the tab that was shown', async () => {
+    const { electron } = await open()
+    await swap()
+    await waitFor(async () => expect((await electron.readSettings()).notesInCentre).toBe(true))
+    await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Design review').closest('button')!)
+    await waitFor(() => expect(within(center()).getAllByText('Design review').length).toBeGreaterThan(0))
+    await editorIn(center())
+    expect(tab('Transcript').getAttribute('aria-selected')).toBe('true')
+    await userEvent.click(tab('Speakers'))
+    await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Weekly product sync').closest('button')!)
+    await waitFor(() => expect(within(center()).getAllByText('Weekly product sync').length).toBeGreaterThan(0))
+    expect(tab('Speakers').getAttribute('aria-selected')).toBe('true')
+  })
+
+  // Reset preferences writes the defaults while the window is open.
+  test('Reset preferences after a swap puts the transcript back in the centre', async () => {
+    const { electron } = await open()
+    await swap()
+    await waitFor(async () => expect((await electron.readSettings()).notesInCentre).toBe(true))
+    await act(() => settingsStore().patch({ notesInCentre: false }))
+    await transcriptInCentre('Weekly product sync')
+    expect(within(inspector()).getByRole('tab', { name: 'Notes' })).toBeTruthy()
+  })
+
+  test('a saved layout holds at start', async () => {
+    await open(WEEKLY_SYNC_ID, {}, { settings: { notesInCentre: true } })
+    await editorIn(center())
+    expect(center().querySelector('[data-transcript-scroll]')).toBeNull()
+    expect(tab('Speakers').getAttribute('aria-selected')).toBe('true')
+    expect(within(inspector()).getByRole('tab', { name: 'Transcript' })).toBeTruthy()
+  })
+
+  test('Escape swaps them back, typed in or not; the next Escape closes the recording', async () => {
+    const { electron } = await open()
+    const editor = await swap()
     act(() => { editor.commands.focus() })
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1, name: 'Weekly product sync' })).toBeTruthy())
+    await transcriptInCentre('Weekly product sync')
     expect(tab('Notes').getAttribute('aria-selected')).toBe('true')
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Expand notes' }))
+    await waitFor(async () => expect((await electron.readSettings()).notesInCentre).toBe(false))
+    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
     await editorIn(center())
     ;(document.activeElement as HTMLElement | null)?.blur()
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1 })).toBeTruthy())
+    await transcriptInCentre('Weekly product sync')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(within(center()).queryByRole('heading', { level: 1 })).toBeNull())
   })
 
-  test('Collapse notes in the tab and the button over the note put the transcript back', async () => {
+  test('the button over the transcript in its tab and the one over the note swap them back', async () => {
     await open()
-    await expand()
-    await userEvent.click(tab('Notes'))
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Collapse notes' }))
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1, name: 'Weekly product sync' })).toBeTruthy())
-    await userEvent.click(within(inspector()).getByRole('button', { name: 'Expand notes' }))
-    await userEvent.click(await within(center()).findByRole('button', { name: 'Collapse notes' }))
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1, name: 'Weekly product sync' })).toBeTruthy())
+    await swap()
+    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await transcriptInCentre('Weekly product sync')
+    await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
+    await userEvent.click(await within(center()).findByRole('button', { name: SWAP }))
+    await transcriptInCentre('Weekly product sync')
+    expect(tab('Notes').getAttribute('aria-selected')).toBe('true')
   })
 
-  test('another recording opens with its transcript', async () => {
+  test('a swap shows the right panel if it was closed', async () => {
     await open()
-    await expand()
-    await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Design review').closest('button')!)
-    await waitFor(() => expect(within(center()).getByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy())
+    await openNotes()
+    const button = within(inspector()).getByRole('button', { name: SWAP })
+    await userEvent.click(within(inspector()).getByRole('button', { name: 'Close inspector' }))
+    const panel = document.querySelector('section[aria-label="Inspector"]')!
+    expect(panel.hasAttribute('inert')).toBe(true)
+    fireEvent.click(button)
+    await editorIn(center())
+    await waitFor(() => expect(panel.hasAttribute('inert')).toBe(false))
+    expect(tab('Transcript').getAttribute('aria-selected')).toBe('true')
+  })
+
+  test('Quote in the transcript of the right panel goes into the note in the centre', async () => {
+    await open()
+    const editor = await swap()
+    const paragraph = await within(inspector()).findByText(GOOD)
+    const range = document.createRange()
+    range.setStart(paragraph.firstChild!, 0)
+    range.setEnd(paragraph.firstChild!, paragraph.textContent!.length)
+    Range.prototype.getClientRects = () => [{ left: 10, top: 100, width: 120, height: 20, right: 130, bottom: 120, x: 10, y: 100, toJSON: () => {} }] as unknown as DOMRectList
+    window.getSelection()!.removeAllRanges()
+    window.getSelection()!.addRange(range)
+    act(() => { fireEvent.mouseUp(document) })
+    const bar = await screen.findByRole('toolbar', { name: 'Selected text' })
+    await userEvent.click(within(bar).getByRole('button', { name: 'Quote' }))
+    await waitFor(() => expect(JSON.stringify(editor.getJSON())).toContain(GOOD))
+    expect(tab('Transcript').getAttribute('aria-selected')).toBe('true')
   })
 })
 

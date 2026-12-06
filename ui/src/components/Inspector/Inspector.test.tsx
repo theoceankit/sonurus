@@ -65,7 +65,7 @@ test('review collapsed: how many are left, and Resume', async () => {
 })
 
 // The note's buttons come into the row through a portal, next to Close inspector.
-test('Copy notes, Expand notes and Close inspector share one tooltip', async () => {
+test('Copy notes, Swap transcript and notes and Close inspector share one tooltip', async () => {
   const content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Agenda' }] }] }
   panel({ notes: <NotesPanel content={content} findSpeaker={() => null} /> })
   await userEvent.click(screen.getByRole('tab', { name: 'Notes' }))
@@ -80,17 +80,17 @@ test('Copy notes, Expand notes and Close inspector share one tooltip', async () 
   const shown = () => screen.queryAllByRole('tooltip').map(tooltip => tooltip.textContent)
   vi.useFakeTimers()
   try {
-    fireEvent.pointerMove(button('Expand notes'))
+    fireEvent.pointerMove(button('Swap transcript and notes'))
     await waited(350)
-    expect(shown()).toEqual(['Expand notes'])
+    expect(shown()).toEqual(['Swap transcript and notes'])
     await waited(1000)
-    const row = button('Expand notes').closest('[data-tooltip-group]')!
+    const row = button('Swap transcript and notes').closest('[data-tooltip-group]')!
     expect(button('Close inspector').closest('[data-tooltip-group]')?.getAttribute('data-tooltip-group')).toBe(row.getAttribute('data-tooltip-group'))
 
     // Over the gap between them it stays, either way, and the next comes at once.
-    move(button('Expand notes'), button('Close inspector').parentElement!)
+    move(button('Swap transcript and notes'), button('Close inspector').parentElement!)
     await waited(50)
-    expect(shown()).toEqual(['Expand notes'])
+    expect(shown()).toEqual(['Swap transcript and notes'])
     move(button('Close inspector').parentElement!, button('Close inspector'))
     await waited(0)
     expect(shown()).toEqual(['Close inspector'])

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useApi } from '../../api/ApiProvider'
 import { queryKeys, useQueue, useSetOpened, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
 import { MenuAction, MenuDivider } from '../../components/Menu/Menu'
@@ -19,7 +20,7 @@ import { ImportDialog } from '../Home/ImportDialog'
 import { NewRecordingDialog } from '../Home/NewRecordingDialog'
 import { StopRecordingDialog } from '../../recording/StopRecordingDialog'
 import type { WindowIntent } from '../../platform/electron-api'
-import { settingsStore, useSavedInspectorWidth } from '../../platform/settings'
+import { settingsStore, useNotesInCentre, useSavedInspectorWidth } from '../../platform/settings'
 import { MOVE_DURATION } from '../../styles/motion'
 import { useWindowIntent } from '../../platform/window-intent'
 import { pickRecording, useRecentRecordings } from '../Home/last-opened'
@@ -32,7 +33,8 @@ import { LiveRecordingControl, LiveRecordingSection } from '../../recording/Live
 import { SpeakersDialog } from '../Speakers/SpeakersDialog'
 import type { Playback } from '../../media/playback'
 import { DeleteRecordingDialog, type RecordingToDelete } from './DeleteRecordingDialog'
-import { EditorNotes, NotesElsewhere } from './EditorNotes'
+import { EditorNotes } from './EditorNotes'
+import { restoreTranscriptPlace, transcriptPlace } from './swap-place'
 import { useNotesSaver } from './useNotesSaver'
 import { EditorPlayer, useTranscriptPlayback } from './EditorPlayer'
 import { InspectorPanel } from './InspectorPanel'
@@ -74,8 +76,9 @@ interface EditorScreenProps {
   initialHighlight?: string
   // For a story: the Speakers window open.
   initialSpeakersOpen?: boolean
-  // For a story: the tab of the right panel, and the note expanded, for the recording open at the start.
-  initialNotes?: { tab?: 'speakers' | 'notes'; expanded?: boolean }
+  // For a story: the tab of the right panel for the recording open at the start, and the
+  // note in the centre rather than what the settings say.
+  initialNotes?: { tab?: 'speakers' | 'notes' | 'transcript'; inCentre?: boolean }
 }
 
 // Wide until measured, and a width from the screen itself rather than the window,
@@ -108,30 +111,37 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const goBack = useCallback(() => select({ type: 'back' }), [])
   const goForward = useCallback(() => select({ type: 'forward' }), [])
   useHistoryKeys(goBack, goForward)
-  // The tab of the right panel and whether the note is expanded over the transcript,
-  // for the recording shown: another one opens on Speakers, with its transcript.
-  const [notesState, setNotesState] = useState<{ id: number | null; tab: string; expanded: boolean }>({ id: shownId, tab: initialNotes?.tab ?? 'speakers', expanded: initialNotes?.expanded ?? false })
-  const notesView = notesState.id === shownId ? notesState : { id: shownId, tab: 'speakers', expanded: false }
-  const notesExpanded = !transcript && shownId !== null && notesView.expanded
-  const setInspectorTab = useCallback((tab: string) => setNotesState({ ...notesView, tab }), [notesView])
-  // Expanded, the right panel goes back to Speakers; collapsed, the note is in its tab again.
-  const toggleNotes = useCallback(() => setNotesState(notesView.expanded
-    ? { ...notesView, expanded: false, tab: 'notes' }
-    : { ...notesView, expanded: true, tab: 'speakers' }), [notesView])
+  // Where the note and the transcript are: the note in its tab and the transcript in the
+  // centre, or the other way round. It holds for every recording until swapped back,
+  // and is saved; the choice made here wins over the settings until they have been read.
+  const savedInCentre = useNotesInCentre()
+  const [chosenInCentre, setChosenInCentre] = useState<boolean | null>(initialNotes?.inCentre ?? null)
+  const notesInCentre = chosenInCentre ?? savedInCentre
+  // Once the settings have it, they lead again: Reset preferences puts the transcript back.
+  useEffect(() => {
+    if (chosenInCentre !== null && chosenInCentre === savedInCentre) setChosenInCentre(null)
+  }, [chosenInCentre, savedInCentre])
+  // The tab of the right panel, for the recording shown: another one opens on Speakers,
+  // or on Transcript if the transcript was in view there.
+  const [notesState, setNotesState] = useState<{ id: number | null; tab: string }>({ id: shownId, tab: initialNotes?.tab ?? 'speakers' })
+  const notesView = notesState.id === shownId ? notesState : { id: shownId, tab: notesInCentre && notesState.tab === 'transcript' ? 'transcript' : 'speakers' }
+  const setInspectorTab = useCallback((tab: string) => setNotesState({ id: notesView.id, tab }), [notesView.id])
   const notesSaver = useNotesSaver(shownId)
   // Quotes from the transcript on their way into the note of their recording: the Notes
   // tab takes them once its editor is there.
   const [quoting, setQuoting] = useState<{ id: number; quotes: NoteQuote[] } | null>(null)
   const quoted = useCallback(() => setQuoting(null), [])
   // Escape closes the recording or the job in the centre, and the sound stops with it;
-  // with the note expanded it puts the transcript back first, typed in or not.
+  // with the note in the centre it swaps the transcript back first, typed in or not.
   // Recordings selected in the sidebar besides the open one: null is the open one alone,
   // as after a plain click. Escape clears them before it closes anything.
+  const empty = transcripts.data?.length === 0 || selection.closed
+  const noteInCentre = !transcript && shownId !== null && jobId === null && !empty && notesInCentre
   const [picked, setPicked] = useState<number[] | null>(null)
   useEffect(() => setPicked(null), [shownId])
-  useEscapeClose(() => setPicked(null), picked !== null && !notesExpanded)
-  useEscapeClose(() => select({ type: 'close' }), (selectedId !== null || jobId !== null) && !notesExpanded && picked === null)
-  useEscapeClose(toggleNotes, notesExpanded, { fromTextFields: true })
+  useEscapeClose(() => setPicked(null), picked !== null && !noteInCentre)
+  useEscapeClose(() => select({ type: 'close' }), (selectedId !== null || jobId !== null) && !noteInCentre && picked === null)
+  useEscapeClose(() => latestSwap.current(), noteInCentre, { fromTextFields: true })
   const recent = useRecentRecordings()
   const newTranscription = useNewTranscription()
   // A click on a notification of a call: New recording, or the question to stop. Of a
@@ -291,24 +301,60 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
     if (from instanceof HTMLButtonElement && from.matches(':focus-visible')) focusNext.current = { from, to: visible.inspector ? 'Show inspector' : 'Close inspector' }
     toggle('inspector')
   }
-  // Quote: into the Notes tab, opened for it, with the right panel shown if
-  // it was closed or gave way to the sidebar in a narrow window.
+  // Swaps the note and the transcript, each flying to the other's place (View
+  // Transitions, as a change of theme): the transcript keeps the paragraph in view, and
+  // the side it goes to opens on its tab, the right panel shown if it was closed or
+  // gave way to the sidebar in a narrow window, at once rather than with its own move.
+  const swap = () => {
+    const area = panelsArea.current!
+    const next = !notesInCentre
+    const place = transcriptPlace(area)
+    const apply = () => {
+      setChosenInCentre(next)
+      void settingsStore().patch({ notesInCentre: next })
+      setNotesState({ id: shownId, tab: next ? 'transcript' : 'notes' })
+      if (!visible.inspector) setPanels(current => togglePanel(current, 'inspector', width))
+    }
+    const settle = () => restoreTranscriptPlace(area, place)
+    if (typeof document.startViewTransition !== 'function') {
+      flushSync(apply)
+      settle()
+      return
+    }
+    area.dataset.swapping = ''
+    const transition = document.startViewTransition(() => {
+      flushSync(apply)
+      settle()
+    })
+    // The turns around the place are drawn by now: they set where it is.
+    void transition.finished.finally(() => {
+      delete area.dataset.swapping
+      settle()
+    })
+  }
+  const latestSwap = useRef(swap)
+  latestSwap.current = swap
+  const onSwap = useCallback(() => latestSwap.current(), [])
+  // Quote: into the note, in the centre or in the Notes tab, opened for it, with the
+  // right panel shown if it was closed or gave way to the sidebar in a narrow window.
   const quote = (quotes: NoteQuote[]) => {
     if (selectedId === null || quotes.length === 0) return
     setQuoting({ id: selectedId, quotes })
-    setNotesState({ id: shownId, tab: 'notes', expanded: false })
+    if (noteInCentre) return
+    setNotesState({ id: shownId, tab: 'notes' })
     if (!visible.inspector) toggle('inspector')
   }
   // A hit of the search: its recording opens as any other, so Back comes back here,
-  // and the place in it shows once it is there. A note's hit shows in the Notes tab,
-  // with the right panel shown as for a quote, or in the expanded note if it is open.
+  // and the place in it shows once it is there. A hit shows where its note or transcript
+  // is: in the centre, or in its tab of the right panel, shown as for a quote.
   const [searchJump, setSearchJump] = useState<SearchJump | null>(null)
   const openSearchHit = (target: SearchTarget) => {
     openRecording(target.recordingId)
     setSearchJump({ ...target, at: performance.now() })
-    if (target.kind !== 'note') return
-    if (notesExpanded && shownId === target.recordingId) return
-    setNotesState({ id: target.recordingId, tab: 'notes', expanded: false })
+    if (target.kind === 'title') return
+    const inNote = target.kind === 'note'
+    if (inNote === notesInCentre) return
+    setNotesState({ id: target.recordingId, tab: inNote ? 'notes' : 'transcript' })
     if (!visible.inspector) toggle('inspector')
   }
   const latestSearchHit = useRef(openSearchHit)
@@ -384,24 +430,40 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   // Moving a panel asks nothing new of the transcript, and on a long recording it is the
   // most expensive thing to render.
   // Only an answer with no recordings is empty: loading and failing are the sidebar's to say.
-  // A recording closed by the user leaves the same: how to make a new one.
-  const empty = transcripts.data?.length === 0 || selection.closed
+  // A recording closed by the user leaves the same: how to make a new one (empty, above).
   const shownTitle = transcripts.data?.find(item => item.id === shownId)?.title
   const center = useMemo(
     () => transcript ?? (jobId !== null
       ? <QueueJobPanel jobId={jobId} onGone={clearJob} />
       : empty
         ? <EmptyState onOpenSettings={() => settingsDialog.open('models')} />
-        : notesExpanded && selectedId !== null
-          ? <EditorNotes transcriptId={selectedId} mode="expanded" title={shownTitle} saver={notesSaver} playback={playback} onToggleExpanded={toggleNotes} />
-          : <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onShowJob={showJob} />),
-    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, notesExpanded, shownTitle, notesSaver, toggleNotes, deleteOne, showJob],
+        : noteInCentre && selectedId !== null
+          ? (
+            <div data-swap="notes" className={styles.swapItem}>
+              <EditorNotes
+                transcriptId={selectedId}
+                mode="expanded"
+                title={shownTitle}
+                saver={notesSaver}
+                playback={playback}
+                quotes={quoting?.id === selectedId ? quoting.quotes : null}
+                onQuoted={quoted}
+                onSwap={onSwap}
+              />
+            </div>
+          )
+          : (
+            <div data-swap="transcript" className={styles.swapItem}>
+              <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onShowJob={showJob} />
+            </div>
+          )),
+    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, shownTitle, notesSaver, onSwap, deleteOne, showJob, quoting, quoted],
   )
-  const notesTab = shownId === null
+  // The second tab of the right panel: the note, or with the note in the centre the transcript.
+  const notesTab = shownId === null || noteInCentre
     ? null
-    : notesExpanded
-      ? <NotesElsewhere onCollapse={toggleNotes} />
-      : (
+    : (
+        <div data-swap="notes" className={styles.swapItem}>
           <EditorNotes
             transcriptId={shownId}
             mode="tab"
@@ -409,9 +471,17 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
             playback={playback}
             quotes={quoting?.id === shownId ? quoting.quotes : null}
             onQuoted={quoted}
-            onToggleExpanded={toggleNotes}
+            onSwap={onSwap}
           />
-        )
+        </div>
+      )
+  const transcriptTab = noteInCentre && selectedId !== null
+    ? (
+        <div data-swap="transcript" className={styles.swapItem}>
+          <TranscriptPanel transcriptId={selectedId} placement="side" playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onShowJob={showJob} onSwap={onSwap} />
+        </div>
+      )
+    : undefined
 
   // A refresh that fails leaves what was loaded on the screen.
   const failed = (transcripts.isError && !transcripts.data) || (speakers.isError && !speakers.data)
@@ -472,6 +542,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
                 initialSpeakerId={initialSpeakerId}
                 highlight={highlight}
                 notes={notesTab}
+                transcriptTab={transcriptTab}
                 tab={notesView.tab}
                 onTabChange={setInspectorTab}
               />
