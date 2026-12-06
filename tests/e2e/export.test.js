@@ -49,7 +49,8 @@ test('Export saves the file picked in its sheet, with what Options say', async t
     const saved = savedSettings(app.dataDir)
     return saved.exportNotes === true && saved.exportTranscript === false
   }, 'Options are saved')
-  await page.keyboard.press('Escape')
+  // Back, as Escape is the unit test's: here a key press now and then went unheard.
+  await options.getByRole('button', { name: 'Back' }).click()
   await page.getByRole('dialog', { name: 'Export' }).getByRole('button', { name: 'Markdown' }).click()
   await page.getByText('Exported').first().waitFor()
   let sent = await requests(app.app)
