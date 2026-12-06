@@ -79,6 +79,8 @@ The docs site (`website/`) uses the same files, imported from `ui/src/assets/ico
 
 A column and a row. Spacing props accept only the steps of the scale: `'half'`, `1`, `2`, `3`, `4`, `5`, `6`, `8`.
 
+They lay out screens and blocks put together from components, such as a dialog's body or a panel's rows. Inside a component, its `gap` and `padding` are set in its CSS module, with tokens of the scale only ([Raw values](#raw-values)), so the component brings no wrappers of its own into the DOM.
+
 ```tsx
 <Stack gap={2} padding={4}>…</Stack>
 <Inline gap={1} paddingX={3} paddingY={1} justify="between">…</Inline>
