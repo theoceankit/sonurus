@@ -210,12 +210,12 @@ def test_reassignment_on_loaded_transcript_updates_speaker_memory(tmp_path):
     3. It is loaded back from DB (simulating the user opening it from the
        sidebar — this is the broken path: previously embeddings came back None).
     4. The user reassigns the segment to a named speaker.
-    5. CommitService.commit() is called on the loaded transcript.
+    5. CommitService.commit_speaker() recomputes the assigned speaker.
     6. The speaker memory must contain the named speaker with the original
        embedding.
 
     This test MUST FAIL before issue #6 is fixed because load() currently
-    returns embedding=None, so commit() silently skips every segment and
+    returns embedding=None, so the recompute silently skips every segment and
     the memory is never updated.
     """
     storage = make_storage(tmp_path)
@@ -241,7 +241,7 @@ def test_reassignment_on_loaded_transcript_updates_speaker_memory(tmp_path):
     storage.set_segments_speaker(db_id, [(0.0, 2.0)], "carol")
 
     # Step 5: commit
-    CommitService(memory, storage).commit(loaded)
+    CommitService(memory, storage).commit_speaker("carol")
 
     # Step 6: assert memory was updated with the correct embedding
     assert "carol" in memory.known_speakers, (

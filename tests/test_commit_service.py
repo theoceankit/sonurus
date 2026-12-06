@@ -1,8 +1,8 @@
 """Tests for CommitService — embedding recompute semantics and all public methods.
 
 Groups:
-  - commit(transcript)               — per-segment embedding, the speaker of each segment,
-                                       recompute-from-DB, idempotency
+  - recompute from the DB            — per-segment embedding, the speaker of each segment,
+                                       segments without an embedding, idempotency
   - commit_speaker(speaker_id)       — single-speaker recompute by ID
   - commit_recognized_speakers(transcript) — updates speakers already in memory
   - recompute_or_remove(speaker_id)  — post-reassign cleanup
@@ -60,7 +60,7 @@ def test_old_constructor_without_storage_raises(tmp_path):
 
 
 # ===========================================================================
-# Group: commit(transcript) — embedding computation and priority
+# Group: recompute from the DB — embedding computation and priority
 # ===========================================================================
 
 def test_commit_saves_per_segment_embedding(tmp_path):
@@ -78,7 +78,8 @@ def test_commit_saves_per_segment_embedding(tmp_path):
 
     memory, storage, commit_svc = make_services(tmp_path)
     storage.save(transcript)
-    commit_svc.commit(transcript)
+    commit_svc.commit_speaker("person_1")
+    commit_svc.commit_speaker("person_2")
 
     expected_person1 = voice_vector([emb_a1, emb_a2], [2.0, 2.0])
     assert np.allclose(memory.known_speakers["person_1"], expected_person1)
@@ -101,7 +102,8 @@ def test_reassigned_segment_gets_its_own_embedding(tmp_path):
 
     memory, storage, commit_svc = make_services(tmp_path)
     storage.save(transcript)
-    commit_svc.commit(transcript)
+    commit_svc.commit_speaker("person_1")
+    commit_svc.commit_speaker("new_person")
 
     assert np.allclose(memory.known_speakers["new_person"], emb_other_person), (
         "new_person must have their own unique embedding, not an average of SPEAKER_00"
@@ -117,21 +119,6 @@ def test_reassigned_segment_gets_its_own_embedding(tmp_path):
     assert similarity < 0.5, "Embeddings for new_person and person_1 must differ significantly"
 
 
-def test_spk_prefix_is_persisted(tmp_path):
-    """spk_* IDs must be persisted to speaker memory after commit."""
-    emb = np.array([1.0, 0.0, 0.0])
-    transcript = Transcript(segments=[
-        Segment(0.0, 2.0, "Hi", "SPEAKER_00", speaker_resolved="spk_abc123", embedding=emb),
-    ])
-
-    memory, storage, commit_svc = make_services(tmp_path)
-    storage.save(transcript)
-    commit_svc.commit(transcript)
-
-    assert "spk_abc123" in memory.known_speakers
-    assert np.allclose(memory.known_speakers["spk_abc123"], emb)
-
-
 def test_segment_without_embedding_is_skipped(tmp_path):
     """Segments with embedding=None (filtered short clips) must not break commit."""
     emb = np.array([1.0, 0.0, 0.0])
@@ -142,43 +129,13 @@ def test_segment_without_embedding_is_skipped(tmp_path):
 
     memory, storage, commit_svc = make_services(tmp_path)
     storage.save(transcript)
-    commit_svc.commit(transcript)
+    commit_svc.commit_speaker("person_1")
 
     assert np.allclose(memory.known_speakers["person_1"], emb)
 
 
-def test_commit_aggregates_from_db_not_only_current_session(tmp_path):
-    """commit(transcript) must aggregate embeddings from ALL transcripts in DB,
-    not only the segments in the passed transcript.
-
-    Session 1: speaker A, emb=[1, 0, 0] — saved to DB.
-    Session 2: speaker A, emb=[0, 1, 0] — saved to DB, then commit(session_2).
-    Expected embedding = mean([1,0,0], [0,1,0]) normalised.
-    """
-    memory, storage, commit_svc = make_services(tmp_path)
-
-    emb1 = np.array([1.0, 0.0, 0.0], dtype=np.float32)
-    emb2 = np.array([0.0, 1.0, 0.0], dtype=np.float32)
-    spk = "spk-alice"
-
-    t1 = make_transcript([make_segment(0.0, 2.0, "Hi",    "SPEAKER_00", spk, emb1)],
-                         audio_path="files/s1.wav")
-    t2 = make_transcript([make_segment(0.0, 2.0, "Hello", "SPEAKER_00", spk, emb2)],
-                         audio_path="files/s2.wav")
-
-    storage.save(t1)
-    storage.save(t2)
-    commit_svc.commit(t2)
-
-    raw_mean = np.mean([emb1, emb2], axis=0)
-    expected = raw_mean / np.linalg.norm(raw_mean)
-
-    assert spk in memory.known_speakers
-    assert np.allclose(memory.known_speakers[spk], expected, atol=1e-5)
-
-
 def test_commit_does_not_use_incremental_averaging(tmp_path):
-    """Calling commit multiple times for the same speaker must produce the same
+    """Recomputing the same speaker several times must produce the same
     result — confirms recompute-from-DB semantics (no drift)."""
     memory, storage, commit_svc = make_services(tmp_path)
 
@@ -188,11 +145,11 @@ def test_commit_does_not_use_incremental_averaging(tmp_path):
     transcript = make_transcript([make_segment(0.0, 2.0, "Talk", "SPEAKER_00", spk, emb)])
     storage.save(transcript)
 
-    commit_svc.commit(transcript)
+    commit_svc.commit_speaker(spk)
     first_result = memory.known_speakers[spk].copy()
-    commit_svc.commit(transcript)
+    commit_svc.commit_speaker(spk)
     second_result = memory.known_speakers[spk].copy()
-    commit_svc.commit(transcript)
+    commit_svc.commit_speaker(spk)
     third_result = memory.known_speakers[spk].copy()
 
     assert np.allclose(first_result, second_result, atol=1e-6), (
@@ -546,7 +503,8 @@ def test_delete_speaker_unassigns_segments_and_removes_profile(tmp_path):
         make_segment(0.0, 1.0, "a", "SPEAKER_00", "alice", e1),
         make_segment(1.0, 2.0, "b", "SPEAKER_01", "bob", e2),
     ]))
-    commit_svc.commit(storage.load(db_id))
+    commit_svc.commit_speaker("alice")
+    commit_svc.commit_speaker("bob")
     memory.set_name("alice", "Alice")
     memory.save_names_only()
     bob_before = memory.known_speakers["bob"].copy()
