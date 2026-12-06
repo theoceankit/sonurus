@@ -61,9 +61,9 @@ Requires both services: `SpeakerMemoryService` for writing embeddings, `Transcri
 
 ---
 
-### `commit(transcript)`
+### `commit_speaker(speaker_id)`
 
-Recomputes the profile of every speaker of the transcript (`speaker_resolved`, raw `SPEAKER_*` labels left out) from all their segments in the database, with `_avg_from_db()` as every method here:
+Recomputes the profile of a single speaker from all their segments in the database, with `_avg_from_db()` as every method here:
 
 ```python
 grouped = storage.get_embeddings_grouped_by_transcript(spk_id, with_durations=True)
@@ -72,13 +72,7 @@ avg = normalise(mean(voice_vector(turns) for turns in grouped.values()))
 memory.update_embedding(spk_id, avg, count)  # count: turns averaged
 ```
 
-Calls `memory.save()` only if at least one speaker was updated. No code of the app calls it (the former `POST /transcripts/{id}/commit` was removed), only tests: speaker memory is updated by the targeted methods below after each pipeline run and each speaker change.
-
----
-
-### `commit_speaker(speaker_id)`
-
-Recomputes embedding for a single speaker from all their DB segments. With nothing to recompute from the profile stays as it is.
+With nothing to recompute from the profile stays as it is.
 
 Called from `POST /transcripts/{id}/speaker-assignments` for the speaker the segments go to, so an assignment does not re-count every speaker, and from `PATCH /speakers/{id}` with a `name`, so a voice no job recognized becomes recognizable once it is named in the Speakers window.
 
