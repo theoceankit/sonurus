@@ -78,13 +78,9 @@ The [MCP server](../../api/mcp.md) of the backend, in two cards:
 
 The switch is a setting of the backend, not of `settings.json`, so it holds for a backend started by hand too.
 
-## Export
-
-What goes into [Export in the transcript header](transcript.md#export), which picks the format each time: Timestamps, Speaker labels, Notes and Highlights (`exportTimestamps`, `exportSpeakers`, `exportNotes`, `exportHighlights`), all on but Notes by default, as an export is often passed on and a note may be private. Show speakers by (`exportSpeakerLabel`) picks Name or Handle and is off while Speaker labels is. The rows of this card have no lines between them (`undivided` of `SectionCard`). Export settings, in the menu of Export, opens this section. Original audio file is marked with `markNotImplemented()`. Reset preferences puts all of them back.
-
 ## Data
 
-- **Reset preferences** puts every preference of `DEFAULT_SETTINGS` back (`defaultSettingsPatch`), applies 100% scale and says so in a toast. The recordings opened last are not a preference and stay; so do transcripts, models and recordings. Start transcription belongs to the queue and is not reset; Handle format is a preference the backend keeps, and goes back to `@olivia.brown`; so is the MCP server, which is turned off, and Use GPU of the GPU section, which is turned back on (`PUT /gpu/device`).
+- **Reset preferences** puts every preference of `DEFAULT_SETTINGS` back (`defaultSettingsPatch`), the options of [Export](transcript.md#export) among them, applies 100% scale and says so in a toast. The recordings opened last are not a preference and stay; so do transcripts, models and recordings. Start transcription belongs to the queue and is not reset; Handle format is a preference the backend keeps, and goes back to `@olivia.brown`; so is the MCP server, which is turned off, and Use GPU of the GPU section, which is turned back on (`PUT /gpu/device`).
 - **Delete all data** sends `POST /data/reset`: every transcript with its notes, speaker with its voice profile and recording made in Sonorus goes; imported audio files, models and preferences stay, but the backend turns the MCP server off and Use GPU back on. The switch in Integrations and the GPU status are read again. A toast says what was deleted, "Deleted 3 transcripts, 2 speakers and 4 files." The recordings, speakers and queue are read again and the notes left in memory are dropped, so the window behind shows the empty state. The button is off while a transcription or a live recording runs, with the reason in a tooltip; the backend also refuses then, and its refusal is said in a toast.
 
 Both ask first ([Confirmations](#confirmations)).

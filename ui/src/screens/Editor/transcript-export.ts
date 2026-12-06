@@ -16,6 +16,8 @@ export interface ExportSource {
   note?: string | null
   // In reading order. Left out, highlights are not exported.
   highlights?: readonly Highlight[]
+  // False for the note alone: the title and the note, with no turns and nothing of them.
+  transcript?: boolean
 }
 
 export interface ExportOptions {
@@ -139,4 +141,12 @@ const BUILDERS: Record<ExportFormat, (source: ExportSource, options: ExportOptio
   json: exportJson,
 }
 
-export const exportContent = (format: ExportFormat, source: ExportSource, options: ExportOptions) => BUILDERS[format](source, options)
+// The note alone stands under the title as it was written, with no heading of its own.
+const NOTE_ALONE: Record<ExportFormat, (source: ExportSource) => string> = {
+  txt: ({ title, note }) => blocks(title, note),
+  md: ({ title, note }) => blocks(`# ${title}`, note),
+  json: ({ title, language, note }) => `${JSON.stringify({ title, language, note: note ?? null }, null, 2)}\n`,
+}
+
+export const exportContent = (format: ExportFormat, source: ExportSource, options: ExportOptions) =>
+  (source.transcript === false ? NOTE_ALONE[format](source) : BUILDERS[format](source, options))

@@ -16,7 +16,6 @@ import { OverlayProvider } from '../../OverlayProvider'
 import type { ElectronSettings, ExportRequest, ExportResult } from '../../platform/electron-api'
 import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { DEFAULT_SETTINGS } from '../../platform/settings'
-import { SettingsProvider } from '../Settings/SettingsProvider'
 import { TranscriptPanel } from './TranscriptPanel'
 
 const paragraphRenders = vi.hoisted(() => ({ count: 0 }))
@@ -373,7 +372,7 @@ describe('deleting', () => {
 describe('copying', () => {
   // Chromium refuses navigator.clipboard here: the main process allows only the microphone.
   const clipboard = (writeClipboard: (text: string) => Promise<void>) => {
-    vi.stubGlobal('electronAPI', { writeClipboard })
+    vi.stubGlobal('electronAPI', createMockElectronAPI({ writeClipboard }))
     const browser = vi.fn(async () => { throw new Error('denied') })
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: browser }, configurable: true })
     return browser
@@ -588,7 +587,7 @@ describe('selecting text', () => {
 
   test('Copy copies the selection and clears it', async () => {
     const writeClipboard = vi.fn(async () => {})
-    vi.stubGlobal('electronAPI', { writeClipboard })
+    vi.stubGlobal('electronAPI', createMockElectronAPI({ writeClipboard }))
     setup()
     select(await text(MARK_SECOND))
     await userEvent.click(within(bar()!).getByRole('button', { name: 'Copy' }))
@@ -683,7 +682,7 @@ describe('highlights', () => {
 
   test('Copy of a selection over a highlight is the plain text', async () => {
     const writeClipboard = vi.fn(async () => {})
-    vi.stubGlobal('electronAPI', { writeClipboard })
+    vi.stubGlobal('electronAPI', createMockElectronAPI({ writeClipboard }))
     setup({ highlights: { [WEEKLY_SYNC_ID]: [RETRY] } })
     await waitFor(() => expect(marks()).toEqual(['Retry for failed jobs']))
     select(document.querySelector('[data-segment-start="8"] [data-transcript-text]')!)
@@ -849,7 +848,7 @@ describe('Export', () => {
   const LABELS = { txt: 'Plain text', md: 'Markdown', json: 'JSON' } as const
   const press = async (format: keyof typeof LABELS = 'json') => {
     await userEvent.click(await screen.findByRole('button', { name: 'Export' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: new RegExp(LABELS[format]) }))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Export' })).getByRole('button', { name: LABELS[format] }))
   }
   const sent = (saveExport: ReturnType<typeof vi.fn>) => saveExport.mock.calls[0][0] as ExportRequest
   const sentJson = (saveExport: ReturnType<typeof vi.fn>) => JSON.parse(sent(saveExport).text)
@@ -860,7 +859,7 @@ describe('Export', () => {
     ['txt', 'Weekly product sync\n\n'],
     ['md', '# Weekly product sync\n\n'],
     ['json', '{\n  "title": "Weekly product sync"'],
-  ] as const)('%s from the menu hands over that format and says it is done', async (format, start) => {
+  ] as const)('%s from the sheet hands over that format and says it is done', async (format, start) => {
     const saveExport = await prepare()
     setup()
     await press(format)
@@ -871,13 +870,154 @@ describe('Export', () => {
     expect(request.text.startsWith(start)).toBe(true)
   })
 
-  test('Export settings opens Settings on Export', async () => {
+  test('Options are kept in the settings for the next export', async () => {
     await prepare()
-    setup({}, WEEKLY_SYNC_ID, panel => <SettingsProvider>{panel}</SettingsProvider>)
+    setup()
     await userEvent.click(await screen.findByRole('button', { name: 'Export' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Export settings' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Settings' })
-    expect(await within(dialog).findByRole('region', { name: 'Export' })).toBeTruthy()
+    await userEvent.click(await screen.findByRole('button', { name: 'Options' }))
+    for (const name of ['Notes', 'Timestamps']) await userEvent.click(await screen.findByRole('switch', { name }))
+    await waitFor(async () => expect(await window.electronAPI.readSettings()).toMatchObject({ exportNotes: true, exportTimestamps: false }))
+  })
+
+  test.each([
+    ['txt', 'Weekly product sync\n\n'],
+    ['md', '# Weekly product sync\n\n'],
+  ] as const)('the note alone in %s: the title and the note, no turns', async (format, start) => {
+    const saveExport = await prepare({ exportTranscript: false, exportNotes: true })
+    setup()
+    await press(format)
+    await waitFor(() => expect(saveExport).toHaveBeenCalled())
+    const { text } = sent(saveExport)
+    expect(text.startsWith(start)).toBe(true)
+    expect(text).not.toContain(FIRST)
+    expect(text).not.toMatch(/^#? ?Notes$/m)
+  })
+
+  test('the note alone in JSON: title, language and note', async () => {
+    const saveExport = await prepare({ exportTranscript: false, exportNotes: true })
+    setup()
+    await press()
+    await waitFor(() => expect(saveExport).toHaveBeenCalled())
+    expect(Object.keys(sentJson(saveExport))).toEqual(['title', 'language', 'note'])
+  })
+
+  test('the note alone keeps its headings in Markdown', async () => {
+    const saveExport = await prepare({ exportTranscript: false, exportNotes: true })
+    const Typed = () => {
+      const keep = useKeepNote()
+      useEffect(() => keep(WEEKLY_SYNC_ID, { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Decisions' }] }] }), [keep])
+      return null
+    }
+    setup({}, WEEKLY_SYNC_ID, panel => <><Typed />{panel}</>)
+    await press('md')
+    await waitFor(() => expect(saveExport).toHaveBeenCalled())
+    expect(sent(saveExport).text).toBe('# Weekly product sync\n\n# Decisions\n')
+  })
+
+  test('without speech Export saves the note, whatever Notes says', async () => {
+    const saveExport = await prepare()
+    const client = createFixtureClient()
+    const transcript = await client.getTranscript(WEEKLY_SYNC_ID)
+    vi.spyOn(client, 'getTranscript').mockResolvedValue({ ...transcript, segments: [] })
+    const { playback } = fakePlayback()
+    render(<ApiProvider client={client}><OverlayProvider><TranscriptPanel transcriptId={WEEKLY_SYNC_ID} playback={playback} /></OverlayProvider></ApiProvider>)
+    await text('No speech in this recording')
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(false))
+    await press()
+    await waitFor(() => expect(saveExport).toHaveBeenCalled())
+    expect(Object.keys(sentJson(saveExport))).toEqual(['title', 'language', 'note'])
+  })
+
+  // Nothing said and no note written: what is left is the audio, if it is there.
+  const silent = async ({ audio }: { audio: boolean }) => {
+    const client = createFixtureClient()
+    const transcript = await client.getTranscript(WEEKLY_SYNC_ID)
+    vi.spyOn(client, 'getTranscript').mockResolvedValue({ ...transcript, segments: [], audio_path: audio ? transcript.audio_path : '' })
+    vi.spyOn(client, 'getNote').mockResolvedValue({ content: null, updated_at: null, version: null, writer: null })
+    const { playback } = fakePlayback()
+    render(<ApiProvider client={client}><OverlayProvider><TranscriptPanel transcriptId={WEEKLY_SYNC_ID} playback={playback} /></OverlayProvider></ApiProvider>)
+    await text('No speech in this recording')
+  }
+
+  test('without speech, a note or audio there is nothing to export', async () => {
+    await prepare()
+    await silent({ audio: false })
+    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test('without speech and a note, the audio can still be saved', async () => {
+    await prepare()
+    const saveAudioExport = vi.spyOn(window.electronAPI, 'saveAudioExport')
+    await silent({ audio: true })
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Export' })
+    expect((within(sheet).getByRole('button', { name: 'JSON' }) as HTMLButtonElement).disabled).toBe(true)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Audio' }))
+    await waitFor(() => expect(saveAudioExport).toHaveBeenCalledOnce())
+  })
+
+  describe('Audio', () => {
+    const pressAudio = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Export' }))
+      await userEvent.click(within(await screen.findByRole('dialog', { name: 'Export' })).getByRole('button', { name: 'Audio' }))
+    }
+
+    test('hands over the recording, not its text, and says it is done', async () => {
+      const saveExport = await prepare()
+      const saveAudioExport = vi.spyOn(window.electronAPI, 'saveAudioExport')
+      setup()
+      await pressAudio()
+      await screen.findByText('Exported')
+      expect(saveAudioExport).toHaveBeenCalledOnce()
+      expect(saveAudioExport.mock.calls[0][0]).toEqual({ title: 'Weekly product sync', transcriptId: WEEKLY_SYNC_ID })
+      expect(saveExport).not.toHaveBeenCalled()
+    })
+
+    test('shows that it is exporting from the dialog closing until the file is written', async () => {
+      await prepare()
+      let finish!: (result: ExportResult) => void
+      vi.spyOn(window.electronAPI, 'saveAudioExport').mockImplementation((_request, onWriting) => {
+        onWriting?.()
+        return new Promise(resolve => { finish = resolve })
+      })
+      setup()
+      await pressAudio()
+      await screen.findByText('Exporting audio…')
+      act(() => finish({ status: 'saved' }))
+      await screen.findByText('Exported')
+      await waitFor(() => expect(screen.queryByText('Exporting audio…')).toBeNull())
+    })
+
+    test('a quick one has no progress toast, only Exported', async () => {
+      await prepare()
+      setup()
+      await pressAudio()
+      await screen.findByText('Exported')
+      await new Promise(resolve => setTimeout(resolve, 500))
+      expect(screen.queryByText('Exporting audio…')).toBeNull()
+    })
+
+    test('a cancelled dialog says nothing', async () => {
+      await prepare()
+      const saveAudioExport = vi.spyOn(window.electronAPI, 'saveAudioExport').mockResolvedValue({ status: 'canceled' })
+      setup()
+      await pressAudio()
+      await waitFor(() => expect(saveAudioExport).toHaveBeenCalled())
+      expect(screen.queryByText('Exported')).toBeNull()
+      expect(screen.queryByText('Exporting audio…')).toBeNull()
+    })
+
+    test('a failure says why', async () => {
+      await prepare()
+      vi.spyOn(window.electronAPI, 'saveAudioExport').mockImplementation(async (_request, onWriting) => {
+        onWriting?.()
+        return { status: 'failed', message: 'Audio file not found' }
+      })
+      setup()
+      await pressAudio()
+      await screen.findByText('Failed to export: Audio file not found')
+      await waitFor(() => expect(screen.queryByText('Exporting audio…')).toBeNull())
+    })
   })
 
   test('follows the settings of what goes in', async () => {
@@ -890,11 +1030,9 @@ describe('Export', () => {
 
   test('leaves the note out unless asked', async () => {
     const saveExport = await prepare()
-    const { client } = setup()
-    const getNote = vi.spyOn(client, 'getNote')
+    setup()
     await press()
     await waitFor(() => expect(saveExport).toHaveBeenCalled())
-    expect(getNote).not.toHaveBeenCalled()
     expect('note' in sentJson(saveExport)).toBe(false)
   })
 
@@ -1027,7 +1165,7 @@ describe('a recording without speakers', () => {
       setup(withoutSpeakers())
       for (const [label, format] of [['Plain text', 'txt'], ['Markdown', 'md'], ['JSON', 'json']] as const) {
         await userEvent.click(await screen.findByRole('button', { name: 'Export' }))
-        await userEvent.click(await screen.findByRole('menuitem', { name: new RegExp(label) }))
+        await userEvent.click(within(await screen.findByRole('dialog', { name: 'Export' })).getByRole('button', { name: label }))
         await waitFor(() => expect(saveExport.mock.calls.some(([request]) => request.format === format)).toBe(true))
       }
       const sent = Object.fromEntries(saveExport.mock.calls.map(([request]) => [request.format, request.text]))

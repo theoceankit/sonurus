@@ -11,7 +11,6 @@ import { AlignmentSection } from './AlignmentSection'
 import { AppearanceSection } from './AppearanceSection'
 import { AudioSection } from './AudioSection'
 import { DataSection } from './DataSection'
-import { ExportSection } from './ExportSection'
 import { GeneralSection } from './GeneralSection'
 import { GpuSection } from './GpuSection'
 import { IntegrationsSection } from './IntegrationsSection'
@@ -39,7 +38,6 @@ const PANELS: Record<SettingsSection, ComponentType> = {
   notifications: NotificationsSection,
   gpu: GpuSection,
   integrations: IntegrationsSection,
-  export: ExportSection,
   data: DataSection,
 }
 

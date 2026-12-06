@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setTheme:        (source) => ipcRenderer.invoke('set-theme', source),
   writeClipboard:  (text) => ipcRenderer.invoke('write-clipboard', text),
   saveExport:      (request) => ipcRenderer.invoke('save-export', request),
+  saveAudioExport: async (request, onWriting) => {
+    const listener = () => onWriting?.()
+    ipcRenderer.on('audio-export-writing', listener)
+    try { return await ipcRenderer.invoke('save-audio-export', request) } finally { ipcRenderer.removeListener('audio-export-writing', listener) }
+  },
   restartBackend:  () => ipcRenderer.invoke('restart-backend'),
   showModelsFolder: () => ipcRenderer.invoke('show-models-folder'),
   openLink:        (address) => ipcRenderer.invoke('open-link', address),

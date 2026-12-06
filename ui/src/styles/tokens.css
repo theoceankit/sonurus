@@ -223,6 +223,8 @@
   --size-highlight-comment: 200px;
   --size-menu-compact: 176px;
   --size-menu-narrow: 96px;
+  /* The Options page of Export: a switch, a label and a select in a row. */
+  --size-export-options: 304px;
   --size-speaker-menu: 288px;
   --size-speaker-list: 240px;
 
@@ -423,6 +425,11 @@
   --color-warning-bg: var(--amber-a14);
   --color-warning-border: var(--amber-a34);
   --color-warning-fg: var(--amber-700);
+  /* The icon of each export format in the menu of Export. */
+  --color-file-txt: var(--gray-600);
+  --color-file-md: var(--blue-500);
+  --color-file-json: var(--amber-500);
+  --color-file-mp3: var(--teal-500);
 
   --shadow-lg: 0 24px 80px 0 var(--color-shadow-strong), 0 0 0 1px var(--color-border-default);
   --shadow-md: 0 10px 28px 0 var(--color-shadow-medium), 0 2px 4px 0 var(--color-shadow-soft);
@@ -527,6 +534,10 @@
   --color-warning-bg: var(--amber-dark-a16);
   --color-warning-border: var(--amber-a34);
   --color-warning-fg: var(--amber-400);
+  --color-file-txt: var(--gray-300);
+  --color-file-md: var(--blue-500);
+  --color-file-json: var(--amber-400);
+  --color-file-mp3: var(--teal-500);
 
   --shadow-lg: 0 24px 80px 0 var(--color-shadow-strong), 0 0 0 1px var(--color-border-default);
   --shadow-md: 0 10px 28px 0 var(--color-shadow-medium), 0 2px 4px 0 var(--color-shadow-soft);

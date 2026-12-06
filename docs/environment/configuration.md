@@ -29,6 +29,7 @@ These are the paths of the installed app. Dev mode (`npm start`) uses `sonorus-d
 | Whisper model | `transcribeModel` | Default model ID (e.g. `"small"`, `"large-v3"`); `null` until a Whisper model is installed — there is no built-in default |
 | Previous Whisper models | `transcribeModelHistory` | The last five default models, oldest first; a deleted default falls back to the latest one still installed |
 | Interface scale | `scale` | Zoom factor in percent |
+| Export: transcript | `exportTranscript` | The transcript in an export, on by default; off, the export is the note alone |
 | Export: timestamps | `exportTimestamps` | Start times in an export, on by default |
 | Export: speakers | `exportSpeakers` | Speaker labels in an export, on by default |
 | Export: speakers by | `exportSpeakerLabel` | `"name"` (default) or `"handle"`; a speaker without a handle keeps their label |

@@ -202,3 +202,20 @@ describe('highlights', () => {
     expect(JSON.parse(off.json)).not.toHaveProperty('highlights')
   })
 })
+
+describe('the note alone', () => {
+  const alone = { ...source, transcript: false, note: '# Plan\n\nShip on Friday.', highlights: [] }
+
+  test('is the title and the note as written, whatever the transcript options say', () => {
+    for (const options of [all, { timestamps: false, speakers: false }]) {
+      const files = exportContents(alone, options)
+      expect(files.txt).toBe('Weekly sync\n\n# Plan\n\nShip on Friday.\n')
+      expect(files.md).toBe('# Weekly sync\n\n# Plan\n\nShip on Friday.\n')
+      expect(JSON.parse(files.json)).toEqual({ title: 'Weekly sync', language: 'en', note: '# Plan\n\nShip on Friday.' })
+    }
+  })
+
+  test('an empty note is null in JSON', () => {
+    expect(JSON.parse(exportContent('json', { ...alone, note: null }, all)).note).toBeNull()
+  })
+})

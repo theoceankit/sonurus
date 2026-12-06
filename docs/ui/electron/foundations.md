@@ -204,6 +204,7 @@ One standard for everything that moves, seen in Storybook under Foundations/Moti
 | Tooltip | 100 | 100 | fade and 2 px; the next within 300 ms and one from the keyboard come at once |
 | Tooltip of a group, to the next control | 100 | — | the block stays, its arrow moves to the next control and its width to the new text; the text changes at once |
 | Menu, popup | 150 | 100 | fade and scale from where it hangs |
+| A page of the Export menu | 250 | — | the page fades in from 32 px towards the side it comes from, and the menu moves to its width and height; with reduced motion the page only fades and the size changes at once |
 | Modal and scrim | 200 | 150 | fade and scale; Choose speaker and New speaker turn into each other with neither. The strip of the window buttons dims with the scrim, on the same curves: see [Window and Editor shell](overview.md#window-and-editor-shell) |
 | Toast | 200 | 150 | fade and 8 px up |
 | Panel, on its button | 250 | 250 | the frame moves, the text wraps on every frame, the panel's content fades |
@@ -292,6 +293,10 @@ Rows are `MenuItem`. A menu is not modal: a modal one locks the scroll and shift
 Radix focuses the item under the pointer, and Chromium takes that focus for a keyboard one when nothing had focus before. So `Menu` remembers the last input in `data-input`, and the ring shows only after a key.
 
 `ContextMenu` is the same menu at the pointer, opened by the `contextmenu` event of its target (`content` holds the items, the target is its child): a right click, the Menu key or Shift+F10, where Chromium places it at the focused element and the first item takes the focus. The items above work in both: each takes the Radix parts of the menu it is in. `disabled` keeps the target and its menu mounted and opens nothing, so the browser's own menu shows instead, as in a text field put in the target's place. Built on `@radix-ui/react-context-menu`.
+
+### Export sheet
+
+`ExportSheet` is the menu of Export in the transcript header ([Transcript](transcript.md#export)), built on `@radix-ui/react-popover` with the surface of a menu, so it opens and closes as a menu does. It has two pages: the formats, rows of `MenuItem` at the width of a compact menu with the file icon of each format in its colour (`--color-file-{txt,md,json,mp3}`: grey, blue, amber and teal, in both themes; a row sets `--menu-item-icon`, which `MenuItem` takes for its icon), and Options, at `--size-export-options`, a page of switches that a menu cannot hold. It moves between them as described under [What moves](#what-moves). It only shows: the screen gives it the choices, whether the recording has speech and a note, and what to do on a change and on a format (`exportParts()` in `export-choices.ts` says what goes in). Focus given back to Options or to Export shows no tooltip.
 
 ### Select
 

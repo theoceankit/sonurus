@@ -1,0 +1,7 @@
+/* Room under the button for the sheet, which hangs from its end. */
+.stage {
+  display: flex;
+  justify-content: flex-end;
+  width: var(--size-export-options);
+  height: var(--size-settings-height);
+}

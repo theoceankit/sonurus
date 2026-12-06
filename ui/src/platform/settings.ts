@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: ElectronSettings = {
   transcribeLang: 'auto',
   transcribeModel: null,
   transcribeModelHistory: [],
+  exportTranscript: true,
   exportTimestamps: true,
   exportSpeakers: true,
   exportSpeakerLabel: 'name',

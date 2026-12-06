@@ -28,9 +28,10 @@
   background: var(--color-fill-pressed);
 }
 
+/* A row can colour its icon with --menu-item-icon, as each format of Export does. */
 .leading {
   flex: none;
-  color: var(--color-text-secondary);
+  color: var(--menu-item-icon, var(--color-text-secondary));
 }
 
 .label {

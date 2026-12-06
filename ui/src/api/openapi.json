@@ -5084,6 +5084,51 @@
         ]
       }
     },
+    "/transcripts/{transcript_id}/audio/mp3": {
+      "get": {
+        "description": "The audio of a recording as an mp3, for Export: an mp3 as it is, anything\nelse encoded with ffmpeg into a temporary file that is deleted once sent.\nNothing is written to the recordings directory.",
+        "operationId": "get_transcript_audio_mp3_transcripts__transcript_id__audio_mp3_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "audio/mpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such transcript, or its audio file is gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "description": "The audio could not be encoded"
+          }
+        },
+        "summary": "Get Transcript Audio Mp3",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
     "/transcripts/{transcript_id}/highlights": {
       "get": {
         "description": "The highlights of the transcript in reading order.",
