@@ -35,7 +35,7 @@ const rowNames = (dialog: HTMLElement) =>
 
 // A button found by its text or its label. Even inside the dialog a role query costs
 // a tenth of a second, most of it working out whether each element is hidden, and
-// several times that on CI (docs/ui/electron/development.md, Tests of a whole screen).
+// several times that on CI (docs/ui/electron/development.md, A region is not always small enough).
 const textButton = (container: HTMLElement, text: string) => within(container).getByText(text).closest('button')!
 const labelButton = (container: HTMLElement, label: string) => within(container).getByLabelText(label, { selector: 'button' }) as HTMLButtonElement
 
