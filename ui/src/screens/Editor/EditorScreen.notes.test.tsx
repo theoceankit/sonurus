@@ -12,6 +12,7 @@ import { OverlayProvider } from '../../OverlayProvider'
 import type { Playback, PlaybackState } from '../../media/playback'
 import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import type { ElectronSettings } from '../../platform/electron-api'
+import { settingsStore } from '../../platform/settings'
 import { runBeforeClose } from '../../platform/before-close'
 import { announceMentionChange } from '../../api/note-mentions'
 import unknownSpeakerSvg from '../../assets/icons/speaker-unknown.svg?raw'
@@ -197,7 +198,11 @@ describe('the note in the centre, the transcript in the right panel', () => {
     await userEvent.click(within(inspector()).getByRole('button', { name: SWAP }))
     return editorIn(center())
   }
-  const transcriptInCentre = (title: string) => waitFor(() => expect(within(center()).getByRole('heading', { level: 1, name: title })).toBeTruthy())
+  // The header of the transcript, not a heading of the note in its place.
+  const transcriptInCentre = (title: string) => waitFor(() => {
+    expect(center().querySelector('[data-transcript-scroll]')).not.toBeNull()
+    expect(within(center()).getByRole('heading', { level: 1, name: title })).toBeTruthy()
+  })
   const GOOD = 'Good. What about the import flow? I saw a couple of complaints about large files.'
 
   test('they swap places with the text so far, and the right panel opens on Transcript', async () => {
@@ -250,6 +255,16 @@ describe('the note in the centre, the transcript in the right panel', () => {
     await userEvent.click(within(screen.getByLabelText('Recordings')).getByText('Weekly product sync').closest('button')!)
     await waitFor(() => expect(within(center()).getAllByText('Weekly product sync').length).toBeGreaterThan(0))
     expect(tab('Speakers').getAttribute('aria-selected')).toBe('true')
+  })
+
+  // Reset preferences writes the defaults while the window is open.
+  test('Reset preferences after a swap puts the transcript back in the centre', async () => {
+    const { electron } = await open()
+    await swap()
+    await waitFor(async () => expect((await electron.readSettings()).notesInCentre).toBe(true))
+    await act(() => settingsStore().patch({ notesInCentre: false }))
+    await transcriptInCentre('Weekly product sync')
+    expect(within(inspector()).getByRole('tab', { name: 'Notes' })).toBeTruthy()
   })
 
   test('a saved layout holds at start', async () => {
