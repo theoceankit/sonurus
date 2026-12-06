@@ -30,7 +30,7 @@ import type { RecordingToDelete } from './DeleteRecordingDialog'
 import { selectionQuotes } from './quotes'
 import { createMarksStore, paragraphMarks, selectionWords } from './highlight-selection'
 import { useKeepRowInPlace } from './useKeepRowInPlace'
-import { useTranscriptExport } from './useTranscriptExport'
+import { useAudioExport, useTranscriptExport } from './useTranscriptExport'
 import { exportChoices, exportSettingsPatch } from './export-settings'
 import { useSpeakerChange } from './useSpeakerChange'
 import { TranscriptList, type MenuKey, type TranscriptRows } from './TranscriptList'
@@ -203,14 +203,21 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const deleteRecording = () => onDelete?.({ id: transcriptId, title })
   const copyTranscript = turns.length > 0 ? () => void copyToClipboard(transcriptText(title, turns, transcript.diarized)) : undefined
   const saveTranscript = useTranscriptExport(transcript, title, turns, speakers)
-  // Export saves the transcript, the note or both: with neither there is nothing to save.
+  const saveAudio = useAudioExport(transcriptId, title)
+  // Export saves the transcript, the note or both, and the audio on its own: with none
+  // of them there is nothing to save.
   const settings = useSettings() ?? DEFAULT_SETTINGS
   const hasNote = !isEmptyNote(useNote(transcriptId).data?.content)
   const hasSpeech = turns.length > 0
-  const exporting: Omit<ExportSheetProps, 'trigger'> | undefined = hasSpeech || hasNote ? {
+  // As getAudioUrl() decides, without making the fixtures' test audio. A file gone
+  // from the disk is told by the export.
+  const hasAudio = Boolean(transcript.audio_path)
+  const exporting: Omit<ExportSheetProps, 'trigger'> | undefined = hasSpeech || hasNote || hasAudio ? {
     choices: exportChoices(settings),
     onChange: change => void settingsStore().patch(exportSettingsPatch(change)),
     onExport: format => void saveTranscript(format),
+    hasAudio,
+    onExportAudio: () => void saveAudio(),
     hasSpeech,
     hasNote,
   } : undefined

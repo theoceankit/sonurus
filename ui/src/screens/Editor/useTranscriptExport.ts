@@ -51,3 +51,33 @@ export function useTranscriptExport(transcript: Transcript, title: string, turns
     }
   }, [id, language, diarized, title, turns, speakers, readNote, readHighlights])
 }
+
+// Audio in Export: the recording's sound as an mp3, into the place picked in the save
+// dialog. The backend encodes it, which for a long recording takes a while, so a toast
+// stays up from the dialog closing to the file being written. A short one is written
+// before the toast would show, and has none.
+const PROGRESS_DELAY_MS = 400
+
+export function useAudioExport(transcriptId: number, title: string) {
+  const running = useRef(false)
+  return useCallback(async () => {
+    if (running.current) return
+    running.current = true
+    let hideProgress: (() => void) | undefined
+    let showProgress: ReturnType<typeof setTimeout> | undefined
+    const stopProgress = () => { clearTimeout(showProgress); hideProgress?.() }
+    try {
+      const result = await window.electronAPI.saveAudioExport({ title, transcriptId }, () => {
+        showProgress = setTimeout(() => { hideProgress = toast({ message: 'Exporting audio…', duration: Infinity }) }, PROGRESS_DELAY_MS)
+      })
+      stopProgress()
+      if (result.status === 'saved') toast({ message: 'Exported' })
+      if (result.status === 'failed') toast({ message: `Failed to export: ${result.message}`, type: 'error' })
+    } catch (error) {
+      stopProgress()
+      toast({ message: `Failed to export: ${error instanceof Error ? error.message : String(error)}`, type: 'error' })
+    } finally {
+      running.current = false
+    }
+  }, [transcriptId, title])
+}

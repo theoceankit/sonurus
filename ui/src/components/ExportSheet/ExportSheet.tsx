@@ -1,6 +1,5 @@
 import * as Popover from '@radix-ui/react-popover'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
-import { markNotImplemented } from '../../not-implemented'
 import type { ExportFormat, ExportSpeakerLabel } from '../../platform/electron-api'
 import { cx } from '../../styles/cx'
 import type { IconName } from '../Icon/icon-names'
@@ -23,6 +22,9 @@ export interface ExportSheetProps extends ExportSubject {
   onChange: (change: Partial<ExportChoices>) => void
   // A format was picked: the menu closes and the caller asks where to save it.
   onExport: (format: ExportFormat) => void
+  // The recording has its audio, which Audio saves as an mp3, whatever Options say.
+  hasAudio: boolean
+  onExportAudio: () => void
   // For a story: open, on a page.
   defaultOpen?: boolean
   initialPage?: Page
@@ -89,15 +91,16 @@ function Row({ label, hint, off, children }: { label: string; hint?: string; off
   )
 }
 
-// Export as a menu of formats, each a click, and under a line Options, the page with
-// what goes into the file. Options slides in from the end and Back, or Escape, slides
-// it out; the menu moves to the size of the page in it.
-export function ExportSheet({ trigger, choices, onChange, onExport, hasSpeech, hasNote, defaultOpen, initialPage = 'formats' }: ExportSheetProps) {
+// Export as a menu of formats, each a click, then Audio, the recording's sound as an
+// mp3, and under a line Options, the page with what goes into a text file. Options
+// slides in from the end and Back, or Escape, slides it out; the menu moves to the
+// size of the page in it.
+export function ExportSheet({ trigger, choices, onChange, onExport, hasAudio, onExportAudio, hasSpeech, hasNote, defaultOpen, initialPage = 'formats' }: ExportSheetProps) {
   const [open, setOpen] = useState(defaultOpen ?? false)
   const [page, setPage] = useState<Page>(initialPage)
   // The pages slide only after a click, not as the menu opens.
   const [moved, setMoved] = useState(false)
-  const firstFile = useRef<HTMLButtonElement>(null)
+  const formats = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const settings = useRef<HTMLButtonElement>(null)
   const back = useRef<HTMLButtonElement>(null)
@@ -133,18 +136,22 @@ export function ExportSheet({ trigger, choices, onChange, onExport, hasSpeech, h
           collisionPadding={8}
           aria-label={page === 'options' ? 'Export options' : 'Export'}
           className={styles.sheet}
-          onOpenAutoFocus={event => { event.preventDefault(); (page === 'options' ? back : firstFile).current?.focus() }}
+          onOpenAutoFocus={event => {
+            event.preventDefault()
+            // The first row that can be picked: with only the audio to save, Audio.
+            if (page === 'options') back.current?.focus()
+            else formats.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+          }}
           onCloseAutoFocus={() => { if (triggerRef.current) markFocusGivenBack(triggerRef.current) }}
           onEscapeKeyDown={event => { if (page === 'options') { event.preventDefault(); go('formats') } }}
         >
           <AutoSize>
             {page === 'formats' ? (
-              <div key="formats" role="group" aria-label="Formats" className={cx(styles.menu, moved && styles.back)} onKeyDown={moveInRows}>
+              <div key="formats" ref={formats} role="group" aria-label="Formats" className={cx(styles.menu, moved && styles.back)} onKeyDown={moveInRows}>
                 <Stack gap="half">
-                  {FORMATS.map(({ format, label, icon }, i) => (
+                  {FORMATS.map(({ format, label, icon }) => (
                     <MenuItem
                       key={format}
-                      ref={i === 0 ? firstFile : undefined}
                       icon={icon}
                       meta={`.${format}`}
                       className={styles[format]}
@@ -155,7 +162,16 @@ export function ExportSheet({ trigger, choices, onChange, onExport, hasSpeech, h
                       {label}
                     </MenuItem>
                   ))}
-                  <MenuItem icon="file-audio" meta=".mp3" aria-label="Audio" className={styles.mp3} {...markNotImplemented('export.audio')}>Audio</MenuItem>
+                  <MenuItem
+                    icon="file-audio"
+                    meta=".mp3"
+                    aria-label="Audio"
+                    className={styles.mp3}
+                    disabled={!hasAudio}
+                    onClick={() => { onOpenChange(false); onExportAudio() }}
+                  >
+                    Audio
+                  </MenuItem>
                 </Stack>
                 <div className={styles.divider} />
                 <MenuItem ref={settings} icon="settings" onClick={() => go('options')}>Options</MenuItem>

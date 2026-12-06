@@ -20,6 +20,7 @@ export function createMockElectronAPI(changes: Partial<ElectronAPI> = {}): MockE
     setTheme: async () => {},
     writeClipboard: async text => { clipboard = text },
     saveExport: async () => ({ status: 'saved' }),
+    saveAudioExport: async (_request, onWriting) => { onWriting?.(); return { status: 'saved' } },
     restartBackend: async () => {},
     showModelsFolder: async () => '',
     openLink: async address => /^(https?|mailto):/.test(address),

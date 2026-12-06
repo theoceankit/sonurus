@@ -928,16 +928,96 @@ describe('Export', () => {
     expect(Object.keys(sentJson(saveExport))).toEqual(['title', 'language', 'note'])
   })
 
-  test('without speech and without a note there is nothing to export', async () => {
-    await prepare()
+  // Nothing said and no note written: what is left is the audio, if it is there.
+  const silent = async ({ audio }: { audio: boolean }) => {
     const client = createFixtureClient()
     const transcript = await client.getTranscript(WEEKLY_SYNC_ID)
-    vi.spyOn(client, 'getTranscript').mockResolvedValue({ ...transcript, segments: [] })
+    vi.spyOn(client, 'getTranscript').mockResolvedValue({ ...transcript, segments: [], audio_path: audio ? transcript.audio_path : '' })
     vi.spyOn(client, 'getNote').mockResolvedValue({ content: null, updated_at: null, version: null, writer: null })
     const { playback } = fakePlayback()
     render(<ApiProvider client={client}><OverlayProvider><TranscriptPanel transcriptId={WEEKLY_SYNC_ID} playback={playback} /></OverlayProvider></ApiProvider>)
     await text('No speech in this recording')
+  }
+
+  test('without speech, a note or audio there is nothing to export', async () => {
+    await prepare()
+    await silent({ audio: false })
     expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test('without speech and a note, the audio can still be saved', async () => {
+    await prepare()
+    const saveAudioExport = vi.spyOn(window.electronAPI, 'saveAudioExport')
+    await silent({ audio: true })
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Export' })
+    expect((within(sheet).getByRole('button', { name: 'JSON' }) as HTMLButtonElement).disabled).toBe(true)
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Audio' }))
+    await waitFor(() => expect(saveAudioExport).toHaveBeenCalledOnce())
+  })
+
+  describe('Audio', () => {
+    const pressAudio = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Export' }))
+      await userEvent.click(within(await screen.findByRole('dialog', { name: 'Export' })).getByRole('button', { name: 'Audio' }))
+    }
+
+    test('hands over the recording, not its text, and says it is done', async () => {
+      const saveExport = await prepare()
+      const saveAudioExport = vi.spyOn(window.electronAPI, 'saveAudioExport')
+      setup()
+      await pressAudio()
+      await screen.findByText('Exported')
+      expect(saveAudioExport).toHaveBeenCalledOnce()
+      expect(saveAudioExport.mock.calls[0][0]).toEqual({ title: 'Weekly product sync', transcriptId: WEEKLY_SYNC_ID })
+      expect(saveExport).not.toHaveBeenCalled()
+    })
+
+    test('shows that it is exporting from the dialog closing until the file is written', async () => {
+      await prepare()
+      let finish!: (result: ExportResult) => void
+      vi.spyOn(window.electronAPI, 'saveAudioExport').mockImplementation((_request, onWriting) => {
+        onWriting?.()
+        return new Promise(resolve => { finish = resolve })
+      })
+      setup()
+      await pressAudio()
+      await screen.findByText('Exporting audio…')
+      act(() => finish({ status: 'saved' }))
+      await screen.findByText('Exported')
+      await waitFor(() => expect(screen.queryByText('Exporting audio…')).toBeNull())
+    })
+
+    test('a quick one has no progress toast, only Exported', async () => {
+      await prepare()
+      setup()
+      await pressAudio()
+      await screen.findByText('Exported')
+      await new Promise(resolve => setTimeout(resolve, 500))
+      expect(screen.queryByText('Exporting audio…')).toBeNull()
+    })
+
+    test('a cancelled dialog says nothing', async () => {
+      await prepare()
+      const saveAudioExport = vi.spyOn(window.electronAPI, 'saveAudioExport').mockResolvedValue({ status: 'canceled' })
+      setup()
+      await pressAudio()
+      await waitFor(() => expect(saveAudioExport).toHaveBeenCalled())
+      expect(screen.queryByText('Exported')).toBeNull()
+      expect(screen.queryByText('Exporting audio…')).toBeNull()
+    })
+
+    test('a failure says why', async () => {
+      await prepare()
+      vi.spyOn(window.electronAPI, 'saveAudioExport').mockImplementation(async (_request, onWriting) => {
+        onWriting?.()
+        return { status: 'failed', message: 'Audio file not found' }
+      })
+      setup()
+      await pressAudio()
+      await screen.findByText('Failed to export: Audio file not found')
+      await waitFor(() => expect(screen.queryByText('Exporting audio…')).toBeNull())
+    })
   })
 
   test('follows the settings of what goes in', async () => {

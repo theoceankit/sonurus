@@ -5,7 +5,7 @@ const { execFile } = require('child_process')
 const { BackendRefusedError, backendRequest, restartBackend, startBackend, stopBackend } = require('./backend')
 const { devUserDataPath } = require('./backend-identity')
 const { dialogFolder, rememberDialogFolder } = require('./dialog-folder')
-const { saveExport } = require('./export-file')
+const { saveAudioExport, saveExport } = require('./export-file')
 const { showModelsFolder } = require('./models-folder')
 const { openLink, openThirdPartyComponents } = require('./links')
 const { askWindowToFinish } = require('./window-closing')
@@ -259,8 +259,8 @@ ipc.handle('get-app-version', () => app.getVersion())
 
 ipc.handle('write-clipboard', async (_e, text) => { await clipboard.writeText(text) })
 
-ipc.handle('save-export', (_e, request) => {
-  return saveExport(request, {
+function exportDialogs() {
+  return {
     statePath: getExportDialogStatePath(),
     showSaveDialog: options => dialog.showSaveDialog(mainWin, options),
     confirmReplace: async filePath => {
@@ -273,6 +273,18 @@ ipc.handle('save-export', (_e, request) => {
       })
       return response === 0
     },
+  }
+}
+
+ipc.handle('save-export', (_e, request) => saveExport(request, exportDialogs()))
+
+// The backend makes the mp3; the window hears once the dialog is closed, as encoding
+// a long recording takes a while.
+ipc.handle('save-audio-export', (event, request) => {
+  return saveAudioExport(request, {
+    ...exportDialogs(),
+    backendUrl: 'http://127.0.0.1:8000',
+    onWriting: () => { if (!event.sender.isDestroyed()) event.sender.send('audio-export-writing') },
   })
 })
 

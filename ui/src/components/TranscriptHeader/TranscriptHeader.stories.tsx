@@ -9,6 +9,8 @@ const exporting: Omit<ExportSheetProps, 'trigger'> = {
   onExport: () => {},
   hasSpeech: true,
   hasNote: true,
+  hasAudio: true,
+  onExportAudio: () => {},
 }
 
 const meta: Meta<typeof TranscriptHeader> = {

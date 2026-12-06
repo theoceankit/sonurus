@@ -3,9 +3,14 @@
 // Export in the header opens its sheet. Options are kept in settings.json, and a file
 // is saved as they say: here the note alone, then the transcript with the note.
 // The save dialog of the main process is replaced: it takes the request and says saved.
+// Audio goes the whole way: the backend encodes the seeded wav with ffmpeg and the main
+// process writes the mp3 where the dialog, replaced, says.
 
 const test   = require('node:test')
 const assert = require('node:assert')
+const fs     = require('fs')
+const os     = require('os')
+const path   = require('path')
 const { startApp, savedSettings, assertEventually } = require('./harness')
 
 async function stubSaveExport(app) {
@@ -64,4 +69,36 @@ test('Export saves the file picked in its sheet, with what Options say', async t
   assert.equal(sent[1].format, 'txt')
   assert.match(sent[1].text, /^Weekly sync\n\nAnna Petrova 00:00\nGood morning, everyone\./)
   assert.match(sent[1].text, /\n\nNotes\n\nRelease on Friday\n$/)
+})
+
+test('Audio saves the recording as an mp3 the backend encodes', async t => {
+  const app = await startApp()
+  t.after(app.stop)
+  const { page } = app
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sonorus-e2e-audio-'))
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  await app.app.evaluate(({ dialog }, target) => {
+    globalThis.audioDialogs = []
+    dialog.showSaveDialog = async (_window, options) => {
+      globalThis.audioDialogs.push(options)
+      return { canceled: false, filePath: target }
+    }
+  }, path.join(folder, 'weekly'))
+  const main = page.getByRole('main', { name: 'Transcript' })
+  await main.getByRole('heading', { name: 'Weekly sync' }).waitFor()
+
+  await main.getByRole('button', { name: 'Export' }).click()
+  await page.getByRole('dialog', { name: 'Export' }).getByRole('button', { name: 'Audio' }).click()
+  await page.getByText('Exported').first().waitFor({ timeout: 30_000 })
+
+  const [options] = await app.app.evaluate(() => globalThis.audioDialogs)
+  assert.equal(path.basename(options.defaultPath), 'Weekly sync.mp3')
+  assert.deepEqual(options.filters.map(filter => filter.extensions), [['mp3']])
+  // The name picked had no extension, and got it.
+  assert.deepEqual(fs.readdirSync(folder), ['weekly.mp3'])
+  const data = fs.readFileSync(path.join(folder, 'weekly.mp3'))
+  assert.ok(data.length > 1000, `${data.length} bytes`)
+  assert.ok(data.subarray(0, 3).toString() === 'ID3' || data[0] === 0xff, 'an mp3')
+  // Nothing new in the recordings folder: the backend encoded into its temp folder.
+  assert.deepEqual(fs.readdirSync(path.join(app.dataDir, 'recordings')).filter(name => name.endsWith('.mp3')), [])
 })

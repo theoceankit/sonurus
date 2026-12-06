@@ -11,11 +11,12 @@ interface StoryProps {
   choices?: Partial<ExportChoices>
   hasSpeech?: boolean
   hasNote?: boolean
+  hasAudio?: boolean
   page?: 'formats' | 'options'
 }
 
 // Open from the start; the choices change as in the app, kept in the story.
-function Sheet({ choices, hasSpeech = true, hasNote = true, page = 'formats' }: StoryProps) {
+function Sheet({ choices, hasSpeech = true, hasNote = true, hasAudio = true, page = 'formats' }: StoryProps) {
   const [current, setCurrent] = useState({ ...DEFAULTS, ...choices })
   return (
     <div className={styles.stage}>
@@ -26,6 +27,8 @@ function Sheet({ choices, hasSpeech = true, hasNote = true, page = 'formats' }: 
         choices={current}
         onChange={change => setCurrent(before => ({ ...before, ...change }))}
         onExport={() => {}}
+        hasAudio={hasAudio}
+        onExportAudio={() => {}}
         hasSpeech={hasSpeech}
         hasNote={hasNote}
       />
@@ -48,6 +51,10 @@ export const NothingPicked: Story = { args: { choices: { transcript: false } } }
 export const NothingPickedOptions: Story = { args: { page: 'options', choices: { transcript: false } } }
 export const NoNote: Story = { args: { page: 'options', hasNote: false } }
 // Nothing was said, but a note was written: the note is what a format saves.
+// The audio file is gone: Audio is off, the text formats are not.
+export const NoAudio: Story = { args: { hasAudio: false } }
+// Nothing was said and no note written: only the audio is left to save.
+export const AudioOnly: Story = { args: { hasSpeech: false, hasNote: false } }
 export const NoSpeech: Story = { args: { page: 'options', hasSpeech: false } }
 export const SpeakersByHandle: Story = { args: { page: 'options', choices: { speakerLabel: 'handle' } } }
 export const SpeakersOff: Story = { args: { page: 'options', choices: { speakers: false } } }

@@ -8,6 +8,12 @@ export type ExportRequest = {
   text: string
 }
 
+// The audio of a recording, which the backend makes into an mp3.
+export type AudioExportRequest = {
+  title: string
+  transcriptId: number
+}
+
 export type ExportResult = { status: 'saved' | 'canceled' } | { status: 'failed'; message: string }
 
 export type ElectronSettings = {
@@ -86,6 +92,9 @@ export type ElectronAPI = {
   writeClipboard: (text: string) => Promise<void>
   // The save dialog for this format, then the text into the file picked there.
   saveExport: (request: ExportRequest) => Promise<ExportResult>
+  // The save dialog for mp3, then the recording's audio into the file picked there.
+  // onWriting: the dialog closed and the audio is on its way, which takes a while.
+  saveAudioExport: (request: AudioExportRequest, onWriting?: () => void) => Promise<ExportResult>
   restartBackend: () => Promise<void>
   // '' once the file manager opened the models folder, else why it did not.
   showModelsFolder: () => Promise<string>

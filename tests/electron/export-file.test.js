@@ -2,11 +2,12 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('fs')
+const http = require('http')
 const os = require('os')
 const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..', '..')
-const { exportFileName, exportTarget, saveExport } = require(path.join(ROOT, 'electron', 'export-file.js'))
+const { downloadFromBackend, exportFileName, exportTarget, saveAudioExport, saveExport } = require(path.join(ROOT, 'electron', 'export-file.js'))
 
 function setup(t, chosen, { replace = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sonorus-export-'))
@@ -169,3 +170,96 @@ for (const [what, title] of [['Chinese', '会'.repeat(200)], ['Cyrillic', 'ж'.r
     }
   })
 }
+
+// ── the audio of a recording ─────────────────────────────────────────────────
+
+// A stand-in for the backend: answers GET /transcripts/<id>/audio/mp3 as told.
+async function backend(t, answer) {
+  const asked = []
+  const server = http.createServer((req, res) => { asked.push(req.url); answer(req, res) })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  return { url: `http://127.0.0.1:${server.address().port}`, asked }
+}
+
+const mp3 = (_req, res) => { res.writeHead(200, { 'Content-Type': 'audio/mpeg' }); res.end(Buffer.from('ID3 the audio')) }
+
+test('the audio is saved as an mp3 from the backend, after the dialog', async t => {
+  const { dir, calls, deps } = setup(t, 'call.mp3')
+  const { url, asked } = await backend(t, mp3)
+  const order = []
+  const result = await saveAudioExport({ title: 'Call', transcriptId: 7 }, {
+    ...deps, backendUrl: url, onWriting: () => order.push(`writing after ${calls.dialog.length} dialog`),
+  })
+  assert.deepEqual(result, { status: 'saved' })
+  assert.equal(fs.readFileSync(path.join(dir, 'call.mp3'), 'utf8'), 'ID3 the audio')
+  assert.deepEqual(asked, ['/transcripts/7/audio/mp3'])
+  assert.deepEqual(order, ['writing after 1 dialog'])
+  const [options] = calls.dialog
+  assert.equal(options.defaultPath, 'Call.mp3')
+  assert.deepEqual(options.filters.map(filter => filter.extensions), [['mp3']])
+  assert.deepEqual(fs.readdirSync(dir).filter(name => name !== 'state'), ['call.mp3'])
+})
+
+test('a name without .mp3 gets it', async t => {
+  const { dir, deps } = setup(t, 'call')
+  const { url } = await backend(t, mp3)
+  await saveAudioExport({ title: 'Call', transcriptId: 1 }, { ...deps, backendUrl: url })
+  assert.ok(fs.existsSync(path.join(dir, 'call.mp3')))
+})
+
+test('a cancelled audio dialog asks the backend for nothing', async t => {
+  const { dir, deps } = setup(t, null)
+  const { url, asked } = await backend(t, mp3)
+  let writing = false
+  assert.deepEqual(await saveAudioExport({ title: 'Call', transcriptId: 1 }, { ...deps, backendUrl: url, onWriting: () => { writing = true } }), { status: 'canceled' })
+  assert.deepEqual(asked, [])
+  assert.equal(writing, false)
+  assert.deepEqual(fs.readdirSync(dir), [])
+})
+
+test('the backend refusing says why and leaves the file before as it was', async t => {
+  const { dir, deps } = setup(t, 'call.mp3')
+  fs.writeFileSync(path.join(dir, 'call.mp3'), 'the export before')
+  const { url } = await backend(t, (_req, res) => {
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ detail: 'Audio file not found' }))
+  })
+  assert.deepEqual(await saveAudioExport({ title: 'Call', transcriptId: 1 }, { ...deps, backendUrl: url }), { status: 'failed', message: 'Audio file not found' })
+  assert.equal(fs.readFileSync(path.join(dir, 'call.mp3'), 'utf8'), 'the export before')
+  assert.deepEqual(fs.readdirSync(dir).filter(name => name !== 'state'), ['call.mp3'])
+})
+
+test('audio cut off halfway leaves no file', async t => {
+  const { dir, deps } = setup(t, 'call.mp3')
+  const { url } = await backend(t, (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': '100' })
+    res.write('ID3 only a part', () => res.destroy())
+  })
+  const result = await saveAudioExport({ title: 'Call', transcriptId: 1 }, { ...deps, backendUrl: url })
+  assert.equal(result.status, 'failed')
+  assert.deepEqual(fs.readdirSync(dir).filter(name => name !== 'state'), [])
+})
+
+test('no backend says so', async t => {
+  const { dir, deps } = setup(t, 'call.mp3')
+  const result = await saveAudioExport({ title: 'Call', transcriptId: 1 }, { ...deps, backendUrl: 'http://127.0.0.1:9' })
+  assert.equal(result.status, 'failed')
+  assert.match(result.message, /ECONNREFUSED/)
+  assert.deepEqual(fs.readdirSync(dir), [])
+})
+
+test('a request without a recording opens no dialog', async t => {
+  const { calls, deps } = setup(t, 'call.mp3')
+  for (const transcriptId of [undefined, '7', -1, 1.5, '../x']) {
+    assert.equal((await saveAudioExport({ title: 'Call', transcriptId }, { ...deps, backendUrl: 'http://127.0.0.1:9' })).status, 'failed')
+  }
+  assert.equal(calls.dialog.length, 0)
+})
+
+test('a backend that never answers is given up on', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sonorus-export-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const { url } = await backend(t, () => {})
+  await assert.rejects(downloadFromBackend(`${url}/x`, path.join(dir, 'a.mp3'), undefined, { idleMs: 50 }), /did not answer/)
+})

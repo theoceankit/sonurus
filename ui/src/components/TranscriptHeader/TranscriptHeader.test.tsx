@@ -49,6 +49,8 @@ const exporting = (onExport = vi.fn()) => ({
   onExport,
   hasSpeech: true,
   hasNote: false,
+  hasAudio: true,
+  onExportAudio: () => {},
 })
 
 test.each([false, true])('sticky %s: Export offers the formats, then Options, and a format is saved', async sticky => {

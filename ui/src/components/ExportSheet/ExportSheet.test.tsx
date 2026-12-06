@@ -9,8 +9,9 @@ import { ExportSheet } from './ExportSheet'
 
 const DEFAULTS: ExportChoices = { transcript: true, notes: false, speakers: true, speakerLabel: 'name', timestamps: true, highlights: true }
 
-function setup({ choices = {}, hasSpeech = true, hasNote = true }: { choices?: Partial<ExportChoices>; hasSpeech?: boolean; hasNote?: boolean } = {}) {
+function setup({ choices = {}, hasSpeech = true, hasNote = true, hasAudio = true }: { choices?: Partial<ExportChoices>; hasSpeech?: boolean; hasNote?: boolean; hasAudio?: boolean } = {}) {
   const onExport = vi.fn()
+  const onExportAudio = vi.fn()
   const onChange = vi.fn()
   function Harness() {
     const [current, setCurrent] = useState({ ...DEFAULTS, ...choices })
@@ -20,25 +21,59 @@ function setup({ choices = {}, hasSpeech = true, hasNote = true }: { choices?: P
         choices={current}
         onChange={change => { onChange(change); setCurrent(before => ({ ...before, ...change })) }}
         onExport={onExport}
+        hasAudio={hasAudio}
+        onExportAudio={onExportAudio}
         hasSpeech={hasSpeech}
         hasNote={hasNote}
       />
     )
   }
   render(<OverlayProvider><Harness /></OverlayProvider>)
-  return { onExport, onChange }
+  return { onExport, onExportAudio, onChange }
 }
 
 const open = () => userEvent.click(screen.getByRole('button', { name: 'Export' }))
 const toggle = (name: string) => screen.getByRole('switch', { name }) as HTMLButtonElement
 const files = () => ['Plain text', 'Markdown', 'JSON'].map(name => screen.getByRole('button', { name }) as HTMLButtonElement)
 
-test('opens on the formats, the first in focus, and Audio is not there yet', async () => {
+test('opens on the formats, the first in focus', async () => {
   setup()
   await open()
   expect(screen.getByRole('dialog', { name: 'Export' })).toBeTruthy()
   expect(document.activeElement).toBe(files()[0])
-  expect(screen.getByRole('button', { name: 'Audio' }).dataset.notImplemented).toBe('export.audio')
+})
+
+const audio = () => screen.getByRole('button', { name: 'Audio' }) as HTMLButtonElement
+
+test('Audio closes the sheet and saves the audio', async () => {
+  const { onExport, onExportAudio } = setup()
+  await open()
+  expect(audio().dataset.notImplemented).toBeUndefined()
+  await userEvent.click(audio())
+  expect(onExportAudio).toHaveBeenCalledOnce()
+  expect(onExport).not.toHaveBeenCalled()
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('Audio does not depend on Options: with nothing picked it still saves', async () => {
+  setup({ choices: { transcript: false } })
+  await open()
+  expect(files().every(file => file.disabled)).toBe(true)
+  expect(audio().disabled).toBe(false)
+})
+
+test('with only the audio to save, Audio is in focus', async () => {
+  setup({ hasSpeech: false, hasNote: false })
+  await open()
+  expect(document.activeElement).toBe(audio())
+})
+
+test('without its audio file a recording has Audio off', async () => {
+  const { onExportAudio } = setup({ hasAudio: false })
+  await open()
+  expect(audio().disabled).toBe(true)
+  await userEvent.click(audio())
+  expect(onExportAudio).not.toHaveBeenCalled()
 })
 
 test('a format closes the sheet and is saved', async () => {
