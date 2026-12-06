@@ -9,7 +9,7 @@ import type { SettingsSection } from './sections'
 import { withSettings } from './story-helpers'
 
 const meta: Meta<typeof SettingsDialog> = {
-  title: 'Screens/Settings/Settings dialog',
+  title: 'Screens/Settings',
   component: SettingsDialog,
   args: { open: true, preview: true, section: 'general' } satisfies Partial<SettingsDialogProps>,
   decorators: [withSettings()],
