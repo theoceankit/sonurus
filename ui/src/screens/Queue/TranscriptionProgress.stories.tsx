@@ -137,7 +137,7 @@ function Window({ at, play, view }: Args) {
       </Stack>
       {view === 'job' ? (
         <div className={styles.center}>
-          <QueueJobView title="Weekly product sync" status="running" statusText={m.step} elapsed={m.elapsed}>
+          <QueueJobView title="Weekly product sync" job={{ status: 'running', statusText: m.step, elapsed: m.elapsed }}>
             {partial}
           </QueueJobView>
         </div>

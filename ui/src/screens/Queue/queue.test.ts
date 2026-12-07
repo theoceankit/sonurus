@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { QueueJob } from '../../api/types'
 import { canEditJob } from './job-settings'
-import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobKindLabel, jobStatusText, jobTitle, moveJob, queuedRecordingIds, queueStateLabel, queueToggle, reorderJobIds } from './queue'
+import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, queuedRecordingIds, queueStateLabel, queueToggle, reorderJobIds } from './queue'
 
 const job = (changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id: 'j1', audio_path: '/data/recordings/sonorus-import-1.wav', title: 'Weekly sync', ...changes,
@@ -31,7 +31,7 @@ describe('job card', () => {
 
   test('waiting jobs: no place in the queue, and no separator dot', () => {
     expect(jobStatusText(job(), queueSnapshot({ jobs: [job()] }))).toBe('Waiting in the queue')
-    expect(jobStatusText(job(), queueSnapshot({ paused: true, jobs: [job()] }))).toBe('Waiting, queue paused')
+    expect(jobStatusText(job(), queueSnapshot({ paused: true, jobs: [job()] }))).toBe('Waiting, transcription paused')
   })
 
   test('a failed job: the missing model, or else that it failed; the error itself is shown apart', () => {
@@ -69,7 +69,7 @@ describe('job card', () => {
     expect(advice('whisper_model_unknown')).toBe('Choose another model in Transcription settings.')
     expect(advice('out_of_memory')).toBe('Close apps that use the graphics card, such as games, then retry. Or turn off the GPU in Settings.')
     expect(advice('out_of_ram')).toBe('Close other apps, then retry.')
-    expect(advice('audio_unreadable')).toBe('It may be damaged or not an audio file. Delete the job and import the file again.')
+    expect(advice('audio_unreadable')).toBe('It may be damaged or not an audio file. Remove it from the queue and import the file again.')
     expect(advice(null)).toBeNull()
     expect(advice('whisper_model_missing')).toBeNull()
     expect(advice('out_of_memory', 'waiting')).toBeNull()  // a retried job waits again: its code is gone in the backend too
@@ -77,18 +77,18 @@ describe('job card', () => {
 
   test('jobAdvice: a job over a finished recording is not imported again', () => {
     const over = job({ status: 'failed', error_code: 'audio_unreadable', kind: 'transcribe_again', transcript_id: 7 })
-    expect(jobAdvice(over)).toBe('It may be damaged or not an audio file. Delete the job: the recording stays as it is.')
+    expect(jobAdvice(over)).toBe('It may be damaged or not an audio file. Remove it from the queue: the recording stays as it is.')
   })
 
   test('deleteJobPrompt: an import keeps the original file', () => {
     const prompt = deleteJobPrompt(job())
-    expect(prompt.title).toBe('Delete "Weekly sync"?')
+    expect(prompt.title).toBe('Remove "Weekly sync" from the queue?')
     expect(prompt.body).toMatch(/original file is kept/)
   })
 
   test('deleteJobPrompt: a live recording is gone for good', () => {
     const prompt = deleteJobPrompt(job({ audio_path: '/data/recordings/sonorus-rec-1.webm', title: 'Call' }))
-    expect(prompt.title).toBe('Delete "Call"?')
+    expect(prompt.title).toBe('Remove "Call" from the queue?')
     expect(prompt.body).toMatch(/recording will be deleted/)
     expect(prompt.body).toMatch(/cannot be undone/)
   })
@@ -100,11 +100,8 @@ describe('a job over a finished recording', () => {
 
   test('says what it does while it waits and when it fails', () => {
     expect(jobStatusText(again, queueSnapshot({ jobs: [again] }))).toBe('Waiting to be transcribed again')
-    expect(jobStatusText(identify, queueSnapshot({ paused: true, jobs: [identify] }))).toBe('Waiting to identify speakers, queue paused')
+    expect(jobStatusText(identify, queueSnapshot({ paused: true, jobs: [identify] }))).toBe('Waiting to identify speakers, transcription paused')
     expect(jobStatusText({ ...identify, status: 'failed', error: 'boom' }, queueSnapshot())).toBe('Identifying speakers failed')
-    expect(jobKindLabel(again)).toBe('Transcribe again')
-    expect(jobKindLabel(identify)).toBe('Identify speakers')
-    expect(jobKindLabel(job())).toBeNull()
   })
 
   test('follows the title of the recording', () => {
@@ -115,7 +112,7 @@ describe('a job over a finished recording', () => {
 
   test('deleting it leaves the recording', () => {
     const prompt = deleteJobPrompt(again, 'Renamed')
-    expect(prompt.title).toBe('Delete "Renamed" from the queue?')
+    expect(prompt.title).toBe('Remove "Renamed" from the queue?')
     expect(prompt.body).toMatch(/recording stays as it is/)
     expect(prompt.body).not.toMatch(/deleted/)
   })

@@ -182,7 +182,7 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
                   >
                     <MenuAction icon={toggle.icon} onSelect={() => control.mutate(toggle.action, { onError: refused })}>{toggle.label}</MenuAction>
                     {canEditJob(job) && <MenuAction icon="edit" onSelect={() => setEditing(job)}>Transcription settings</MenuAction>}
-                    <MenuAction icon="delete" onSelect={() => setToDelete(job)}>Delete from queue</MenuAction>
+                    <MenuAction icon="close" onSelect={() => setToDelete(job)}>Remove from queue</MenuAction>
                   </Menu>
                 </>}
                 drop={dropAt?.id === job.id ? dropAt.place : null}

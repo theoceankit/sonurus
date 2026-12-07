@@ -151,6 +151,13 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const closeAskStop = useCallback(() => setAskStop(false), [])
   const { openRecordingFor } = newTranscription
   const queue = useQueue()
+  // A job over a recording opens the recording itself, its job under its header; a new
+  // file has a screen of its own until it is one.
+  const selectQueued = useCallback((id: string) => {
+    const recordingId = queue.data?.jobs.find(job => job.id === id)?.transcript_id ?? null
+    if (recordingId === null) showJob(id)
+    else openRecording(recordingId)
+  }, [queue.data, showJob, openRecording])
   const [intent, setIntent] = useState<WindowIntent | null>(null)
   useWindowIntent(setIntent)
   const target = intent && intentTarget(intent, { transcripts: transcripts.data, transcriptsFetching: transcripts.isFetching, queue: queue.data })
@@ -162,9 +169,9 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
       if (intent.dialog === 'new-recording') openRecordingFor(intent.app)
       else setAskStop(true)
     } else if (intent.open === 'recording') openRecording(intent.transcriptId)
-    else if (intent.open === 'job') showJob(intent.jobId)
+    else if (intent.open === 'job') selectQueued(intent.jobId)
     else onAlignmentRequest?.(intent.language)
-  }, [intent, target, openRecordingFor, openRecording, showJob, onAlignmentRequest])
+  }, [intent, target, openRecordingFor, openRecording, selectQueued, onAlignmentRequest])
   const settingsDialog = useSettingsDialog()
   const [panels, setPanels] = useState(INITIAL_PANELS)
   const ownPlayback = useTranscriptPlayback(givenPlayback ? null : shownId)
@@ -400,12 +407,6 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
       })),
     }))
   }, [api, transcripts.data, speakers.data, pinnedIds, queuedIds])
-  // Its row in the queue opens the recording itself; Show in queue over it opens the job.
-  const selectQueued = useCallback((id: string) => {
-    const recordingId = queue.data?.jobs.find(job => job.id === id)?.transcript_id ?? null
-    if (recordingId === null) showJob(id)
-    else openRecording(recordingId)
-  }, [queue.data, showJob, openRecording])
   const selectedQueueRow = jobId ?? queue.data?.jobs.find(job => job.transcript_id !== null && job.transcript_id === selectedId)?.id ?? null
   // The job the centre shows, picked or of the open recording: the player follows it while it runs.
   const centreJobId = jobId ?? (selectedId === null ? null : selectedQueueRow)
@@ -454,10 +455,10 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
           )
           : (
             <div data-swap="transcript" className={styles.swapItem}>
-              <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onShowJob={showJob} />
+              <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} />
             </div>
           )),
-    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, shownTitle, notesSaver, onSwap, deleteOne, showJob, quoting, quoted],
+    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, shownTitle, notesSaver, onSwap, deleteOne, quoting, quoted],
   )
   // The second tab of the right panel: the note, or with the note in the centre the transcript.
   const notesTab = shownId === null || noteInCentre
@@ -478,7 +479,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const transcriptTab = noteInCentre && selectedId !== null
     ? (
         <div data-swap="transcript" className={styles.swapItem}>
-          <TranscriptPanel transcriptId={selectedId} placement="side" playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onShowJob={showJob} onSwap={onSwap} />
+          <TranscriptPanel transcriptId={selectedId} placement="side" playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} onSwap={onSwap} />
         </div>
       )
     : undefined

@@ -42,8 +42,8 @@ test('an imported file waits in the queue, can be edited and deleted', async t =
   await queue.getByRole('button', { name: 'Waiting Team call, Monday' }).waitFor()
 
   await queue.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Delete from queue' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('menuitem', { name: 'Remove from queue' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
   await queue.waitFor({ state: 'detached' })
   assert.deepEqual((await api('GET', '/queue')).jobs, [])
   assert.ok(fs.existsSync(file), 'the original file is kept')
@@ -81,5 +81,5 @@ test('a file that is not audio fails in the queue with what to do, before any mo
   await queue.getByRole('button', { name: /Broken call$/ }).click()
   const centre = page.getByRole('main', { name: 'Transcript' })
   await centre.getByText('The file could not be read').waitFor()
-  await centre.getByText('It may be damaged or not an audio file. Delete the job and import the file again.').waitFor()
+  await centre.getByText('It may be damaged or not an audio file. Remove it from the queue and import the file again.').waitFor()
 })

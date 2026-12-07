@@ -137,5 +137,5 @@ test('the menu of two selected recordings transcribes both again in one go', asy
   await queue.getByRole('button', { name: /Design review/ }).waitFor()
   await queue.getByRole('button', { name: /Weekly sync/ }).waitFor()
   await assertEventually(async () => await list.getByRole('region', { name: 'This week' }).count() === 0, 'the list has no recording left')
-  await main.getByText(/Waiting in the queue to be transcribed again/).waitFor()
+  await main.getByText(/^Waiting to be transcribed again/).waitFor()
 })

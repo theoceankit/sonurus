@@ -1,0 +1,76 @@
+/* As the job's screen had it: the status in the secondary colour, red when failed. */
+.jobStatus {
+  align-self: stretch;
+}
+
+.status {
+  --shimmer-color: var(--color-text-secondary);
+
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+}
+
+/* How long the job has run: digits of one width, so the line keeps still. */
+.elapsed {
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.failed {
+  color: var(--color-danger-fg);
+}
+
+.advice {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+}
+
+.logArea {
+  align-self: stretch;
+}
+
+.logToggle {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+  margin-inline-start: calc(var(--space-1) * -1);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  user-select: none;
+}
+
+.chevron {
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.up {
+  transform: rotate(180deg);
+}
+
+.logBox {
+  align-self: stretch;
+}
+
+.logWrap {
+  position: relative;
+}
+
+.log {
+  max-height: var(--size-queue-log);
+  margin: 0;
+  overflow: auto;
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-sunken);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

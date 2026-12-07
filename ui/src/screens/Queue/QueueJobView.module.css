@@ -1,5 +1,4 @@
-/* Laid out as a transcript: its header's padding, row of buttons and title; the
-   whole view scrolls, as a transcript does. */
+/* Laid out as a transcript: the whole view scrolls, as a transcript does. */
 .queueJobView {
   position: relative;
   height: 100%;
@@ -11,10 +10,6 @@
   overflow-y: auto;
 }
 
-.header {
-  align-self: stretch;
-}
-
 /* Once the header has scrolled away, as a transcript's. */
 .sticky {
   position: absolute;
@@ -24,106 +19,7 @@
   z-index: 1;
 }
 
-/* The height of the header's top row, so the title stands where a transcript's does. */
-.topRow {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  height: var(--size-avatar-sm);
-}
-
-/* The text so far, under the rest. */
+/* The text so far, under the rest, where a transcript's turns stand. */
 .text {
-  align-self: stretch;
-  padding-block: var(--space-2) var(--space-6);
-  /* Its avatars stand under the title, as a transcript's do. */
-  margin-inline: calc(var(--space-2) * -1);
-}
-
-.title {
-  margin: 0;
-  font: var(--font-title-lg);
-  overflow-wrap: anywhere;
-}
-
-.kind {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font: var(--font-caption);
-}
-
-.status {
-  --shimmer-color: var(--color-text-secondary);
-
-  margin: 0;
-  color: var(--color-text-secondary);
-  font: var(--font-body);
-}
-
-/* How long the job has run: digits of one width, so the line keeps still. */
-.elapsed {
-  color: var(--color-text-secondary);
-  font: var(--font-body);
-  font-variant-numeric: tabular-nums;
-}
-
-.failed {
-  color: var(--color-danger-fg);
-}
-
-/* What to do about a failure: plain text under the red status. */
-.advice {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font: var(--font-body);
-}
-
-.logArea {
-  align-self: stretch;
-  min-height: 0;
-}
-
-.logToggle {
-  composes: reset stateLayer focusRing from '../../styles/control.module.css';
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-1);
-  margin-inline-start: calc(var(--space-1) * -1);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-secondary);
-  font: var(--font-caption);
-  user-select: none;
-}
-
-.chevron {
-  transition: transform var(--duration-base) var(--ease-standard);
-}
-
-.up {
-  transform: rotate(180deg);
-}
-
-.logBox {
-  align-self: stretch;
-}
-
-.logWrap {
-  position: relative;
-}
-
-/* The log as the backend wrote it, kept as it is. */
-.log {
-  max-height: var(--size-queue-log);
-  margin: 0;
-  overflow: auto;
-  padding: var(--space-3);
-  border-radius: var(--radius-card);
-  background: var(--color-bg-sunken);
-  color: var(--color-text-secondary);
-  font: var(--font-caption);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
+  padding: var(--space-2) var(--space-4) var(--space-6);
 }
