@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 4
+LATEST = 5
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -418,6 +418,14 @@ def _step_4(conn) -> None:
                  "ON job_step_times(kind, device, whisper_model, diarize, finished_at)")
 
 
+def _step_5(conn) -> None:
+    """The text a live recording's light pass made while it was recorded
+    (app/services/live_transcription.py), kept with the job the recording
+    became until its transcript is saved: JSON [{start, end, text, skipped?}],
+    NULL for a job without one. It goes with the job's row."""
+    conn.execute("ALTER TABLE transcription_jobs ADD COLUMN live_text TEXT")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -428,4 +436,5 @@ STEPS = {
     2: _step_2,
     3: _step_3,
     4: _step_4,
+    5: _step_5,
 }
