@@ -36,7 +36,7 @@ The UI saves the default when it changes. `useDefaultModelSync()`, called once b
 
 ## Queue
 
-The transcription queue is a section of the recordings list, above the others, while it has jobs: `QueueSection` in `ui/src/screens/Queue/`, in the `top` slot of `Sidebar`. An empty queue takes no room; the slot, shared with the [recording in progress](./live-recording.md) above the queue, is at most 40 % of the sidebar's height. A longer queue scrolls under its header as the list does, with its own `ScrollBar` and a `ScrollFade` at the bottom while more rows are below; the slot's sections pad their own sides, so the bar stands in the same column as the list's. The snapshots come from `useQueue()`, which `useQueueEventsSync()` keeps up with `WS /ws/queue`. With the sidebar closed the queue is not shown.
+The transcription queue is a section of the recordings list, above the others, while it has jobs: `QueueSection` in `ui/src/screens/Queue/`, in the `top` slot of `Sidebar`. An empty queue takes no room; the slot, shared with the [recording in progress](./live-recording.md) above the queue, is at most 40 % of the sidebar's height. A longer queue scrolls under its header as the list does, with its own `ScrollBar` and a `ScrollFade` at the bottom while more rows are below; the slot's sections pad their own sides, so the bar stands in the same column as the list's. The snapshots come from `useQueue()`, which `useQueueEventsSync()` keeps up with `WS /ws/queue`. With the sidebar closed it is a plate in the title bar ([below](#with-the-sidebar-closed)).
 
 - **Header.** "Queue", like the titles of the other sections, with Paused or Paused while recording beside it while the queue stands still (`queueStateLabel()`). It has no button.
 - **Rows.** `QueueRow` in `ui/src/components/` is a row of the recordings list: the same height, title and status slot. A job not transcribed, waiting or failed, is in the secondary text colour. Across the title of the running job a lighter band passes now and then (`ui/src/styles/shimmer.module.css`, `--duration-shimmer`); with reduced motion it is plain text. A failed job has a red dot in the slot, where a new recording has its blue one. For a screen reader the slot names the state of every row: Waiting, Transcribing or Failed.
@@ -44,6 +44,18 @@ The transcription queue is a section of the recordings list, above the others, w
 - **Delete** asks first in a danger dialog (`DeleteJobDialog`, focus on Cancel) with the text of `deleteJobPrompt()`: an imported file (`sonorus-import-*` in `recordings/`) keeps the user's original, anything else is a live recording, deleted for good. It sends `DELETE /queue/jobs/{id}`, which stops the job first if it runs; a job already gone counts as deleted. The dialog plays its way out also when the last job goes and the queue with it.
 - **Order.** A row is dragged with the mouse onto another, before or after it by the half the pointer is on (`dropPlace()`, `reorderJobIds()`), and the new order goes to `PUT /queue/order` (`useReorderQueue()`). The drag carries its own type, `application/x-sonorus-job`, so a row is never taken for files dropped on the window, whose drop zone takes only files. While a row is dragged the queue stays as it was when the drag began, and the latest snapshot shows after the drop. From the keyboard, Alt+Up and Alt+Down on a focused row move it a step (`moveJob()`); the row keeps the focus in its new place, and its button, which takes the focus, carries the keys in `aria-keyshortcuts`. The new order shows at once and is kept over the snapshots until the backend answers (`applyOrder()`): a snapshot from the socket in the meantime, such as the next step of the running job, would show the old order. A refusal brings the old order back.
 - A refusal of the backend for any of these is a toast with its text; the queue shows what the backend has.
+
+### With the sidebar closed
+
+While the sidebar is out of sight, closed or given way to the right panel in a narrow window, the queue is a plate in the title bar before the Speakers button: `QueueTitlebarStatus` in `ui/src/screens/Queue/`, which `EditorScreen` gives to `Titlebar` as part of its `status`, showing `QueueStatus` from `ui/src/components/`. It is the plate of the [recording's control](live-recording.md), raised and round, and comes and goes as that control does (`appear`, `disappear`). What it shows is `queueBadge()` in `queue.ts`, from the queue snapshot:
+
+| Queue | Plate | Button |
+|---|---|---|
+| A job runs, or jobs wait | Transcribing, glinting as the running job's row, and the number of every job in the queue | Pause queue |
+| Paused by the user, or waiting to be started by hand | Transcription paused and the number | Resume queue |
+| Only failed jobs | 2 transcriptions failed (1 transcription failed), in red | none |
+
+A failed job among others that run or wait adds a red dot before the state, as on its row. The tooltip says it in full, such as Transcribing "Weekly sync", 3 waiting, 1 failed (the running job by `jobTitle()`). A click on the plate opens the sidebar, and the plate goes; from the keyboard the focus goes on to Toggle sidebar. Pause queue and Resume queue send what the row's menu does (`queueToggle()`, `useQueueControl()`), a refusal a toast. An empty queue has no plate, and neither has one held by a recording (`paused_by_recording`, or a recording in progress): the recording's control is there instead, and the queue is paused meanwhile anyway.
 
 ### Jobs over a finished recording
 
@@ -69,7 +81,7 @@ The inspector shows nothing for a new file; the player shows the job's progress 
 
 A failed job's whole error, as the backend gave it, is folded under Show log, as the text of a review card is (`Reveal`), and scrolls past `--size-queue-log`. This is where the error stays once its toast is gone.
 
-In Storybook, `Screens/Editor` shows the whole app on the fixtures' queue: With queue (a job of each kind, every button working, a file that could not be read and a job out of video memory among them), With queue paused, Queue transcribing (a job that finishes, with its toast), Queue failed, With long queue (more jobs than the slot holds) and Recording with long queue; `Screens/Queue/Job view` shows a new file's screen in each state, and `Screens/Queue/Job status` the status with its action.
+In Storybook, `Screens/Editor` shows the whole app on the fixtures' queue: With queue (a job of each kind, every button working, a file that could not be read and a job out of video memory among them), With queue paused, Queue transcribing (a job that finishes, with its toast), Queue failed, With long queue (more jobs than the slot holds), Recording with long queue, and the plate of a closed sidebar in Queue sidebar closed, its Paused and Only failed; `Screens/Queue/Job view` shows a new file's screen in each state, and `Screens/Queue/Job status` the status with its action.
 
 ### Progress of the running job
 

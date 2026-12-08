@@ -28,6 +28,7 @@ import { useNewTranscription } from '../Home/useNewTranscription'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { QueueJobPanel } from '../Queue/QueueJobPanel'
 import { QueueSection } from '../Queue/QueueSection'
+import { QueueTitlebarStatus } from '../Queue/QueueTitlebarStatus'
 import { queuedRecordingIds } from '../Queue/queue'
 import { LiveRecordingControl, LiveRecordingSection } from '../../recording/LiveRecording'
 import { SpeakersDialog } from '../Speakers/SpeakersDialog'
@@ -342,6 +343,13 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const latestSwap = useRef(swap)
   latestSwap.current = swap
   const onSwap = useCallback(() => latestSwap.current(), [])
+  // The queue's plate in the title bar opens the sidebar and goes; focus from the
+  // keyboard goes on to Toggle sidebar.
+  const openQueue = () => {
+    const from = document.activeElement
+    if (from instanceof HTMLButtonElement && from.matches(':focus-visible')) focusNext.current = { from, to: 'Toggle sidebar' }
+    toggle('sidebar')
+  }
   // Quote: into the note, in the centre or in the Notes tab, opened for it, with the
   // right panel shown if it was closed or gave way to the sidebar in a narrow window.
   const quote = (quotes: NoteQuote[]) => {
@@ -388,7 +396,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
     }
     tryFocus()
     return () => cancelAnimationFrame(frame)
-  }, [visible.inspector])
+  }, [visible.inspector, visible.sidebar])
 
   // A recording with a job in the queue (transcribed again, speakers identified) is shown
   // in the queue alone until the job is done or deleted.
@@ -502,7 +510,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
         onNewTranscription={newTranscription.openRecording}
         onOpenSettings={() => settingsDialog.open()}
         onOpenSpeakers={() => setSpeakersOpen(true)}
-        status={<LiveRecordingControl />}
+        status={<><LiveRecordingControl /><QueueTitlebarStatus shown={!visible.sidebar} onOpen={openQueue} /></>}
         search={<TitlebarSearch onOpenHit={onSearchHit} />}
       />
       <div

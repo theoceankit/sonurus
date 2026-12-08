@@ -10,6 +10,7 @@ import { App } from '../../App'
 import { RecordingProvider } from '../../recording/RecordingProvider'
 import { EditorScreen } from './EditorScreen'
 import styles from './EditorScreen.stories.module.css'
+import { waitFor } from './story-helpers'
 
 const size = (name: 'board' | 'minimum' | 'boundary'): Story['decorators'] => [Story => <div className={styles[name]}><Story /></div>]
 
@@ -126,10 +127,25 @@ const FAILED: EventScript = {
 }
 export const QueueFailed: Story = { render: () => <WithEvents script={FAILED} /> }
 
+// With the sidebar closed the queue is a plate in the title bar, before Speakers: the
+// state and the number of jobs, a red dot for a failed one, Pause or Resume. The plate
+// opens the sidebar.
+const closeSidebar: Story['play'] = async ({ canvasElement }) => {
+  const toggle = await waitFor(() => canvasElement.querySelector<HTMLElement>('button[aria-label="Toggle sidebar"][aria-expanded="true"]'))
+  toggle.click()
+}
+export const QueueSidebarClosed: Story = { render: () => <WithEvents script={QUEUE} />, play: closeSidebar }
+export const QueueSidebarClosedPaused: Story = { render: () => <WithEvents script={PAUSED} />, play: closeSidebar }
+// Nothing left to run: how many failed, in red, and no button.
+const ONLY_FAILED: EventScript = {
+  steps: [{ afterMs: 0, event: queueSnapshot({ jobs: QUEUE_NOW.jobs.filter(j => j.status === 'failed') }) }],
+}
+export const QueueSidebarClosedOnlyFailed: Story = { render: () => <WithEvents script={ONLY_FAILED} />, play: closeSidebar }
+
 // ── A live recording ───────────────────────────────────────────────────────────
 
 // Recording for 12 minutes: its row above the queue, Stop under the pointer; with the
-// sidebar hidden, its pill in the title bar. There is no audio here, so Stop does nothing.
+// sidebar hidden, its pill in the title bar, where the queue, paused meanwhile, gives way to it. There is no audio here, so Stop does nothing.
 const recording = (phase: 'live' | 'starting' | 'stopping') => ({
   args: { initialSelectedId: WEEKLY_SYNC_ID },
   decorators: [

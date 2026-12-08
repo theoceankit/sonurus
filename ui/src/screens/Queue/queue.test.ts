@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { QueueJob } from '../../api/types'
 import { canEditJob } from './job-settings'
-import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, queuedRecordingIds, queueStateLabel, queueToggle, reorderJobIds } from './queue'
+import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, queueBadge, queuedRecordingIds, queueStateLabel, queueToggle, reorderJobIds } from './queue'
 
 const job = (changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id: 'j1', audio_path: '/data/recordings/sonorus-import-1.wav', title: 'Weekly sync', ...changes,
@@ -19,6 +19,48 @@ describe('header', () => {
     expect(queueToggle(queueSnapshot())).toEqual({ action: 'pause', label: 'Pause queue', icon: 'pause' })
     expect(queueToggle(queueSnapshot({ paused: true }))).toEqual({ action: 'start', label: 'Resume queue', icon: 'play' })
     expect(queueToggle(queueSnapshot({ paused: true, paused_by_recording: true, recording: { phase: 'live', title: 'Live', started_at: 0, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } } })).action).toBe('start')
+  })
+})
+
+describe('in the title bar', () => {
+  const LIVE = { phase: 'live' as const, title: 'Live', started_at: 0, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } }
+  const jobs = [
+    job({ id: 'a', title: 'Weekly sync', status: 'running' }),
+    job({ id: 'b', title: 'Design review' }),
+    job({ id: 'c', title: 'Old call', status: 'failed' }),
+  ]
+
+  test('queueBadge: nothing with no jobs or while a recording holds the queue', () => {
+    expect(queueBadge(undefined)).toBeNull()
+    expect(queueBadge(queueSnapshot({ jobs: [] }))).toBeNull()
+    expect(queueBadge(queueSnapshot({ jobs, paused: true, paused_by_recording: true, recording: LIVE }))).toBeNull()
+    // Saved and queued, the recording gone, the queue not let go yet.
+    expect(queueBadge(queueSnapshot({ jobs, paused: true, paused_by_recording: true }))).toBeNull()
+  })
+
+  test('queueBadge: running, with every job counted and the running one named', () => {
+    expect(queueBadge(queueSnapshot({ jobs, running_job_id: 'a' }))).toEqual({
+      state: 'running', count: 3, failed: 1, hint: 'Transcribing "Weekly sync", 1 waiting, 1 failed',
+    })
+  })
+
+  test('queueBadge: a job over a finished recording goes by the recording\'s title', () => {
+    const again = job({ id: 'a', kind: 'transcribe_again', transcript_id: 7, title: 'Old title', status: 'running' })
+    expect(queueBadge(queueSnapshot({ jobs: [again] }), [{ id: 7, title: 'Renamed' }])?.hint).toBe('Transcribing "Renamed"')
+  })
+
+  test('queueBadge: paused, also when started by hand', () => {
+    const waiting = jobs.map(j => (j.status === 'running' ? { ...j, status: 'waiting' as const } : j))
+    expect(queueBadge(queueSnapshot({ jobs: waiting, paused: true }))).toEqual({
+      state: 'paused', count: 3, failed: 1, hint: 'Transcription paused, 2 waiting, 1 failed',
+    })
+  })
+
+  test('queueBadge: only failed jobs left', () => {
+    const failed = [job({ id: 'x', status: 'failed' }), job({ id: 'y', status: 'failed' })]
+    expect(queueBadge(queueSnapshot({ jobs: failed }))).toEqual({ state: 'failed', count: 2, failed: 2, hint: '2 failed' })
+    // Paused or not, nothing is left to run.
+    expect(queueBadge(queueSnapshot({ jobs: failed, paused: true }))?.state).toBe('failed')
   })
 })
 

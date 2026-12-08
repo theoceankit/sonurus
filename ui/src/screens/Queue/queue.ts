@@ -19,6 +19,35 @@ export function queueToggle(snapshot: QueueSnapshot): QueueToggle {
     : { action: 'pause', label: 'Pause queue', icon: 'pause' }
 }
 
+// ── In the title bar ───────────────────────────────────────────────────────────
+
+// What the queue's plate in the title bar shows while the sidebar is closed: the
+// queue working, standing, or holding only failed jobs. count is every job, as many
+// as the rows in the sidebar.
+export type QueueBadge = {
+  state: 'running' | 'paused' | 'failed'
+  count: number
+  failed: number
+  // The tooltip: what runs or why it stands, then how many wait and failed.
+  hint: string
+}
+
+// Nothing without jobs, and nothing while a recording holds the queue: the
+// recording's control is there instead.
+export function queueBadge(snapshot: QueueSnapshot | undefined, recordings?: readonly { id: number; title: string }[]): QueueBadge | null {
+  if (!snapshot || snapshot.jobs.length === 0 || snapshot.recording || snapshot.paused_by_recording) return null
+  const failed = snapshot.jobs.filter(job => job.status === 'failed').length
+  const running = snapshot.jobs.find(job => job.status === 'running')
+  const waiting = snapshot.jobs.filter(job => job.status === 'waiting').length
+  const state = failed === snapshot.jobs.length ? 'failed' : snapshot.paused ? 'paused' : 'running'
+  const hint = [
+    running ? `Transcribing "${jobTitle(running, recordings)}"` : state === 'paused' ? 'Transcription paused' : null,
+    waiting ? `${waiting} waiting` : null,
+    failed ? `${failed} failed` : null,
+  ].filter(Boolean).join(', ')
+  return { state, count: snapshot.jobs.length, failed, hint }
+}
+
 // ── Job card ───────────────────────────────────────────────────────────────────
 
 // The status of a job in the centre, once it is picked in the queue. The whole error
