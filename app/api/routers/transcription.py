@@ -14,7 +14,7 @@ from app.api.dependencies import get_transcription_queue
 from app.api.refusals import Refusal
 from app.api.required_models import job_language, require_models
 from app.api.schemas import (
-    JobDeleted, JobUpdateRequest, JobWaveformResponse, QueueJob, QueueOrderRequest, QueueSettingsRequest,
+    JobDeleted, JobUpdateRequest, JobWaveformResponse, LiveTextResponse, QueueJob, QueueOrderRequest, QueueSettingsRequest,
     QueueSnapshot, RefusalResponse, TranscribeRequest,
 )
 from app.config import WHISPER_MODEL
@@ -151,6 +151,22 @@ def retry_job(job_id: str, queue: TranscriptionQueue = Depends(get_transcription
 
 
 @router.get(
+    "/queue/jobs/{job_id}/live-text",
+    response_model=LiveTextResponse,
+    responses={404: {"description": "No such job"}},
+)
+def get_job_live_text(job_id: str, queue: TranscriptionQueue = Depends(get_transcription_queue)):
+    """The text the light pass of the live recording this job came from made
+    while it was recorded (empty for a job without one): the job's page shows
+    it until the transcript is saved, which deletes it with the job."""
+    try:
+        queue.get(job_id)
+    except JobNotFound:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return LiveTextResponse(fragments=queue.live_text(job_id) or [])
+
+
+@router.get(
     "/queue/jobs/{job_id}/waveform",
     response_model=JobWaveformResponse,
     responses={
@@ -187,9 +203,9 @@ def get_job_waveform(
 
 @router.websocket("/ws/queue")
 async def ws_queue(websocket: WebSocket, queue: TranscriptionQueue = Depends(get_transcription_queue)):
-    """Sends the current snapshot and the running job's text so far, then every
-    snapshot and event. Heartbeats keep the connection alive while nothing
-    changes."""
+    """Sends the current snapshot, the live recording's and the running job's
+    text so far, then every snapshot and event. Heartbeats keep the connection
+    alive while nothing changes."""
     await websocket.accept()
     loop = asyncio.get_running_loop()
     events: asyncio.Queue = asyncio.Queue()
@@ -203,9 +219,9 @@ async def ws_queue(websocket: WebSocket, queue: TranscriptionQueue = Depends(get
     unsubscribe = queue.subscribe(on_event)
     try:
         await websocket.send_json(queue.snapshot())
-        text = queue.text_event()
-        if text is not None:
-            await websocket.send_json(text)
+        for text in (queue.recording_text_event(), queue.text_event()):
+            if text is not None:
+                await websocket.send_json(text)
         while True:
             try:
                 event = await asyncio.wait_for(events.get(), timeout=_HEARTBEAT_INTERVAL)

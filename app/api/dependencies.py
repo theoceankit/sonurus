@@ -52,13 +52,25 @@ def get_gpu_pack() -> GpuPack:
     return GpuPack(gpu_dir=config.GPU_DIR, manifest_path=config.GPU_MANIFEST)
 
 
-from app.services.live_recording_service import LiveRecordingService
+from app.services.live_recording_service import LiveModelMissing, LiveRecordingService
+
+
+def make_live_transcription(model: str, language: str | None, on_text, on_state):
+    """The light pass of a live recording on a downloaded Whisper model;
+    LiveModelMissing for one that is not."""
+    from app.services.live_transcription import LiveTranscription
+    from app.services.model_service import WHISPER_CATALOG, ModelService
+    if model not in WHISPER_CATALOG or not ModelService(config.WHISPER_MODELS_DIR,
+                                                         config.ALIGNMENT_MODELS_DIR).is_installed(model):
+        raise LiveModelMissing(model)
+    return LiveTranscription(model, language, str(config.WHISPER_MODELS_DIR), on_text=on_text, on_state=on_state)
 
 
 @lru_cache(maxsize=1)
 def get_live_recording_service() -> LiveRecordingService:
     """The one live recording; let go of by the app lifespan."""
-    return LiveRecordingService(get_audio_capture_service(), get_transcription_queue())
+    return LiveRecordingService(get_audio_capture_service(), get_transcription_queue(),
+                                live_factory=make_live_transcription)
 
 
 from app.services.mic_activity_service import MicActivityService, mic_driver

@@ -632,3 +632,140 @@ def test_levels_of_the_sources_recording_now(service, capture):
     assert levels["system"] is None  # nothing written yet
     service.set_source("mic", on=False)
     assert service.levels()["mic"] is None
+
+
+# ── Live text ────────────────────────────────────────────────────────────────
+
+class FakeLive:
+    """The light pass, in process: what it was given, and text on demand."""
+
+    def __init__(self, model, language, on_text, on_state):
+        self.model, self.language, self.on_text, self.on_state = model, language, on_text, on_state
+        self.tracks, self.started, self.finished, self.discarded = [], None, False, False
+        self.fragments = []
+
+    def start(self, origin, tracks):
+        self.started = origin
+        self.tracks.append(dict(tracks))
+        self.on_state({"state": "on", "error": None})
+
+    def set_tracks(self, tracks):
+        self.tracks.append(dict(tracks))
+
+    def say(self, *texts):
+        new = [{"start": float(i), "end": float(i + 1), "text": t} for i, t in enumerate(texts, len(self.fragments))]
+        self.fragments.extend(new)
+        self.on_text(new)
+
+    def finish(self):
+        self.finished = True
+
+    def result(self, timeout):
+        return list(self.fragments)
+
+    def discard(self):
+        self.discarded = True
+
+
+@pytest.fixture
+def lives():
+    return []
+
+
+@pytest.fixture
+def live_service(capture, queue, lives):
+    def factory(model, language, on_text, on_state):
+        if model == "missing":
+            from app.services.live_recording_service import LiveModelMissing
+            raise LiveModelMissing(model)
+        lives.append(FakeLive(model, language, on_text, on_state))
+        return lives[-1]
+    svc = LiveRecordingService(capture, queue, poll_interval=0.01, live_factory=factory)
+    yield svc
+    svc.shutdown()
+
+
+def test_a_recording_without_a_live_model_has_no_live_text(live_service, lives, queue):
+    state = live_service.start(_request())
+    assert state["live"] is None and not lives
+    assert queue.snapshot()["recording"]["live"] is None
+
+
+def test_the_light_pass_starts_with_the_tracks_on_the_recordings_clock(live_service, capture, lives, queue):
+    state = live_service.start(_request(live_model="base", language=None))
+    live = lives[0]
+    assert live.model == "base" and live.language is None
+    assert live.started == state["started_at"]
+    assert live.tracks[0] == {capture.track_path(j): capture.started_at(j) for j in capture.jobs}
+    assert queue.snapshot()["recording"]["live"] == {"state": "on", "error": None}
+
+
+def test_its_text_goes_out_as_the_recordings_text(live_service, lives, queue):
+    live_service.start(_request(live_model="base"))
+    lives[0].say("Hello.", "Good morning.")
+    events = [e for e in queue.events if e["type"] == "text_fragments"]
+    assert events[-1]["owner"] == {"recording": True} and events[-1]["at"] == 0
+    assert [f["text"] for f in events[-1]["fragments"]] == ["Hello.", "Good morning."]
+    whole = queue.recording_text_event()
+    assert whole["reset"] and len(whole["fragments"]) == 2
+
+
+def test_muting_a_source_gives_the_light_pass_the_tracks_left(live_service, capture, lives):
+    live_service.start(_request(live_model="base"))
+    live_service.set_source("system", on=False)
+    mic = next(j for j, job in capture.jobs.items() if job["kind"] == "mic")
+    assert lives[0].tracks[-1] == {capture.track_path(mic): capture.started_at(mic)}
+
+
+def test_the_recordings_job_keeps_its_id_and_its_live_text(live_service, lives, queue):
+    state = live_service.start(_request(live_model="base"))
+    lives[0].say("Hello.")
+    live_service.stop()
+    _wait_idle(live_service)
+    job = queue.snapshot()["jobs"][-1]
+    assert job["id"] == state["job_id"] and job["has_live_text"]
+    assert queue._store.live_text(job["id"]) == lives[0].fragments
+    assert lives[0].finished and lives[0].discarded
+    assert queue.recording_text_event() is None
+    last_text = [e for e in queue.events if e["type"] == "text_fragments"][-1]
+    assert last_text["owner"] == {"recording": True} and last_text["reset"] and last_text["fragments"] == []
+
+
+def test_a_recording_without_live_text_still_becomes_its_own_job(service, queue):
+    state = service.start(_request())
+    service.stop()
+    _wait_idle(service)
+    job = queue.snapshot()["jobs"][-1]
+    assert job["id"] == state["job_id"] and not job["has_live_text"]
+
+
+def test_a_missing_model_is_said_and_the_recording_goes_on(live_service, queue):
+    state = live_service.start(_request(live_model="missing"))
+    assert state["phase"] == "live"
+    assert queue.snapshot()["recording"]["live"] == {"state": "model_missing", "error": None}
+    live_service.stop()
+    _wait_idle(live_service)
+    assert not queue.snapshot()["jobs"][-1]["has_live_text"]
+
+
+def test_a_failing_light_pass_is_said_and_the_recording_goes_on(live_service, lives, queue):
+    live_service.start(_request(live_model="base"))
+    lives[0].on_state({"state": "failed", "error": "Live transcription stopped: not enough memory"})
+    assert queue.snapshot()["recording"]["live"]["state"] == "failed"
+    assert live_service.is_recording()
+
+
+def test_a_recording_that_fails_to_save_takes_its_live_text_with_it(live_service, capture, lives, queue):
+    capture.fail_stop = RuntimeError("disk full")
+    live_service.start(_request(live_model="base"))
+    lives[0].say("Hello.")
+    live_service.stop()
+    _wait_idle(live_service)
+    assert queue.snapshot()["jobs"] == []
+    assert lives[0].discarded
+
+
+def test_shutdown_lets_go_of_the_light_pass(live_service, lives):
+    live_service.start(_request(live_model="base"))
+    live_service.shutdown()
+    assert lives[0].discarded

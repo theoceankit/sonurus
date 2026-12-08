@@ -313,6 +313,8 @@ class QueueJob(BaseModel):
     error_code: str | None
     error_language: str | None
     created_at: str
+    # Made from a live recording whose light pass left text (GET /queue/jobs/{id}/live-text).
+    has_live_text: bool
 
 
 class RecordingSource(BaseModel):
@@ -324,12 +326,24 @@ class RecordingSource(BaseModel):
     available: bool
 
 
+class LiveTranscriptionState(BaseModel):
+    """The light pass of a live recording: its model loading (starting),
+    making text (on), its model not downloaded (model_missing), or stopped by
+    a failure (failed, with the reason). The recording goes on in every case."""
+    state: Literal["starting", "on", "model_missing", "failed"]
+    error: str | None
+
+
 class LiveRecording(BaseModel):
     """The live recording in the queue snapshot. started_at: when its first
-    track started, Unix time in seconds (null while starting)."""
+    track started, Unix time in seconds (null while starting). job_id: the id
+    of the job it becomes once stopped. live: its light pass, null when it was
+    started without one."""
     phase: Literal["starting", "live", "stopping"]
     title: str
     started_at: float | None
+    job_id: str
+    live: LiveTranscriptionState | None
     mic: RecordingSource
     system: RecordingSource
 
@@ -356,29 +370,50 @@ class QueueSnapshot(ResponseModel):
 
 class TextFragment(BaseModel):
     """Text Whisper made for a stretch of the audio, before alignment and
-    speakers: one chunk of up to 30 s, in seconds of the audio."""
+    speakers: one chunk of up to 30 s (a phrase, for the light pass of a live
+    recording), in seconds of the audio."""
     start: float
     end: float
     text: str
 
 
-class TextOwner(BaseModel):
-    """Whose text it is: a job of the queue. (A live recording will own text
-    of its own too.)"""
+class SkippedText(BaseModel):
+    """A stretch the light pass of a live recording skipped to keep up: no
+    text there."""
+    start: float
+    end: float
+    text: Literal[""]
+    skipped: Literal[True]
+
+
+class JobTextOwner(BaseModel):
+    """Text of a running job of the queue."""
     job_id: str
 
 
+class RecordingTextOwner(BaseModel):
+    """Text of the live recording, by its light pass."""
+    recording: Literal[True]
+
+
 class TextFragmentsEvent(BaseModel):
-    """WS /ws/queue. The text of a running job as Whisper makes it: the
-    fragments from index `at` of its text. With `reset` they are its whole
-    text: what a window that connects gets after the snapshot, and an empty
-    one when the job ends. A fragment at an index a window already has was
-    in the whole text it got: it is skipped."""
+    """WS /ws/queue. The text of a running job as Whisper makes it, or of the
+    live recording as its light pass makes it: the fragments from index `at`
+    of its text. With `reset` they are its whole text: what a window that
+    connects gets after the snapshot, and an empty one when the job or the
+    recording ends. A fragment at an index a window already has was in the
+    whole text it got: it is skipped."""
     type: Literal["text_fragments"]
-    owner: TextOwner
+    owner: JobTextOwner | RecordingTextOwner
     at: int
-    fragments: list[TextFragment]
+    fragments: list[TextFragment | SkippedText]
     reset: bool
+
+
+class LiveTextResponse(BaseModel):
+    """GET /queue/jobs/{id}/live-text: what the light pass of the live
+    recording a job came from made while it was recorded."""
+    fragments: list[TextFragment | SkippedText]
 
 
 class JobDoneEvent(BaseModel):

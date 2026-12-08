@@ -647,6 +647,20 @@
         "title": "JobProgressState",
         "type": "object"
       },
+      "JobTextOwner": {
+        "description": "Text of a running job of the queue.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "JobTextOwner",
+        "type": "object"
+      },
       "JobUpdateRequest": {
         "description": "PATCH /queue/jobs/{id}: only the fields sent are changed; language\nnull or \"auto\" = auto-detect.",
         "properties": {
@@ -724,8 +738,22 @@
         "type": "object"
       },
       "LiveRecording": {
-        "description": "The live recording in the queue snapshot. started_at: when its first\ntrack started, Unix time in seconds (null while starting).",
+        "description": "The live recording in the queue snapshot. started_at: when its first\ntrack started, Unix time in seconds (null while starting). job_id: the id\nof the job it becomes once stopped. live: its light pass, null when it was\nstarted without one.",
         "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveTranscriptionState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mic": {
             "$ref": "#/components/schemas/RecordingSource"
           },
@@ -761,10 +789,68 @@
           "phase",
           "title",
           "started_at",
+          "job_id",
+          "live",
           "mic",
           "system"
         ],
         "title": "LiveRecording",
+        "type": "object"
+      },
+      "LiveTextResponse": {
+        "description": "GET /queue/jobs/{id}/live-text: what the light pass of the live\nrecording a job came from made while it was recorded.",
+        "properties": {
+          "fragments": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TextFragment"
+                },
+                {
+                  "$ref": "#/components/schemas/SkippedText"
+                }
+              ]
+            },
+            "title": "Fragments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fragments"
+        ],
+        "title": "LiveTextResponse",
+        "type": "object"
+      },
+      "LiveTranscriptionState": {
+        "description": "The light pass of a live recording: its model loading (starting),\nmaking text (on), its model not downloaded (model_missing), or stopped by\na failure (failed, with the reason). The recording goes on in every case.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "state": {
+            "enum": [
+              "starting",
+              "on",
+              "model_missing",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "error"
+        ],
+        "title": "LiveTranscriptionState",
         "type": "object"
       },
       "McpSettings": {
@@ -1137,6 +1223,10 @@
             ],
             "title": "Error Language"
           },
+          "has_live_text": {
+            "title": "Has Live Text",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1203,7 +1293,8 @@
           "error",
           "error_code",
           "error_language",
-          "created_at"
+          "created_at",
+          "has_live_text"
         ],
         "title": "QueueJob",
         "type": "object"
@@ -1415,7 +1506,7 @@
         "type": "object"
       },
       "RecordingStartRequest": {
-        "description": "POST /audio/recording/start. mic_device / system_source null = the\ndefault; whisper_model null = the default model; language null or\n\"auto\" = auto-detect; diarize false = no speakers. The recording is\nqueued with title, model, language and diarize when it stops.",
+        "description": "POST /audio/recording/start. mic_device / system_source null = the\ndefault; whisper_model null = the default model; language null or\n\"auto\" = auto-detect; diarize false = no speakers. The recording is\nqueued with title, model, language and diarize when it stops.\nlive_model: the Whisper model of a light pass that makes rough text while\nit records (null: none); one not downloaded does not stop the recording,\nits state says so.",
         "properties": {
           "diarize": {
             "default": true,
@@ -1432,6 +1523,17 @@
               }
             ],
             "title": "Language"
+          },
+          "live_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Model"
           },
           "mic": {
             "title": "Mic",
@@ -1507,6 +1609,21 @@
           "title"
         ],
         "title": "RecordingSystemSilentEvent",
+        "type": "object"
+      },
+      "RecordingTextOwner": {
+        "description": "Text of the live recording, by its light pass.",
+        "properties": {
+          "recording": {
+            "const": true,
+            "title": "Recording",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recording"
+        ],
+        "title": "RecordingTextOwner",
         "type": "object"
       },
       "RefusalResponse": {
@@ -1824,6 +1941,37 @@
           "text"
         ],
         "title": "SegmentTextRequest",
+        "type": "object"
+      },
+      "SkippedText": {
+        "description": "A stretch the light pass of a live recording skipped to keep up: no\ntext there.",
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "skipped": {
+            "const": true,
+            "title": "Skipped",
+            "type": "boolean"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "const": "",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text",
+          "skipped"
+        ],
+        "title": "SkippedText",
         "type": "object"
       },
       "SourceChange": {
@@ -2290,7 +2438,7 @@
         "type": "object"
       },
       "TextFragment": {
-        "description": "Text Whisper made for a stretch of the audio, before alignment and\nspeakers: one chunk of up to 30 s, in seconds of the audio.",
+        "description": "Text Whisper made for a stretch of the audio, before alignment and\nspeakers: one chunk of up to 30 s (a phrase, for the light pass of a live\nrecording), in seconds of the audio.",
         "properties": {
           "end": {
             "title": "End",
@@ -2314,7 +2462,7 @@
         "type": "object"
       },
       "TextFragmentsEvent": {
-        "description": "WS /ws/queue. The text of a running job as Whisper makes it: the\nfragments from index `at` of its text. With `reset` they are its whole\ntext: what a window that connects gets after the snapshot, and an empty\none when the job ends. A fragment at an index a window already has was\nin the whole text it got: it is skipped.",
+        "description": "WS /ws/queue. The text of a running job as Whisper makes it, or of the\nlive recording as its light pass makes it: the fragments from index `at`\nof its text. With `reset` they are its whole text: what a window that\nconnects gets after the snapshot, and an empty one when the job or the\nrecording ends. A fragment at an index a window already has was in the\nwhole text it got: it is skipped.",
         "properties": {
           "at": {
             "title": "At",
@@ -2322,13 +2470,28 @@
           },
           "fragments": {
             "items": {
-              "$ref": "#/components/schemas/TextFragment"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TextFragment"
+                },
+                {
+                  "$ref": "#/components/schemas/SkippedText"
+                }
+              ]
             },
             "title": "Fragments",
             "type": "array"
           },
           "owner": {
-            "$ref": "#/components/schemas/TextOwner"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobTextOwner"
+              },
+              {
+                "$ref": "#/components/schemas/RecordingTextOwner"
+              }
+            ],
+            "title": "Owner"
           },
           "reset": {
             "title": "Reset",
@@ -2348,20 +2511,6 @@
           "reset"
         ],
         "title": "TextFragmentsEvent",
-        "type": "object"
-      },
-      "TextOwner": {
-        "description": "Whose text it is: a job of the queue. (A live recording will own text\nof its own too.)",
-        "properties": {
-          "job_id": {
-            "title": "Job Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_id"
-        ],
-        "title": "TextOwner",
         "type": "object"
       },
       "TranscribeAgainManyRequest": {
@@ -3655,6 +3804,52 @@
           }
         },
         "summary": "Update Job",
+        "tags": [
+          "transcription"
+        ]
+      }
+    },
+    "/queue/jobs/{job_id}/live-text": {
+      "get": {
+        "description": "The text the light pass of the live recording this job came from made\nwhile it was recorded (empty for a job without one): the job's page shows\nit until the transcript is saved, which deletes it with the job.",
+        "operationId": "get_job_live_text_queue_jobs__job_id__live_text_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveTextResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such job"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job Live Text",
         "tags": [
           "transcription"
         ]

@@ -166,3 +166,13 @@ def test_loud_tracks_are_clipped_not_wrapped(tmp_path):
     system.write(1.0, 0.9)
     _, out = mix.read(now=1.0)
     assert out.max() <= 1.0 and out.min() >= -1.0
+
+
+def test_a_track_that_ended_is_mixed_whole_even_ahead_of_the_clock(tmp_path):
+    mic = Track(tmp_path / "mic.wav")
+    mix = LiveMix()
+    mix.set_tracks({mic.path: 0.0})
+    mic.write(2.0, 0.25)
+    mix.set_tracks({})                    # the recording ends
+    _, out = mix.read(now=2.0)
+    assert abs(len(out) - 2 * RATE) <= 2

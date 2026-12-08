@@ -139,6 +139,8 @@ class LiveMix:
         floor = int((now - LAG_SEC) * RATE)
         running_ends = [self._end(p) for p in self._tails if p not in self._finished]
         ready = max(min(running_ends) if running_ends else floor, floor)
+        # A file no longer written is mixed whole, whatever the clock says.
+        ready = max([ready] + [self._end(p) for p in self._finished])
         start = self.done
         mix = np.zeros(max(0, ready - start), dtype=np.float32)
         for path in self._tails:

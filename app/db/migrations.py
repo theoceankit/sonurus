@@ -422,8 +422,10 @@ def _step_5(conn) -> None:
     """The text a live recording's light pass made while it was recorded
     (app/services/live_transcription.py), kept with the job the recording
     became until its transcript is saved: JSON [{start, end, text, skipped?}],
-    NULL for a job without one. It goes with the job's row."""
-    conn.execute("ALTER TABLE transcription_jobs ADD COLUMN live_text TEXT")
+    NULL for a job without one. It goes with the job's row. As in step 2, a
+    database brought up from a release before the chain may have it already."""
+    if "live_text" not in _columns(conn, "transcription_jobs"):
+        conn.execute("ALTER TABLE transcription_jobs ADD COLUMN live_text TEXT")
 
 
 def _drop_old_counters(conn) -> None:

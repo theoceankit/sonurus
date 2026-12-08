@@ -421,6 +421,28 @@ export interface paths {
         patch: operations["update_job_queue_jobs__job_id__patch"];
         trace?: never;
     };
+    "/queue/jobs/{job_id}/live-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Live Text
+         * @description The text the light pass of the live recording this job came from made
+         *     while it was recorded (empty for a job without one): the job's page shows
+         *     it until the transcript is saved, which deletes it with the job.
+         */
+        get: operations["get_job_live_text_queue_jobs__job_id__live_text_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queue/jobs/{job_id}/retry": {
         parameters: {
             query?: never;
@@ -1475,6 +1497,14 @@ export interface components {
             remaining: number | null;
         };
         /**
+         * JobTextOwner
+         * @description Text of a running job of the queue.
+         */
+        JobTextOwner: {
+            /** Job Id */
+            job_id: string;
+        };
+        /**
          * JobUpdateRequest
          * @description PATCH /queue/jobs/{id}: only the fields sent are changed; language
          *     null or "auto" = auto-detect.
@@ -1503,9 +1533,14 @@ export interface components {
         /**
          * LiveRecording
          * @description The live recording in the queue snapshot. started_at: when its first
-         *     track started, Unix time in seconds (null while starting).
+         *     track started, Unix time in seconds (null while starting). job_id: the id
+         *     of the job it becomes once stopped. live: its light pass, null when it was
+         *     started without one.
          */
         LiveRecording: {
+            /** Job Id */
+            job_id: string;
+            live: components["schemas"]["LiveTranscriptionState"] | null;
             mic: components["schemas"]["RecordingSource"];
             /**
              * Phase
@@ -1517,6 +1552,30 @@ export interface components {
             system: components["schemas"]["RecordingSource"];
             /** Title */
             title: string;
+        };
+        /**
+         * LiveTextResponse
+         * @description GET /queue/jobs/{id}/live-text: what the light pass of the live
+         *     recording a job came from made while it was recorded.
+         */
+        LiveTextResponse: {
+            /** Fragments */
+            fragments: (components["schemas"]["TextFragment"] | components["schemas"]["SkippedText"])[];
+        };
+        /**
+         * LiveTranscriptionState
+         * @description The light pass of a live recording: its model loading (starting),
+         *     making text (on), its model not downloaded (model_missing), or stopped by
+         *     a failure (failed, with the reason). The recording goes on in every case.
+         */
+        LiveTranscriptionState: {
+            /** Error */
+            error: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "starting" | "on" | "model_missing" | "failed";
         };
         /**
          * McpSettings
@@ -1669,6 +1728,8 @@ export interface components {
             error_code: string | null;
             /** Error Language */
             error_language: string | null;
+            /** Has Live Text */
+            has_live_text: boolean;
             /** Id */
             id: string;
             /**
@@ -1783,6 +1844,9 @@ export interface components {
          *     default; whisper_model null = the default model; language null or
          *     "auto" = auto-detect; diarize false = no speakers. The recording is
          *     queued with title, model, language and diarize when it stops.
+         *     live_model: the Whisper model of a light pass that makes rough text while
+         *     it records (null: none); one not downloaded does not stop the recording,
+         *     its state says so.
          */
         RecordingStartRequest: {
             /**
@@ -1792,6 +1856,8 @@ export interface components {
             diarize: boolean;
             /** Language */
             language?: string | null;
+            /** Live Model */
+            live_model?: string | null;
             /** Mic */
             mic: boolean;
             /** Mic Device */
@@ -1819,6 +1885,17 @@ export interface components {
              * @constant
              */
             type: "recording_system_silent";
+        };
+        /**
+         * RecordingTextOwner
+         * @description Text of the live recording, by its light pass.
+         */
+        RecordingTextOwner: {
+            /**
+             * Recording
+             * @constant
+             */
+            recording: true;
         };
         /**
          * RefusalResponse
@@ -1925,6 +2002,27 @@ export interface components {
         SegmentTextRequest: {
             /** Text */
             text: string;
+        };
+        /**
+         * SkippedText
+         * @description A stretch the light pass of a live recording skipped to keep up: no
+         *     text there.
+         */
+        SkippedText: {
+            /** End */
+            end: number;
+            /**
+             * Skipped
+             * @constant
+             */
+            skipped: true;
+            /** Start */
+            start: number;
+            /**
+             * Text
+             * @constant
+             */
+            text: "";
         };
         /**
          * SourceChange
@@ -2120,7 +2218,8 @@ export interface components {
         /**
          * TextFragment
          * @description Text Whisper made for a stretch of the audio, before alignment and
-         *     speakers: one chunk of up to 30 s, in seconds of the audio.
+         *     speakers: one chunk of up to 30 s (a phrase, for the light pass of a live
+         *     recording), in seconds of the audio.
          */
         TextFragment: {
             /** End */
@@ -2132,18 +2231,20 @@ export interface components {
         };
         /**
          * TextFragmentsEvent
-         * @description WS /ws/queue. The text of a running job as Whisper makes it: the
-         *     fragments from index `at` of its text. With `reset` they are its whole
-         *     text: what a window that connects gets after the snapshot, and an empty
-         *     one when the job ends. A fragment at an index a window already has was
-         *     in the whole text it got: it is skipped.
+         * @description WS /ws/queue. The text of a running job as Whisper makes it, or of the
+         *     live recording as its light pass makes it: the fragments from index `at`
+         *     of its text. With `reset` they are its whole text: what a window that
+         *     connects gets after the snapshot, and an empty one when the job or the
+         *     recording ends. A fragment at an index a window already has was in the
+         *     whole text it got: it is skipped.
          */
         TextFragmentsEvent: {
             /** At */
             at: number;
             /** Fragments */
-            fragments: components["schemas"]["TextFragment"][];
-            owner: components["schemas"]["TextOwner"];
+            fragments: (components["schemas"]["TextFragment"] | components["schemas"]["SkippedText"])[];
+            /** Owner */
+            owner: components["schemas"]["JobTextOwner"] | components["schemas"]["RecordingTextOwner"];
             /** Reset */
             reset: boolean;
             /**
@@ -2151,15 +2252,6 @@ export interface components {
              * @constant
              */
             type: "text_fragments";
-        };
-        /**
-         * TextOwner
-         * @description Whose text it is: a job of the queue. (A live recording will own text
-         *     of its own too.)
-         */
-        TextOwner: {
-            /** Job Id */
-            job_id: string;
         };
         /**
          * TranscribeAgainManyRequest
@@ -3047,6 +3139,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RefusalResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_live_text_queue_jobs__job_id__live_text_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTextResponse"];
+                };
+            };
+            /** @description No such job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
