@@ -45,12 +45,13 @@ export function JobStatus({
       ? <Button variant="primary" size="small" icon="play" onClick={onQueueToggle}>Resume</Button>
       : <Button variant="secondary" size="small" icon="pause" onClick={onQueueToggle}>Pause</Button>)
   return (
-    <Stack gap={3} align="start" paddingX={6} paddingBottom={4} role="status" className={styles.jobStatus}>
-      <Stack gap={1} align="start">
+    <Stack gap={3} align="start" paddingX={6} paddingBottom={4} className={styles.jobStatus}>
+      {/* Announced as it changes; the clock (a timer, not announced on every tick) and the log are not. */}
+      <Stack gap={1} align="start" role="status">
         <Inline gap={3} wrap>
           <Inline gap={2}>
             <p className={cx(styles.status, status === 'failed' && styles.failed, status === 'running' && shimmer.shimmer)}>{statusText}</p>
-            {status === 'running' && elapsed && <span className={styles.elapsed}>{elapsed}</span>}
+            {status === 'running' && elapsed && <span role="timer" className={styles.elapsed}>{elapsed}</span>}
           </Inline>
           {action}
         </Inline>

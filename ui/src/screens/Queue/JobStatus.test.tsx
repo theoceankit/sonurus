@@ -33,3 +33,13 @@ test('without advice there is no line for it', () => {
   const { container } = render(<JobStatus status="failed" statusText="Transcription failed" error="boom" />)
   expect(container.querySelectorAll('p')).toHaveLength(1)
 })
+
+test('the live region announces the status, not the running clock or the log', () => {
+  const { unmount } = render(<JobStatus status="running" statusText="Transcribing audio…" elapsed="8s" onQueueToggle={() => {}} />)
+  // A timer is not announced on every tick, even inside a live region.
+  expect(screen.getByRole('timer').textContent).toBe('8s')
+  unmount()
+  render(<JobStatus status="failed" statusText="Transcription failed" error="boom" initialLogOpen />)
+  expect(screen.getByText('boom').closest('[role="status"]')).toBeNull()
+  expect(screen.getByRole('status').textContent).toContain('Transcription failed')
+})
