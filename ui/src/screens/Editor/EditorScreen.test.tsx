@@ -993,7 +993,7 @@ describe('a recording with a job in the queue', () => {
     await userEvent.click(row)
     const panel = screen.getByRole('main', { name: 'Transcript' })
     expect(await within(panel).findByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy()
-    expect(within(panel).getByText('Waiting in the queue to be transcribed again')).toBeTruthy()
+    expect(within(panel).getByText(/^Waiting to be transcribed again/)).toBeTruthy()
     await waitFor(() => expect(row.getAttribute('aria-current')).toBe('true'))
   })
 })

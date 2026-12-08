@@ -7,7 +7,7 @@ import headerCss from './TranscriptHeader.module.css?raw'
 
 const setup = (props: Partial<Parameters<typeof TranscriptHeader>[0]> = {}) => {
   const onRename = vi.fn()
-  render(<OverlayProvider><TranscriptHeader title="Weekly sync" date="4 Oct 2026, 02:33" language="English" onRename={onRename} {...props} /></OverlayProvider>)
+  render(<OverlayProvider><TranscriptHeader title="Weekly sync" date="4 Oct 2026, 02:33" language="English" onRename={onRename} onDelete={() => {}} {...props} /></OverlayProvider>)
   return onRename
 }
 const title = () => screen.getByRole('button', { name: 'Weekly sync' })

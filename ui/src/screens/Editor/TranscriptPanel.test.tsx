@@ -704,7 +704,7 @@ describe('highlights', () => {
   test('in the queue the highlights cannot change: the bar is off, the card read only', async () => {
     const job = { ...QUEUE_JOB, kind: 'identify_speakers' as const, transcript_id: WEEKLY_SYNC_ID }
     setup({ highlights: { [WEEKLY_SYNC_ID]: [RETRY] }, overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
-    await screen.findByText(/Waiting in the queue/)
+    await screen.findByText(/^Waiting to identify speakers/)
     select(await text('Right. The queue work landed, and so far nobody has reported a crash.'))
     for (const name of ['Highlight', 'Comment']) expect((barButton(name) as HTMLButtonElement).disabled).toBe(true)
     act(() => { window.getSelection()!.removeAllRanges() })
@@ -795,7 +795,8 @@ describe('scrolling', () => {
     })
     await text(FIRST)
     fireEvent.scroll(scrollArea(), { target: { scrollTop: 300 } })
-    const bar = await screen.findByText('1m 12s')
+    await waitFor(() => expect(screen.getAllByText('1m 12s').some(time => time.closest('header'))).toBe(true))
+    const bar = screen.getAllByText('1m 12s').find(time => time.closest('header'))!
     expect(bar.closest('header')!.textContent).toContain('Identifying speakers…')
   })
 
@@ -1199,7 +1200,7 @@ describe('transcribe again', () => {
     const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID }
     setup({ overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
     await text(FIRST)
-    expect(await screen.findByText('Waiting in the queue to be transcribed again')).toBeTruthy()
+    expect(await screen.findByText(/^Waiting to be transcribed again/)).toBeTruthy()
     await userEvent.hover(screen.getByText(FIRST))
     expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
@@ -1208,19 +1209,32 @@ describe('transcribe again', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     expect((await screen.findByRole('menuitem', { name: /Transcribe again/ })).getAttribute('aria-disabled')).toBe('true')
   })
+  test('a recording waiting while the queue is paused resumes it from its status, and More removes its job', async () => {
+    const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID }
+    const startQueue = vi.fn(async () => queueSnapshot({ jobs: [job] }))
+    setup({ overrides: { getQueue: async () => queueSnapshot({ paused: true, jobs: [job] }), startQueue } })
+    await text(FIRST)
+    expect(await screen.findByText('Waiting to be transcribed again, transcription paused')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    await waitFor(() => expect(startQueue).toHaveBeenCalledOnce())
+    await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
+    expect((await screen.findAllByRole('menuitem')).map(item => item.textContent?.trim()).slice(0, 2)).toEqual(['Transcription settings', 'Remove from queue'])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove from queue' }))
+    expect(await screen.findByRole('alertdialog', { name: /^Remove ".*" from the queue\?$/ })).toBeTruthy()
+  })
   test('a failed job leaves the text editable and the recording keeps its one job', async () => {
     const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID, status: 'failed' as const }
     setup({ overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
     await text(FIRST)
-    expect(await screen.findByText('Transcribing again failed')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toMatch(/recording is as it was/)
+    expect(await screen.findByText('Transcription failed')).toBeTruthy()
+    expect(within(screen.getByRole('status')).getByRole('button', { name: 'Retry' })).toBeTruthy()
     await userEvent.dblClick(screen.getByText(FIRST))
     expect(await screen.findByRole('textbox', { name: 'Paragraph text' })).toBeTruthy()
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
     expect((await screen.findByRole('menuitem', { name: /Transcribe again/ })).getAttribute('aria-disabled')).toBe('true')
   })
-  test('a recording transcribed again shows the new text as it comes, without the line over it', async () => {
+  test('a recording transcribed again shows the new text as it comes, in place of the current version', async () => {
     const job = { ...QUEUE_JOB, kind: 'transcribe_again' as const, transcript_id: WEEKLY_SYNC_ID, status: 'running' as const }
     const Synced = ({ children }: { children: ReactNode }) => {
       useQueueEventsSync()
@@ -1238,17 +1252,17 @@ describe('transcribe again', () => {
       ],
     })
     await waitFor(() => expect(document.body.textContent).toContain('Brand new words here.'), { timeout: 3000 })
-    // The current version is not shown meanwhile, nor the line about the job.
+    // The current version is not shown meanwhile.
     expect(screen.queryByText(FIRST)).toBeNull()
     expect(screen.queryByText('Transcribing again…')).toBeNull()
     expect(screen.getByText('Transcribing…')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Speaker not known yet' })).toBeTruthy()
   })
 
-  test('a recording whose speakers are identified keeps its text and the line over it', async () => {
+  test('a recording whose speakers are identified keeps its text, its step over it', async () => {
     const job = { ...QUEUE_JOB, kind: 'identify_speakers' as const, transcript_id: WEEKLY_SYNC_ID, status: 'running' as const }
     setup({ overrides: { getQueue: async () => queueSnapshot({ running_job_id: job.id, step: 'Aligning words…', jobs: [job] }) } })
     await text(FIRST)
-    expect(await screen.findByText('Identifying speakers…')).toBeTruthy()
+    expect(await screen.findByText('Aligning words…')).toBeTruthy()
   })
 })

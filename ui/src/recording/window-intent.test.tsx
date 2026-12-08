@@ -152,6 +152,14 @@ test('a failed transcription shows its job with the error', async () => {
   expect(screen.getByRole('button', { name: 'Show log' })).toBeTruthy()
 })
 
+// Its job is under its header there: the same screen as a recording with any job.
+test('a failed job over a recording opens the recording', async () => {
+  const { tell } = await setupWithQueue(null, [failedJob('j1', { kind: 'transcribe_again', transcript_id: WEEKLY_SYNC_ID })])
+  tell({ open: 'job', jobId: 'j1' })
+  await waitFor(async () => expect((await title()).textContent).toBe('Weekly product sync'))
+  expect(await within(screen.getByRole('main', { name: 'Transcript' })).findByRole('button', { name: 'Retry' })).toBeTruthy()
+})
+
 test('a job gone from the queue opens nothing', async () => {
   const { tell } = await setupWithQueue(null, [failedJob('j1')])
   tell({ open: 'job', jobId: 'gone' })

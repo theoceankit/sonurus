@@ -18,10 +18,10 @@ type TranscriptHeaderProps = Omit<ComponentPropsWithRef<'header'>, 'title' | 'ch
   sticky?: boolean
   // The bar only: what a job of the recording is doing now, after the title.
   status?: ReactNode
-  // The bar only: buttons of its own in place of the transcript's, as for a job.
-  actions?: ReactNode
   // Gets what was typed; checking it is up to the caller.
+  // Without it the title is plain text, as for a new file in the queue.
   onRename?: (title: string) => void
+  // In More; without it there is no such item, as for a new file in the queue.
   onDelete?: () => void
   // Copies the whole transcript; without it there is nothing to copy and the button is disabled.
   onCopy?: () => void
@@ -34,6 +34,8 @@ type TranscriptHeaderProps = Omit<ComponentPropsWithRef<'header'>, 'title' | 'ch
   onIdentifySpeakers?: () => void
   // The recording has a job in the queue: neither can start another.
   inQueue?: boolean
+  // In More, first: the items of the recording's job in the queue.
+  jobMenu?: ReactNode
   // For a story: the field without a click.
   initialRenaming?: boolean
 }
@@ -45,10 +47,10 @@ const Action = ({ label, ...props }: IconButtonProps) => (
   </Tooltip>
 )
 
-type ActionsProps = Pick<TranscriptHeaderProps, 'onDelete' | 'onCopy' | 'exporting' | 'onTranscribeAgain' | 'onIdentifySpeakers' | 'inQueue'>
+type ActionsProps = Pick<TranscriptHeaderProps, 'onDelete' | 'onCopy' | 'exporting' | 'onTranscribeAgain' | 'onIdentifySpeakers' | 'inQueue' | 'jobMenu'>
 
 // A disabled button gets no pointer events, so Copy transcript and Export have no tooltip with nothing to copy or save.
-const Actions = ({ onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue }: ActionsProps) => (
+const Actions = ({ onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu }: ActionsProps) => (
   <TooltipGroup>
     <div className={styles.actions}>
       <Action icon="pin" label="Pin" {...markNotImplemented('transcript.pin')} />
@@ -57,24 +59,25 @@ const Actions = ({ onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpe
         ? <ExportSheet {...exporting} trigger={<Tooltip text="Export" placement="below"><IconButton icon="export" label="Export" /></Tooltip>} />
         : <Action icon="export" label="Export" disabled />}
       <Menu align="end" trigger={<Tooltip text="More" placement="below"><IconButton icon="more" label="More" /></Tooltip>}>
+        {jobMenu}
         {onTranscribeAgain && (
           <MenuAction icon="retry" disabled={inQueue} meta={inQueue ? 'In the queue' : undefined} onSelect={onTranscribeAgain}>Transcribe again</MenuAction>
         )}
         {onIdentifySpeakers && (
           <MenuAction icon="speakers" disabled={inQueue} meta={inQueue ? 'In the queue' : undefined} onSelect={onIdentifySpeakers}>Identify speakers</MenuAction>
         )}
-        {(onTranscribeAgain || onIdentifySpeakers) && <MenuDivider />}
-        <MenuAction icon="delete" onSelect={onDelete}>Delete recording</MenuAction>
+        {(jobMenu || onTranscribeAgain || onIdentifySpeakers) && onDelete && <MenuDivider />}
+        {onDelete && <MenuAction icon="delete" onSelect={onDelete}>Delete recording</MenuAction>}
       </Menu>
     </div>
   </TooltipGroup>
 )
 
 export function TranscriptHeader({
-  title, date, language, sticky, status, actions: ownActions, onRename, onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue,
+  title, date, language, sticky, status, onRename, onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu,
   initialRenaming = false, className, ...props
 }: TranscriptHeaderProps) {
-  const actions = { onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue }
+  const actions = { onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu }
   const [renaming, setRenaming] = useState(initialRenaming)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -83,7 +86,7 @@ export function TranscriptHeader({
       <header className={cx(styles.sticky, className)} {...props}>
         <span className={styles.stickyTitle}>{title}</span>
         {status}
-        {ownActions ?? <Actions {...actions} />}
+        <Actions {...actions} />
       </header>
     )
   }
@@ -105,7 +108,9 @@ export function TranscriptHeader({
       </div>
       <div className={styles.titleRow}>
         <h1 className={cx(styles.title, renaming && styles.titleHidden)}>
-          <button ref={button} type="button" className={styles.titleButton} onClick={() => setRenaming(true)}>{title}</button>
+          {onRename || initialRenaming
+            ? <button ref={button} type="button" className={styles.titleButton} onClick={() => setRenaming(true)}>{title}</button>
+            : <span className={styles.titleText}>{title}</span>}
         </h1>
         {renaming && (
           <TitleField

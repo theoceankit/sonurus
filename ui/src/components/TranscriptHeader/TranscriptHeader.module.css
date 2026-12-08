@@ -54,6 +54,12 @@
   cursor: text;
 }
 
+/* The title of a new file in the queue, which cannot be renamed here. */
+.titleText {
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
 /* The layer stands out of the title's box, so the title stays in line with the text. */
 .titleButton::before {
   inset: calc(var(--space-half) * -1) calc(var(--space-2) * -1);

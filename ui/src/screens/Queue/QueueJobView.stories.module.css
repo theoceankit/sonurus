@@ -8,3 +8,13 @@
   border-radius: var(--radius-panel);
   background: var(--color-bg-window);
 }
+
+/* The top of the centre panel, for the status alone. */
+.strip {
+  /* raw-value: a story frame, not a component */
+  max-width: 720px;
+  margin: var(--space-4);
+  padding-top: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-window);
+}

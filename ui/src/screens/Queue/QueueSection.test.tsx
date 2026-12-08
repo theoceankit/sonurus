@@ -81,21 +81,21 @@ test('a failed row has Retry, which puts the job back at the end, waiting', asyn
   await waitFor(() => expect(within(row('Job c')).queryByRole('img', { name: 'Failed' })).toBeNull())
 })
 
-test('the menu: Pause queue first, then the settings (not for the running job), then Delete', async () => {
+test('the menu: Pause queue first, then the settings (not for the running job), then Remove', async () => {
   await setup()
   const running = await menu('Job a')
-  expect(within(running).getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual(['Pause queue', 'Delete from queue'])
+  expect(within(running).getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual(['Pause queue', 'Remove from queue'])
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
   const waiting = await menu('Job b')
-  expect(within(waiting).getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual(['Pause queue', 'Transcription settings', 'Delete from queue'])
+  expect(within(waiting).getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual(['Pause queue', 'Transcription settings', 'Remove from queue'])
 })
 
 test('a right click on a row opens the same menu', async () => {
   await setup()
   fireEvent.contextMenu(rowButton('Job b'))
   const opened = await screen.findByRole('menu')
-  expect(within(opened).getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual(['Pause queue', 'Transcription settings', 'Delete from queue'])
+  expect(within(opened).getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual(['Pause queue', 'Transcription settings', 'Remove from queue'])
   expect(within(row('Job b')).getByRole('button', { name: 'More' }).getAttribute('aria-expanded')).toBe('true')
 })
 
@@ -122,14 +122,14 @@ test('Transcription settings opens the job settings dialog', async () => {
   expect((within(dialog).getByRole('textbox', { name: 'Title' }) as HTMLInputElement).value).toBe('Job b')
 })
 
-test('Delete from queue asks first; an import keeps the original', async () => {
+test('Remove from queue asks first; an import keeps the original', async () => {
   const { client } = await setup()
   const remove = vi.spyOn(client, 'deleteQueueJob')
-  await userEvent.click(within(await menu('Job b')).getByRole('menuitem', { name: 'Delete from queue' }))
-  const dialog = await screen.findByRole('alertdialog', { name: 'Delete "Job b"?' })
+  await userEvent.click(within(await menu('Job b')).getByRole('menuitem', { name: 'Remove from queue' }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Remove "Job b" from the queue?' })
   expect(dialog.textContent).toMatch(/original file is kept/)
   await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })))
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
   await waitFor(() => expect(order()).toEqual(['Job a', 'Job c']))
   expect(remove).toHaveBeenCalledWith('b')
 })
@@ -137,7 +137,7 @@ test('Delete from queue asks first; an import keeps the original', async () => {
 test('Cancel keeps the job', async () => {
   const { client } = await setup()
   const remove = vi.spyOn(client, 'deleteQueueJob')
-  await userEvent.click(within(await menu('Job b')).getByRole('menuitem', { name: 'Delete from queue' }))
+  await userEvent.click(within(await menu('Job b')).getByRole('menuitem', { name: 'Remove from queue' }))
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(remove).not.toHaveBeenCalled()
@@ -145,8 +145,8 @@ test('Cancel keeps the job', async () => {
 
 test('deleting the last job closes the queue and lets the dialog close', async () => {
   await setup(queueSnapshot({ jobs: [job('a')] }))
-  await userEvent.click(within(await menu('Job a')).getByRole('menuitem', { name: 'Delete from queue' }))
-  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+  await userEvent.click(within(await menu('Job a')).getByRole('menuitem', { name: 'Remove from queue' }))
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Transcription queue' })).toBeNull())
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
 })

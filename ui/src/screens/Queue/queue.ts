@@ -45,16 +45,9 @@ export function jobStatusText(job: QueueJob, snapshot: QueueSnapshot): string {
     const reason = job.error_code ? FAILURES[job.error_code] : undefined
     return reason?.status ?? (job.kind === 'identify_speakers' ? 'Identifying speakers failed' : 'Transcription failed')
   }
-  if (job.kind === 'transcribe') return snapshot.paused ? 'Waiting, queue paused' : 'Waiting in the queue'
+  if (job.kind === 'transcribe') return snapshot.paused ? 'Waiting, transcription paused' : 'Waiting in the queue'
   const what = job.kind === 'transcribe_again' ? 'Waiting to be transcribed again' : 'Waiting to identify speakers'
-  return snapshot.paused ? `${what}, queue paused` : what
-}
-
-// What a job over a finished recording does, for its card; null for a new recording.
-export function jobKindLabel(job: QueueJob): string | null {
-  if (job.kind === 'transcribe_again') return 'Transcribe again'
-  if (job.kind === 'identify_speakers') return 'Identify speakers'
-  return null
+  return snapshot.paused ? `${what}, transcription paused` : what
 }
 
 // A job waiting or running over a finished recording holds its text and speakers
@@ -96,7 +89,7 @@ const FAILURES: Record<string, { status: string; advice: string; toast: (title: 
   },
   audio_unreadable: {
     status: 'The file could not be read',
-    advice: 'It may be damaged or not an audio file. Delete the job and import the file again.',
+    advice: 'It may be damaged or not an audio file. Remove it from the queue and import the file again.',
     toast: title => `Could not read the file of "${title}"`,
   },
 }
@@ -106,7 +99,7 @@ export function jobAdvice(job: QueueJob): string | null {
   if (job.status !== 'failed' || !job.error_code) return null
   // Deleting the job over a finished recording keeps the recording; importing would make another.
   if (job.error_code === 'audio_unreadable' && job.transcript_id !== null) {
-    return 'It may be damaged or not an audio file. Delete the job: the recording stays as it is.'
+    return 'It may be damaged or not an audio file. Remove it from the queue: the recording stays as it is.'
   }
   return FAILURES[job.error_code]?.advice ?? null
 }
@@ -123,14 +116,14 @@ const isImport = (job: QueueJob) => /(^|[\\/])sonorus-import-[^\\/]*$/.test(job.
 export function deleteJobPrompt(job: QueueJob, title = job.title): { title: string; body: string } {
   if (job.transcript_id !== null) {
     return {
-      title: `Delete "${title}" from the queue?`,
+      title: `Remove "${title}" from the queue?`,
       body: job.kind === 'identify_speakers'
         ? 'The recording stays as it is, without speakers.'
         : 'The recording stays as it is, with its text and speakers.',
     }
   }
   return {
-    title: `Delete "${title}"?`,
+    title: `Remove "${title}" from the queue?`,
     body: isImport(job)
       ? "The job and the app's copy of the file will be deleted. Your original file is kept."
       : 'The recording will be deleted. This cannot be undone.',

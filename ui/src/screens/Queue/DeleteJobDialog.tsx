@@ -17,7 +17,7 @@ interface DeleteJobDialogProps {
   onExited: () => void
 }
 
-// The confirmation of the delete button of a queue card. A job already gone (it
+// The confirmation of Remove from queue. A job already gone (it
 // finished meanwhile) counts as deleted.
 export function DeleteJobDialog({ job, title, open, onClose, onExited }: DeleteJobDialogProps) {
   const { mutateAsync: remove, isPending } = useDeleteQueueJob()
@@ -28,7 +28,7 @@ export function DeleteJobDialog({ job, title, open, onClose, onExited }: DeleteJ
       await remove(job.id)
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) {
-        toast({ message: `Could not delete: ${(error as Error).message}`, type: 'error' })
+        toast({ message: `Could not remove: ${(error as Error).message}`, type: 'error' })
       }
     }
     onClose()
@@ -38,7 +38,7 @@ export function DeleteJobDialog({ job, title, open, onClose, onExited }: DeleteJ
     <Modal type="danger" open={open} onExited={onExited} onOpenChange={next => { if (!next) onClose() }}>
       <ModalHeader title={prompt.title} />
       <ModalBody><div>{prompt.body}</div></ModalBody>
-      <ModalFooter confirm={{ children: 'Delete', loading: isPending, onClick: () => void confirm() }} />
+      <ModalFooter confirm={{ children: 'Remove', loading: isPending, onClick: () => void confirm() }} />
     </Modal>
   )
 }

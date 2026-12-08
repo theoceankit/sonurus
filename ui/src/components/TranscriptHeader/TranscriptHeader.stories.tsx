@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ExportSheetProps } from '../ExportSheet/ExportSheet'
+import { MenuAction } from '../Menu/Menu'
 import { TranscriptHeader } from './TranscriptHeader'
 import styles from './TranscriptHeader.stories.module.css'
 
@@ -15,7 +16,7 @@ const exporting: Omit<ExportSheetProps, 'trigger'> = {
 
 const meta: Meta<typeof TranscriptHeader> = {
   component: TranscriptHeader,
-  args: { title: 'Weekly product sync', date: '4 Oct 2026, 02:33', language: 'English', onCopy: () => {}, exporting },
+  args: { title: 'Weekly product sync', date: '4 Oct 2026, 02:33', language: 'English', onRename: () => {}, onDelete: () => {}, onCopy: () => {}, exporting },
   decorators: [Story => <div className={styles.panel}><Story /></div>],
 }
 export default meta
@@ -45,3 +46,28 @@ export const WithTranscribeAgain: Story = { args: { onTranscribeAgain: () => {} 
 export const WithoutSpeakers: Story = { args: { onTranscribeAgain: () => {}, onIdentifySpeakers: () => {} } }
 // The recording has a job in the queue: both are off.
 export const InQueue: Story = { args: { onTranscribeAgain: () => {}, onIdentifySpeakers: () => {}, inQueue: true } }
+// The job of the recording in the queue: its items first in More.
+export const WithJobMenu: Story = {
+  args: {
+    onTranscribeAgain: () => {},
+    inQueue: true,
+    jobMenu: <>
+      <MenuAction icon="edit" onSelect={() => {}}>Transcription settings</MenuAction>
+      <MenuAction icon="close" onSelect={() => {}}>Remove from queue</MenuAction>
+    </>,
+  },
+}
+// A new file in the queue: no transcript yet, so nothing to copy, export, rename or
+// delete as a recording; More holds the job's items alone.
+export const NewFileInQueue: Story = {
+  args: {
+    onRename: undefined,
+    onDelete: undefined,
+    onCopy: undefined,
+    exporting: undefined,
+    jobMenu: <>
+      <MenuAction icon="edit" onSelect={() => {}}>Transcription settings</MenuAction>
+      <MenuAction icon="close" onSelect={() => {}}>Remove from queue</MenuAction>
+    </>,
+  },
+}

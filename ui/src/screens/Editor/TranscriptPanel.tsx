@@ -37,11 +37,12 @@ import { TranscriptList, type MenuKey, type TranscriptRows } from './TranscriptL
 import { useTextSelection } from './useTextSelection'
 import { useIdentifySpeakersAction } from './identify-speakers'
 import { jobHoldsRecording } from '../Queue/queue'
+import { useJobControls } from '../Queue/job-controls'
+import { JobStatus } from '../Queue/JobStatus'
 import { JobStep } from '../Queue/JobStep'
-import { elapsedText, TRANSCRIBING_STEP, useElapsed } from '../Queue/progress'
+import { TRANSCRIBING_STEP } from '../Queue/progress'
 import { useStickToBottom } from '../Queue/stick-to-bottom'
 import { TranscribeAgain } from './TranscribeAgainDialog'
-import { TranscriptJobNotice } from './TranscriptJobNotice'
 import { cx } from '../../styles/cx'
 import { IconButton } from '../../components/IconButton/IconButton'
 import { InspectorActions } from '../../components/Inspector/inspector-actions'
@@ -64,8 +65,6 @@ interface TranscriptPanelProps {
   highlight?: KeyStore<string | null>
   // Quote on the selection bar; without it there is none.
   onQuote?: (quotes: NoteQuote[]) => void
-  // Shows a job of the queue in the centre: the job of this recording.
-  onShowJob?: (jobId: string) => void
   // In the centre, or in the right panel with the note in the centre: there it has no
   // header, and the button that swaps the two back stands in the row of the tabs.
   placement?: 'centre' | 'side'
@@ -74,7 +73,7 @@ interface TranscriptPanelProps {
 
 // Nothing shows until there is a recording and it has loaded: a flash of a spinner
 // on data from this machine says less than a moment of an empty panel.
-export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onDelete, highlight, onQuote, onShowJob, placement = 'centre', onSwap }: TranscriptPanelProps) {
+export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onDelete, highlight, onQuote, placement = 'centre', onSwap }: TranscriptPanelProps) {
   const transcript = useTranscript(transcriptId)
   const speakers = useSpeakers()
   useMarkOpened(transcriptId, transcript.isSuccess)
@@ -108,7 +107,6 @@ export function TranscriptPanel({ transcriptId, playback, onShowAllSpeakers, onD
       onDelete={onDelete}
       highlight={highlight}
       onQuote={onQuote}
-      onShowJob={onShowJob}
       placement={placement}
       onSwap={onSwap}
     />
@@ -133,12 +131,11 @@ interface TranscriptViewProps {
   onDelete?: (recording: RecordingToDelete) => void
   highlight?: KeyStore<string | null>
   onQuote?: (quotes: NoteQuote[]) => void
-  onShowJob?: (jobId: string) => void
   placement: 'centre' | 'side'
   onSwap?: () => void
 }
 
-function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onDelete, highlight: givenHighlight, onQuote, onShowJob, placement, onSwap }: TranscriptViewProps) {
+function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onDelete, highlight: givenHighlight, onQuote, placement, onSwap }: TranscriptViewProps) {
   const { id: transcriptId, segments } = transcript
   const listed = useTranscripts().data?.find(item => item.id === transcriptId)
   const { mutate: rename } = useUpdateTranscriptTitle()
@@ -155,11 +152,11 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const queue = useQueue().data
   const again = job?.kind === 'transcribe_again' && queue?.running_job_id === job.id
   const newText = useJobText(again ? job.id : null)
-  // The bar at the top says what the running job is doing, as its line does above.
-  const jobRuns = !!job && queue?.running_job_id === job.id
-  const elapsed = useElapsed(jobRuns ? queue.progress : null)
-  const jobStatus = jobRuns
-    ? <JobStep step={queue.step || 'Starting…'} elapsed={elapsed === null ? null : elapsedText(elapsed)} />
+  // The job's status and its one action under the header, its other items in More,
+  // as for a new file in the queue. The bar at the top says what the running job is doing.
+  const jobControls = useJobControls(job)
+  const jobStatus = jobControls.status?.status === 'running'
+    ? <JobStep step={jobControls.status.statusText} elapsed={jobControls.status.elapsed ?? null} />
     : undefined
   const [againOpen, setAgainOpen] = useState(false)
 
@@ -292,6 +289,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
     // A recording without speech has nobody to find.
     onIdentifySpeakers: !transcript.diarized && segments.length > 0 ? identify.start : undefined,
     inQueue: job !== null,
+    jobMenu: jobControls.menu,
   }
 
   // Scrolling
@@ -361,7 +359,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
               }}
             />
           </div>}
-          {job && !again && <TranscriptJobNotice job={job} onShowJob={onShowJob && (() => onShowJob(job.id))} />}
+          {jobControls.status && <JobStatus {...jobControls.status} />}
           {again && <PartialTranscript pieces={newText} pending={queue.step === TRANSCRIBING_STEP} className={styles.partial} />}
           {!again && segments.length === 0 && <div className={styles.noSpeech}>No speech in this recording</div>}
           {!again && segments.length > 0 && <TranscriptList turns={blocks} rows={rows} />}
@@ -406,6 +404,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
       </div>
       {stuck && !side && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} exporting={exporting} {...queueActions} className={styles.sticky} />}
       <TranscribeAgain recordings={[{ id: transcriptId, title }]} open={againOpen} onClose={() => setAgainOpen(false)} />
+      {jobControls.dialogs}
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}
       {card && (
