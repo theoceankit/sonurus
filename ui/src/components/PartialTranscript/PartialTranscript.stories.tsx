@@ -22,3 +22,10 @@ export const Transcribing: Story = { args: { pieces: PIECES, pending: true } }
 export const Empty: Story = { args: { pieces: [], pending: true } }
 // Whisper is done; speakers are being identified.
 export const Done: Story = { args: { pieces: PIECES } }
+// A live recording fell behind and left a stretch out to keep up.
+export const Skipped: Story = {
+  args: { pieces: [PIECES[0], { start: 28.6, end: 100.6, text: '', skipped: true }, { ...PIECES[2], start: 101.0, end: 128.5 }], pending: true },
+}
+// The full pass under way after a live recording: its text, then the live text it has
+// not reached yet, dimmed.
+export const WithLiveText: Story = { args: { pieces: [PIECES[0]], tail: PIECES, pending: true } }

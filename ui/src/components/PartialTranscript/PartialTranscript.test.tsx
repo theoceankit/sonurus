@@ -81,3 +81,25 @@ test('a text that starts over is typed from its start', () => {
   expect(shown(container)).toContain('Fresh start here.')
   expect(shown(container)).not.toContain('Piece number')
 })
+
+test('a stretch left out to keep up is marked with its length, not as a turn', () => {
+  const { container } = render(<PartialTranscript pieces={[piece(0), { start: 30, end: 102, text: '', skipped: true }, piece(4)]} />)
+  expect(shown(container)).toContain('Skipped 1:12 to keep up')
+  expect(screen.getAllByRole('button', { name: 'Speaker not known yet' })).toHaveLength(2)
+})
+
+test('lighter text goes on from where the pieces end, whole at once', () => {
+  const tail = [piece(0, 'Live text already redone.'), piece(1, 'Live text still ahead.')]
+  const { container } = render(<PartialTranscript pieces={[piece(0)]} tail={tail} />)
+  expect(shown(container)).toContain('Live text still ahead.')
+  expect(shown(container)).not.toContain('Live text already redone.')
+})
+
+test('lighter text waits until the new pieces are typed', () => {
+  const tail = [piece(2, 'Live text ahead.')]
+  const { container, rerender } = render(<PartialTranscript pieces={[piece(0)]} tail={tail} />)
+  rerender(<PartialTranscript pieces={pieces(2)} tail={tail} />)
+  expect(shown(container)).not.toContain('Live text ahead.')
+  wait(1000)
+  expect(shown(container)).toContain('Live text ahead.')
+})

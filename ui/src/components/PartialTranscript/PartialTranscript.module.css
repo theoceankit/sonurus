@@ -32,6 +32,16 @@
   overflow-wrap: anywhere;
 }
 
+/* Text of the lighter pass, not reached by the full one yet. */
+.dim .text {
+  color: var(--color-text-secondary);
+}
+
+.note {
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+}
+
 .pending {
   --shimmer-color: var(--color-text-secondary);
 

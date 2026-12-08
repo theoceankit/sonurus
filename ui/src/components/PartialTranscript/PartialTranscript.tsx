@@ -1,5 +1,5 @@
-import { useEffect, useState, type ComponentPropsWithRef } from 'react'
-import { formatClock } from '../../media/timeline'
+import { useEffect, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
+import { formatClock, formatDuration } from '../../media/timeline'
 import { cx } from '../../styles/cx'
 import shimmer from '../../styles/shimmer.module.css'
 import { TurnHeader } from '../TurnHeader/TurnHeader'
@@ -10,6 +10,8 @@ export interface TextPiece {
   start: number
   end: number
   text: string
+  // A stretch left out to keep up with a live recording: no text, only its length.
+  skipped?: boolean
 }
 
 type PartialTranscriptProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
@@ -19,9 +21,34 @@ type PartialTranscriptProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   pending?: boolean
   // What the line under the text says while more is on its way.
   pendingText?: string
+  // Text of a lighter pass that the pieces have not reached yet, as a live recording's
+  // text while its full transcription runs: shown after them, dimmed and whole.
+  tail?: readonly TextPiece[]
 }
 
 const NOT_KNOWN = { kind: 'pending', name: '', color: 6 } as const
+const NO_TAIL: readonly TextPiece[] = []
+
+// A turn of a speaker not known yet, or the mark of a stretch left out.
+function Piece({ piece, dim, children }: { piece: TextPiece; dim?: boolean; children: ReactNode }) {
+  if (piece.skipped) {
+    return (
+      <p className={styles.paragraph}>
+        <span className={styles.gutter} />
+        <span className={styles.note}>Skipped {formatDuration(piece.end - piece.start)} to keep up</span>
+      </p>
+    )
+  }
+  return (
+    <div className={cx(styles.piece, dim && styles.dim)}>
+      <TurnHeader speaker={NOT_KNOWN} time={formatClock(piece.start)} />
+      <p className={styles.paragraph}>
+        <span className={styles.gutter} />
+        <span className={styles.text}>{children}</span>
+      </p>
+    </div>
+  )
+}
 
 // A word of new text at a time, as if typed. A backlog (text came faster than it is
 // typed) is typed faster, a word more for every BACKLOG_WORDS waiting.
@@ -67,26 +94,26 @@ function useTyping(pieces: readonly TextPiece[]) {
 // Text as it is recognized, laid out as the transcript will be, before its speakers
 // are known: a piece is a turn of a speaker not worked out yet, with the time it
 // starts at. It can be selected and copied, but neither edited nor played.
-export function PartialTranscript({ pieces, pending, pendingText = 'Transcribing…', className, ...props }: PartialTranscriptProps) {
+export function PartialTranscript({ pieces, pending, pendingText = 'Transcribing…', tail = NO_TAIL, className, ...props }: PartialTranscriptProps) {
   const typing = useTyping(pieces)
   const shown = pieces.slice(0, typing.piece + 1)
   const typed = typing.piece >= pieces.length
+  // The lighter text from where the pieces end, once they are typed.
+  const reached = pieces.length ? pieces[pieces.length - 1].end : 0
+  const rest = typed ? tail.filter(piece => piece.start >= reached) : NO_TAIL
   return (
     <div className={cx(styles.partialTranscript, className)} {...props}>
       {shown.map((piece, i) => (
-        <div key={piece.start} className={styles.piece}>
-          <TurnHeader speaker={NOT_KNOWN} time={formatClock(piece.start)} />
-          <p className={styles.paragraph}>
-            <span className={styles.gutter} />
-            <span className={styles.text}>
-              {i < typing.piece
-                ? piece.text
-                : words(piece.text).slice(0, typing.words).map((word, w) => <span key={w} className={styles.word}>{word}</span>)}
-            </span>
-          </p>
-        </div>
+        <Piece key={piece.start} piece={piece}>
+          {i < typing.piece
+            ? piece.text
+            : words(piece.text).slice(0, typing.words).map((word, w) => <span key={w} className={styles.word}>{word}</span>)}
+        </Piece>
       ))}
-      {pending && typed && pieces.length > 0 && (
+      {rest.map(piece => (
+        <Piece key={`tail-${piece.start}`} piece={piece} dim>{piece.text}</Piece>
+      ))}
+      {pending && typed && pieces.length + rest.length > 0 && (
         <p className={styles.paragraph}>
           <span className={styles.gutter} />
           <span className={cx(styles.pending, shimmer.shimmer)}>{pendingText}</span>
