@@ -1,0 +1,55 @@
+/* The plate of the recording's control: raised, outlined, round, every control
+   flat in it. */
+.queueStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--size-control-lg);
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-raised);
+  box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-strong);
+  white-space: nowrap;
+}
+
+.open {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--size-control-sm);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-full);
+  font: var(--font-caption-strong);
+  color: var(--color-text-secondary);
+}
+
+/* The number reads lighter than the state. */
+.count {
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  flex: none;
+  width: var(--size-status-dot);
+  height: var(--size-status-dot);
+  border-radius: var(--radius-full);
+  background: var(--color-danger-solid);
+}
+
+.failed {
+  color: var(--color-danger-fg);
+}
+
+/* As Stop of the recording. */
+.toggle {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+}

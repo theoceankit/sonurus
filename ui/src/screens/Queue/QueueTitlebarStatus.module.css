@@ -1,0 +1,17 @@
+/* Comes in when the sidebar closes over a queue, or the queue gets its first job, and
+   goes the same way, growing from and shrinking to where it stands, as the
+   recording's control does. */
+.room {
+  display: inline-flex;
+}
+
+.appear {
+  composes: appear from '../../styles/motion.module.css';
+  --motion-in: var(--duration-slow);
+  transform-origin: right center;
+}
+
+.disappear {
+  composes: disappear from '../../styles/motion.module.css';
+  transform-origin: right center;
+}

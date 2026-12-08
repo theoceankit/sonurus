@@ -12,6 +12,7 @@ import { EVENT_SCRIPTS } from '../../api/fixtures/event-scripts'
 import { useQueueEventsSync } from '../../api/queries'
 import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { OverlayProvider } from '../../OverlayProvider'
+import { RecordingProvider } from '../../recording/RecordingProvider'
 import { EditorScreen } from './EditorScreen'
 import { getTitlebarButton } from '../../test-queries'
 
@@ -1165,5 +1166,84 @@ describe('several recordings selected in the sidebar', () => {
     expect(panelTitle()).toBe('Weekly product sync')
     await user.keyboard('{Escape}')
     await waitFor(() => expect(panelTitle()).toBeNull())
+  })
+})
+
+describe('the queue in the title bar', () => {
+  const JOBS = [
+    { ...QUEUE_JOB, id: 'q1', title: 'Queued call', status: 'running' as const },
+    { ...QUEUE_JOB, id: 'q2', title: 'Design sync' },
+  ]
+  const plate = () => screen.queryByRole('group', { name: 'Queue status' })
+
+  async function setupQueue({ recording = false } = {}) {
+    atWidth(1200)
+    const client = createFixtureClient()
+    client.playEvents({ steps: [{ afterMs: 0, event: queueSnapshot({ jobs: JOBS, running_job_id: 'q1' }) }] })
+    await vi.waitFor(async () => expect((await client.getQueue()).jobs).toHaveLength(2))
+    function Synced() {
+      useQueueEventsSync()
+      return <EditorScreen initialSelectedId={WEEKLY_SYNC_ID} />
+    }
+    const live = { phase: 'live' as const, title: 'Standup', startedAt: Date.now() }
+    render(
+      <ApiProvider client={client}>
+        <OverlayProvider>
+          {recording ? <RecordingProvider initial={live}><Synced /></RecordingProvider> : <Synced />}
+        </OverlayProvider>
+      </ApiProvider>,
+    )
+    await screen.findByRole('region', { name: 'Transcription queue' })
+    return client
+  }
+
+  test('shows only while the sidebar is closed', async () => {
+    await setupQueue()
+    expect(plate()).toBeNull()
+    await userEvent.click(getTitlebarButton('Toggle sidebar'))
+    const shownPlate = await screen.findByRole('group', { name: 'Queue status' })
+    expect(within(shownPlate).getByRole('button', { name: 'Show queue: Transcribing "Queued call", 1 waiting' }).textContent).toBe('Transcribing2')
+    await userEvent.click(getTitlebarButton('Toggle sidebar'))
+    await waitFor(() => expect(plate()).toBeNull())
+  })
+
+  test('the plate opens the sidebar and goes', async () => {
+    await setupQueue()
+    await userEvent.click(getTitlebarButton('Toggle sidebar'))
+    expect(sidebarShown()).toBe(false)
+    await userEvent.click(await screen.findByRole('button', { name: /^Show queue/ }))
+    expect(sidebarShown()).toBe(true)
+    await waitFor(() => expect(plate()).toBeNull())
+  })
+
+  test('its button pauses the queue, and then resumes it', async () => {
+    await setupQueue()
+    await userEvent.click(getTitlebarButton('Toggle sidebar'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pause queue' }))
+    const paused = await screen.findByRole('button', { name: /^Show queue: Transcription paused/ })
+    expect(paused.textContent).toBe('Transcription paused2')
+    await userEvent.click(screen.getByRole('button', { name: 'Resume queue' }))
+    await screen.findByRole('button', { name: 'Pause queue' })
+  })
+
+  test('gives way to a recording, which holds the queue', async () => {
+    await setupQueue({ recording: true })
+    await userEvent.click(getTitlebarButton('Toggle sidebar'))
+    expect(sidebarShown()).toBe(false)
+    expect(screen.getByRole('group', { name: 'Recording' })).toBeTruthy()
+    expect(plate()).toBeNull()
+  })
+
+  test('from the keyboard the focus goes on to Toggle sidebar', async () => {
+    await setupQueue()
+    const matches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' || matches.call(this, selector)
+    })
+    await userEvent.click(getTitlebarButton('Toggle sidebar'))
+    ;(await screen.findByRole('button', { name: /^Show queue/ })).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(sidebarShown()).toBe(true)
+    await waitFor(() => expect(document.activeElement).toBe(getTitlebarButton('Toggle sidebar')))
   })
 })
