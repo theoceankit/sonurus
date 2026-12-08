@@ -32,6 +32,8 @@ interface RecordingControlProps {
   onToggle: (kind: RecordingSourceKind) => void
   onDeviceChange: (kind: RecordingSourceKind, device: string) => void
   onStop: () => void
+  // Opens the recording's page: a click on its time.
+  onOpen?: () => void
 }
 
 const NAMES: Record<RecordingSourceKind, string> = { mic: 'microphone', system: 'system audio' }
@@ -107,7 +109,7 @@ export function RecordingSource({ kind, source, frozen, onToggle, onDeviceChange
 
 // The recording in progress in the title bar: its two sources, its time and Stop.
 // Starting and stopping only show; the sources wait for the recording to be live.
-export function RecordingControl({ phase, elapsed, mic, system, onToggle, onDeviceChange, onStop }: RecordingControlProps) {
+export function RecordingControl({ phase, elapsed, mic, system, onToggle, onDeviceChange, onStop, onOpen }: RecordingControlProps) {
   const isLive = phase === 'live'
   return (
     <div className={styles.recordingControl} role="group" aria-label="Recording">
@@ -122,7 +124,13 @@ export function RecordingControl({ phase, elapsed, mic, system, onToggle, onDevi
         />
       ))}
       <div className={cx(styles.timer, !isLive && styles.waiting)}>
-        <span className={styles.time} aria-label={isLive ? `Recording ${elapsed}` : undefined}>{isLive ? elapsed : WAITING[phase]}</span>
+        {isLive && onOpen ? (
+          <Tooltip text="Show recording" placement="below">
+            <button type="button" className={cx(styles.time, styles.open)} aria-label={`Recording ${elapsed}`} onClick={onOpen}>{elapsed}</button>
+          </Tooltip>
+        ) : (
+          <span className={styles.time} aria-label={isLive ? `Recording ${elapsed}` : undefined}>{isLive ? elapsed : WAITING[phase]}</span>
+        )}
         {isLive && (
           <Tooltip text="Stop recording" placement="below">
             <button type="button" aria-label="Stop recording" className={styles.stop} onClick={onStop}>

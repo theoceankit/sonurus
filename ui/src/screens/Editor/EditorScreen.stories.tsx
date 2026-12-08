@@ -150,7 +150,7 @@ const recording = (phase: 'live' | 'starting' | 'stopping') => ({
   args: { initialSelectedId: WEEKLY_SYNC_ID },
   decorators: [
     (Story: ComponentType) => (
-      <RecordingProvider initial={{ phase, title: '7 Nov 18:30 Meeting', startedAt: phase === 'live' ? Date.now() - 754_000 : null }}>
+      <RecordingProvider initial={{ phase, title: '7 Nov 18:30 Meeting', startedAt: phase === 'live' ? Date.now() - 754_000 : null, jobId: null, live: null }}>
         <Story />
       </RecordingProvider>
     ),

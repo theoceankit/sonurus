@@ -7,7 +7,11 @@ export interface Selection {
   // The recording open, shown when no job is.
   recordingId: number | null
   // A job picked in the queue takes the centre; the recording comes back when it goes.
+  // The page of a live recording is the job it becomes, by the id it has from its start.
   jobId: string | null
+  // The live recording's job whose page the user opened and stays on: it opens its
+  // transcript when done. Any other way out of it lets it go.
+  follow: string | null
   // The user closed the recording: none opens by itself until they open one. A job
   // shown since goes back to nothing.
   closed: boolean
@@ -21,6 +25,9 @@ export type SelectionAction =
   // The app opened it by itself, with nothing open: at startup, after a delete.
   | { type: 'pick'; id: number }
   | { type: 'showJob'; id: string }
+  // The page of the live recording: it, then its job in the queue, then its transcript.
+  | { type: 'showRecording'; jobId: string }
+  | { type: 'jobDone'; jobId: string; transcriptId: number }
   | { type: 'jobGone' }
   // The recording was deleted, here or elsewhere.
   | { type: 'gone'; id: number }
@@ -30,23 +37,27 @@ export type SelectionAction =
   | { type: 'forward' }
 
 export const initialSelection = (recordingId: number | null = null): Selection =>
-  ({ recordingId, jobId: null, closed: false, history: recordingId === null ? emptyHistory : historyOf(recordingId) })
+  ({ recordingId, jobId: null, follow: null, closed: false, history: recordingId === null ? emptyHistory : historyOf(recordingId) })
 
 // Onto a step of the history, as a click in the sidebar would open it.
 function moved(state: Selection, history: History): Selection {
   if (history === state.history) return state
   const recordingId = currentStep(history) ?? null
-  return { recordingId, jobId: null, closed: recordingId === null, history }
+  return { recordingId, jobId: null, follow: null, closed: recordingId === null, history }
 }
 
 export function selectionReducer(state: Selection, action: SelectionAction): Selection {
   switch (action.type) {
     case 'open':
-      return { recordingId: action.id, jobId: null, closed: false, history: visit(state.history, action.id) }
+      return { recordingId: action.id, jobId: null, follow: null, closed: false, history: visit(state.history, action.id) }
     case 'pick':
       return state.recordingId !== null || state.closed ? state : { ...state, recordingId: action.id, history: fill(state.history, action.id) }
     case 'showJob':
-      return { ...state, jobId: action.id }
+      return { ...state, jobId: action.id, follow: null }
+    case 'showRecording':
+      return { ...state, jobId: action.jobId, follow: action.jobId }
+    case 'jobDone':
+      return state.follow === action.jobId ? selectionReducer(state, { type: 'open', id: action.transcriptId }) : state
     case 'jobGone':
       return state.jobId === null ? state : { ...state, jobId: null }
     case 'gone': {
@@ -57,9 +68,9 @@ export function selectionReducer(state: Selection, action: SelectionAction): Sel
     case 'close':
       return state.recordingId === null && state.jobId === null
         ? state
-        : { recordingId: null, jobId: null, closed: true, history: visit(state.history, null) }
+        : { recordingId: null, jobId: null, follow: null, closed: true, history: visit(state.history, null) }
     case 'back':
-      return state.jobId !== null ? { ...state, jobId: null } : moved(state, step(state.history, -1))
+      return state.jobId !== null ? { ...state, jobId: null, follow: null } : moved(state, step(state.history, -1))
     case 'forward':
       return moved(state, step(state.history, 1))
   }

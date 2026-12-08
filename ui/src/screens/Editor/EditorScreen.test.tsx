@@ -12,7 +12,8 @@ import { EVENT_SCRIPTS } from '../../api/fixtures/event-scripts'
 import { useQueueEventsSync } from '../../api/queries'
 import { createMockElectronAPI } from '../../platform/electron-api-mock'
 import { OverlayProvider } from '../../OverlayProvider'
-import { RecordingProvider } from '../../recording/RecordingProvider'
+import { RecordingProvider, useRecording } from '../../recording/RecordingProvider'
+import { resetMemorySettings, settingsStore } from '../../platform/settings'
 import { EditorScreen } from './EditorScreen'
 import { getTitlebarButton } from '../../test-queries'
 
@@ -999,6 +1000,86 @@ describe('a recording with a job in the queue', () => {
   })
 })
 
+describe('the page of a live recording', () => {
+  const REQUEST = { mic: true, micDeviceId: null, system: false, systemSourceId: null, title: 'Standup', model: null, language: null }
+  let control: ReturnType<typeof useRecording>
+  function Probe() {
+    control = useRecording()
+    return null
+  }
+  function Synced({ jobDone }: { jobDone: { jobId: string; transcriptId: number } | null }) {
+    useQueueEventsSync()
+    return <EditorScreen initialSelectedId={WEEKLY_SYNC_ID} jobDone={jobDone} />
+  }
+  async function start() {
+    resetMemorySettings()
+    await settingsStore().patch({ liveTranscription: true, liveTranscriptionModel: 'small' })
+    const client = createFixtureClient()
+    const view = render(
+      <ApiProvider client={client}>
+        <OverlayProvider><RecordingProvider><Probe /><Synced jobDone={null} /></RecordingProvider></OverlayProvider>
+      </ApiProvider>,
+    )
+    await screen.findByRole('heading', { level: 1, name: 'Weekly product sync' })
+    act(() => control.start(REQUEST))
+    const panel = screen.getByRole('main', { name: 'Transcript' })
+    await within(panel).findByRole('heading', { level: 1, name: 'Standup' })
+    const rerender = (jobDone: { jobId: string; transcriptId: number } | null) => view.rerender(
+      <ApiProvider client={client}>
+        <OverlayProvider><RecordingProvider><Probe /><Synced jobDone={jobDone} /></RecordingProvider></OverlayProvider>
+      </ApiProvider>,
+    )
+    return { client, panel, rerender }
+  }
+  const row = () => within(screen.getByRole('region', { name: 'Recording' })).getByRole('button', { name: 'Recording Standup' })
+
+  afterEach(() => vi.useRealTimers())
+
+  test('Start opens it, and its text comes in as the light pass makes it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { panel } = await start()
+    expect(within(panel).getByText('Recording')).toBeTruthy()
+    expect(row().getAttribute('aria-current')).toBe('true')
+    await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
+    await waitFor(() => expect(within(panel).getAllByRole('button', { name: 'Speaker not known yet' }).length).toBe(1))
+  })
+
+  test('closed, its row in the sidebar and its time in the title bar open it again', async () => {
+    const { panel } = await start()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(within(panel).queryByRole('heading', { level: 1, name: 'Standup' })).toBeNull())
+    expect(row().getAttribute('aria-current')).toBeNull()
+    await userEvent.click(row())
+    await within(panel).findByRole('heading', { level: 1, name: 'Standup' })
+    await userEvent.click(screen.getByRole('button', { name: /^Weekly product sync/ }))
+    await waitFor(() => expect(within(panel).queryByRole('heading', { level: 1, name: 'Standup' })).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: /^Recording \d+:\d\d$/ }))
+    await within(panel).findByRole('heading', { level: 1, name: 'Standup' })
+  })
+
+  test('stopped, it is the job in the queue, then its transcript once the job is done', async () => {
+    const { panel, rerender } = await start()
+    const jobId = control.jobId!
+    act(() => control.stop())
+    await within(panel).findByText('Waiting in the queue')
+    expect(within(panel).getByRole('heading', { level: 1, name: 'Standup' })).toBeTruthy()
+    rerender({ jobId, transcriptId: DESIGN_REVIEW_ID })
+    await within(panel).findByRole('heading', { level: 1, name: 'Design review' })
+  })
+
+  test('a job done after the user went elsewhere opens nothing', async () => {
+    const { panel, rerender } = await start()
+    const jobId = control.jobId!
+    await userEvent.click(screen.getByRole('button', { name: /^Weekly product sync/ }))
+    await within(panel).findByRole('heading', { level: 1, name: 'Weekly product sync' })
+    act(() => control.stop())
+    await waitFor(() => expect(control.phase).toBe('idle'))
+    rerender({ jobId, transcriptId: DESIGN_REVIEW_ID })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(within(panel).getByRole('heading', { level: 1, name: 'Weekly product sync' })).toBeTruthy()
+  })
+})
+
 describe('several recordings selected in the sidebar', () => {
   const ctrl = navigator.platform.match(/mac/i) ? 'Meta' : 'Control'
   const panelTitle = () => within(screen.getByRole('main', { name: 'Transcript' })).queryByRole('heading', { level: 1 })?.textContent ?? null
@@ -1185,7 +1266,7 @@ describe('the queue in the title bar', () => {
       useQueueEventsSync()
       return <EditorScreen initialSelectedId={WEEKLY_SYNC_ID} />
     }
-    const live = { phase: 'live' as const, title: 'Standup', startedAt: Date.now() }
+    const live = { phase: 'live' as const, title: 'Standup', startedAt: Date.now(), jobId: null, live: null }
     render(
       <ApiProvider client={client}>
         <OverlayProvider>

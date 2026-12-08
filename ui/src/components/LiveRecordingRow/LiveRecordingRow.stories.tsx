@@ -27,6 +27,7 @@ export const Matrix: Story = {
         row('Live', {}),
         row('Starting', { phase: 'starting' }),
         row('Stopping', { phase: 'stopping' }),
+        row('Selected', { selected: true }),
       ]}
     />
   ),
@@ -37,4 +38,6 @@ export const Live: Story = {}
 // Starting and stopping, the dot is still and grey.
 export const Starting: Story = { args: { phase: 'starting' } }
 export const Stopping: Story = { args: { phase: 'stopping' } }
+// Its page is open in the centre.
+export const Selected: Story = { args: { selected: true } }
 export const LongTitle: Story = { args: { title: 'Quarterly planning with the whole product and design group, second half' } }

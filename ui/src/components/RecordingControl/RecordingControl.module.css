@@ -129,6 +129,18 @@
   cursor: default;
 }
 
+/* The time opens the recording's page. */
+.open {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  --state-hover: var(--color-danger-bg);
+  --state-pressed: var(--color-danger-border);
+  height: var(--size-control-sm);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: inherit;
+}
+
 .stop {
   composes: reset stateLayer focusRing from '../../styles/control.module.css';
   --state-hover: var(--color-danger-bg);

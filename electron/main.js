@@ -190,6 +190,8 @@ const DEFAULT_SETTINGS = {
   promptEnd: 'suggest',
   inspectorWidth: null,
   notesInCentre: false,
+  liveTranscription: false,
+  liveTranscriptionModel: 'base',
 }
 
 // The theme: 'system' follows the OS. themeSource also sets prefers-color-scheme in

@@ -20,8 +20,9 @@ function Synced() {
   return <QueueJobPanel jobId={QUEUE_JOB.id} onGone={() => {}} />
 }
 
-async function setup(snapshot: QueueSnapshot = RUNNING) {
+async function setup(snapshot: QueueSnapshot = RUNNING, liveText: { start: number; end: number; text: string }[] = []) {
   const client = createFixtureClient()
+  client.getJobLiveText = async () => liveText
   client.playEvents({ steps: [{ afterMs: 0, event: snapshot }] })
   await vi.waitFor(async () => expect((await client.getQueue()).running_job_id).toBe(snapshot.running_job_id))
   render(<ApiProvider client={client}><OverlayProvider><Synced /></OverlayProvider></ApiProvider>)
@@ -80,4 +81,25 @@ test('a waiting job has neither time nor text', async () => {
   await setup(queueSnapshot({ jobs: [QUEUE_JOB] }))
   expect(screen.queryByText(/^\d+m \d+s$/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Speaker not known yet' })).toBeNull()
+})
+
+// What a live recording made of itself while it recorded, kept with its job.
+const LIVE = [{ start: 0, end: 28, text: 'Live: okay, let us start.' }, { start: 30, end: 58, text: 'Live: fine by me.' }]
+const withLive = (snapshot: QueueSnapshot) => ({ ...snapshot, jobs: snapshot.jobs.map(job => ({ ...job, has_live_text: true })) })
+
+test('a recorded job waiting in the queue shows its live text', async () => {
+  await setup(withLive(queueSnapshot({ jobs: [QUEUE_JOB] })), LIVE)
+  await waitFor(() => expect(document.body.textContent).toContain('Live: fine by me.'))
+  expect(document.body.textContent).toContain('Live: okay, let us start.')
+})
+
+test('while the full pass runs, its text comes first and the live text it has not reached follows', async () => {
+  const client = await setup(withLive(RUNNING), LIVE)
+  await waitFor(() => expect(document.body.textContent).toContain('Live: okay, let us start.'))
+  act(() => {
+    client.playEvents({ steps: [{ afterMs: 0, event: text(['Okay, let us start.'], 0, true) }] })
+  })
+  await waitFor(() => expect(document.body.textContent).toContain('Okay, let us start.'), { timeout: 3000 })
+  expect(document.body.textContent).not.toContain('Live: okay, let us start.')
+  expect(document.body.textContent).toContain('Live: fine by me.')
 })

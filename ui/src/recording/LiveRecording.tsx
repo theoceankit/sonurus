@@ -12,21 +12,22 @@ import { DEFAULT_MIC, formatElapsed, micOptions, NO_SYSTEM_AUDIO, systemOptions 
 import styles from './LiveRecording.module.css'
 
 // The recording in progress above the queue in the sidebar; nothing without one.
-// Its time and Stop are in the title bar.
-export function LiveRecordingSection() {
+// Its time and Stop are in the title bar; a click opens its page.
+export function LiveRecordingSection({ selected, onOpen }: { selected?: boolean; onOpen?: () => void }) {
   const { phase, title } = useRecording()
   if (phase === 'idle') return null
   return (
     <Stack as="section" aria-label="Recording" gap="half" paddingX={2} paddingBottom={3} align="stretch" className={styles.section}>
       <SectionHeader title="Recording" />
-      <LiveRecordingRow title={title} phase={phase} />
+      <LiveRecordingRow title={title} phase={phase} selected={selected} onClick={onOpen} />
     </Stack>
   )
 }
 
 // The same recording in the title bar, with its sources: each mutes and unmutes with a
-// click, shows its sound, and its arrow switches its device without stopping.
-export function LiveRecordingControl() {
+// click, shows its sound, and its arrow switches its device without stopping. Its
+// time opens the recording's page.
+export function LiveRecordingControl({ onOpen }: { onOpen?: () => void }) {
   const { phase, startedAt, stop, sources, setSource } = useRecording()
   const elapsed = formatElapsed(useElapsedSeconds(startedAt))
   const active = phase !== 'idle'
@@ -75,6 +76,7 @@ export function LiveRecordingControl() {
       onToggle: kind => setSource(kind, { on: !sources[kind].on }),
       onDeviceChange: (kind, device) => setSource(kind, { device: kind === 'mic' && device === DEFAULT_MIC ? null : device }),
       onStop: stop,
+      onOpen,
     }
   }
   if (!active && !leaving) return null

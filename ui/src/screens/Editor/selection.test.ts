@@ -164,3 +164,44 @@ describe('Back and Forward', () => {
     expect(currentStep(state.history)).toBe(2)
   })
 })
+
+describe('the page of a live recording', () => {
+  const showRecording = (jobId: string): SelectionAction => ({ type: 'showRecording', jobId })
+  const jobDone = (jobId: string, transcriptId: number): SelectionAction => ({ type: 'jobDone', jobId, transcriptId })
+
+  test('takes the centre as the job the recording becomes', () => {
+    const state = run(initialSelection(1), showRecording('rec'))
+    expect(centre(state)).toEqual({ recordingId: 1, jobId: 'rec', closed: false })
+    expect(state.follow).toBe('rec')
+  })
+
+  test('opens the transcript once its job is done', () => {
+    const state = run(initialSelection(1), showRecording('rec'), jobDone('rec', 9))
+    expect(centre(state)).toEqual({ recordingId: 9, jobId: null, closed: false })
+    expect(currentStep(state.history)).toBe(9)
+    expect(state.follow).toBeNull()
+  })
+
+  test('opens the transcript even when the job left the centre just before', () => {
+    const state = run(initialSelection(1), showRecording('rec'), jobGone, jobDone('rec', 9))
+    expect(state.recordingId).toBe(9)
+  })
+
+  test('another job done opens nothing', () => {
+    const state = run(initialSelection(1), showRecording('rec'), jobDone('other', 9))
+    expect(centre(state)).toEqual({ recordingId: 1, jobId: 'rec', closed: false })
+  })
+
+  test('is not followed once the user went elsewhere', () => {
+    for (const away of [open(2), showJob('x'), close, back]) {
+      const state = run(initialSelection(1), showRecording('rec'), away, jobDone('rec', 9))
+      expect(state.recordingId).not.toBe(9)
+      expect(state.follow).toBeNull()
+    }
+  })
+
+  test('a job picked in the queue is not followed to its transcript', () => {
+    const state = run(initialSelection(1), showJob('rec'), jobDone('rec', 9))
+    expect(state.recordingId).toBe(1)
+  })
+})

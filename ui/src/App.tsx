@@ -26,12 +26,14 @@ function Screens() {
   const alignment = useAlignmentDialogs()
   // A new object each time, so Open opens the recording again after the user left it.
   const [opening, setOpening] = useState<RecordingRequest | null>(null)
+  const [jobDone, setJobDone] = useState<{ jobId: string; transcriptId: number } | null>(null)
   const { onQueueEvent: alignmentEvent, request: requestAlignment } = alignment
   const openRecording = useCallback((id: number) => setOpening({ id }), [])
   const showToast = useQueueToasts(openRecording)
   const onQueueEvent = useCallback((event: QueueUpdate) => {
     alignmentEvent(event)
     showToast(event)
+    if (event.type === 'job_done') setJobDone({ jobId: event.job_id, transcriptId: event.transcript_id })
   }, [alignmentEvent, showToast])
   useQueueEventsSync(onQueueEvent)
   useBackendLostToast()
@@ -39,7 +41,7 @@ function Screens() {
   useBeforeCloseBridge()
   return (
     <>
-      <EditorScreen openRequest={opening} onAlignmentRequest={requestAlignment} />
+      <EditorScreen openRequest={opening} jobDone={jobDone} onAlignmentRequest={requestAlignment} />
       {alignment.dialog && <AlignmentDialog key={alignment.dialog.language} {...alignment.dialog} />}
     </>
   )

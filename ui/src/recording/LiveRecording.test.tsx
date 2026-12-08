@@ -47,7 +47,8 @@ test('the recording stands above the queue in the sidebar without its time or St
   await waitFor(() => expect(within(section()!).getByRole('img', { name: 'Recording' })).toBeTruthy())
   expect(within(section()!).getByText('Standup')).toBeTruthy()
   expect(within(section()!).queryByText(/\d:\d\d/)).toBeNull()
-  expect(within(section()!).queryByRole('button')).toBeNull()
+  // The row itself is the one button: it opens the recording's page.
+  expect(within(section()!).getAllByRole('button').map(button => button.textContent)).toEqual(['Standup'])
   act(() => control.stop())
   await waitFor(() => expect(section()).toBeNull())
   expect((await client.getQueue()).jobs.map(job => job.title)).toEqual(['Standup'])

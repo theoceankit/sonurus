@@ -1,7 +1,8 @@
 /* The height, padding and status slot of RecordingRow and QueueRow. */
 .liveRecordingRow {
-  composes: stateLayer from '../../styles/control.module.css';
+  composes: reset stateLayer from '../../styles/control.module.css';
   display: flex;
+  width: 100%;
   align-items: center;
   gap: var(--space-2);
   height: var(--size-control-md);
@@ -9,6 +10,19 @@
   border-radius: var(--radius-md);
   color: var(--color-text-primary);
   font: var(--font-body);
+  text-align: start;
+  user-select: none;
+  outline: none;
+}
+
+/* Rows sit next to each other, so the ring stays inside the row, as in QueueRow. */
+.liveRecordingRow:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus);
+  outline-offset: calc(var(--border-width-strong) * -1);
+}
+
+.selected {
+  background: var(--color-fill-pressed);
 }
 
 .status {

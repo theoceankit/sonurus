@@ -58,6 +58,9 @@ export type ElectronSettings = {
   inspectorWidth: number | null
   // The note in the centre and the transcript in the right panel, rather than the other way round.
   notesInCentre: boolean
+  // Rough text while a recording runs, by a small Whisper model on the CPU (Settings → Models).
+  liveTranscription: boolean
+  liveTranscriptionModel: string
 }
 
 // What a click on a notification asks the window to open.
