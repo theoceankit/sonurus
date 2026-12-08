@@ -1,7 +1,7 @@
 import type { GpuDownloadEvent } from '../gpu-events'
 import { fixtureSearch } from './search'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
-import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
+import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type TextFragment, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
 import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, PLANNING_CALL, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
@@ -548,11 +548,17 @@ export function createFixtureClient({
       phase: 'live',
       title: request.title,
       started_at: Date.now() / 1000,
+      job_id: crypto.randomUUID(),
+      // As the backend: a model not downloaded leaves the recording without live text.
+      live: !request.live_model ? null
+        : models.some(m => m.id === request.live_model && m.kind === 'whisper' && m.installed)
+          ? { state: 'on', error: null } : { state: 'model_missing', error: null },
       mic: { on: request.mic, device: request.mic_device ?? null, available: true },
       // As the backend: system audio not asked for can be turned on later only if there is any.
       system: { on: request.system, device: request.system_source ?? null, available: request.system || captureSources.length > 0 },
     }
     recordingJob = { title: request.title, whisperModel, language, diarize: request.diarize ?? true }
+    if (recording.live?.state === 'on') speakLive(recording.started_at ?? Date.now() / 1000)
     emit(queue.paused
       ? { ...queue, recording }
       : {
@@ -569,15 +575,42 @@ export function createFixtureClient({
   }
   let recordingJob: { title: string; whisperModel: string; language: string | null; diarize: boolean } | null = null
 
+  // As the light pass of the backend: a phrase of the planning call every couple of
+  // seconds, on the recording's time line, until the recording stops.
+  let liveTimer: ReturnType<typeof setInterval> | null = null
+  let liveText: TextFragment[] = []
+  const liveTexts = new Map<string, TextFragment[]>()
+  const speakLive = (startedAt: number) => {
+    liveText = []
+    let next = 0
+    liveTimer = setInterval(() => {
+      const segment = PLANNING_CALL.segments[next % PLANNING_CALL.segments.length]
+      const at = Math.max(0, Date.now() / 1000 - startedAt - 2)
+      const fragment = { start: at, end: at + 2, text: segment.text }
+      emit({ type: 'text_fragments', owner: { recording: true }, at: liveText.length, fragments: [fragment], reset: false })
+      liveText = [...liveText, fragment]
+      next += 1
+    }, 2400)
+  }
+  const stopSpeaking = () => {
+    if (liveTimer) clearInterval(liveTimer)
+    liveTimer = null
+  }
+
   const stopRecording = (): LiveRecording => {
     if (queue.recording?.phase !== 'live' || !recordingJob) throw new ApiError(409, 'No recording is in progress')
     const stopping: LiveRecording = { ...queue.recording, phase: 'stopping' }
     const { title, whisperModel, language, diarize } = recordingJob
+    const jobId = queue.recording.job_id
+    const text = queue.recording.live ? liveText : null
     recordingJob = null
+    stopSpeaking()
     emit({ ...queue, recording: stopping })
     setTimeout(() => {
+      if (text) liveTexts.set(jobId, text)
+      if (text?.length) emit({ type: 'text_fragments', owner: { recording: true }, at: 0, fragments: [], reset: true })
       const job: QueueJob = {
-        id: crypto.randomUUID(),
+        id: jobId,
         audio_path: `${RECORDINGS_DIR}/sonorus-rec-${crypto.randomUUID()}.wav`,
         title,
         whisper_model: whisperModel,
@@ -590,6 +623,7 @@ export function createFixtureClient({
         error_code: null,
         error_language: null,
         created_at: new Date().toISOString().slice(0, 19),
+        has_live_text: text !== null,
       }
       const resume = queue.paused_by_recording && queue.start_mode === 'auto'
       emit({ ...queue, jobs: [...queue.jobs, job], recording: null, paused_by_recording: false, paused: resume ? false : queue.paused })
@@ -644,6 +678,7 @@ export function createFixtureClient({
       error_code: null,
       error_language: null,
       created_at: new Date().toISOString().slice(0, 19),
+      has_live_text: false,
     }
     emit({ ...queue, jobs: [...queue.jobs, added] })
     return added
@@ -666,6 +701,10 @@ export function createFixtureClient({
       const found = transcript(id)
       if (noAudio) throw new ApiError(404, 'Audio file not found')
       return fixtureLevels(found.segments, stretch)
+    }),
+    getJobLiveText: jobId => answer(() => {
+      if (!queue.jobs.some(j => j.id === jobId)) throw new ApiError(404, 'Job not found')
+      return liveTexts.get(jobId) ?? []
     }),
     getJobWaveform: (_jobId, bars) => answer(() => {
       // Every job of the fixtures is a recording of the length of the planning call.
@@ -944,6 +983,7 @@ export function createFixtureClient({
         error_code: null,
         error_language: null,
         created_at: new Date().toISOString().slice(0, 19),
+        has_live_text: false,
       }
       emit({ ...queue, jobs: [...queue.jobs, job] })
       return job

@@ -274,6 +274,7 @@ export const QUEUE_JOB: QueueJob = {
   error_code: null,
   error_language: null,
   created_at: '2026-10-05T12:00:00',
+  has_live_text: false,
 }
 
 // What the job in the event scripts turns into.

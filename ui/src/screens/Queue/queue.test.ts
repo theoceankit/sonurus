@@ -12,18 +12,18 @@ describe('header', () => {
   test('queueStateLabel: running, paused, paused by a recording', () => {
     expect(queueStateLabel(queueSnapshot())).toBe('Running')
     expect(queueStateLabel(queueSnapshot({ paused: true }))).toBe('Paused')
-    expect(queueStateLabel(queueSnapshot({ paused: true, paused_by_recording: true, recording: { phase: 'live', title: 'Live', started_at: 0, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } } }))).toBe('Paused while recording')
+    expect(queueStateLabel(queueSnapshot({ paused: true, paused_by_recording: true, recording: { phase: 'live', title: 'Live', started_at: 0, job_id: 'rec-job', live: null, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } } }))).toBe('Paused while recording')
   })
 
   test('queueToggle: Pause queue while running, Resume queue while paused (also during a recording)', () => {
     expect(queueToggle(queueSnapshot())).toEqual({ action: 'pause', label: 'Pause queue', icon: 'pause' })
     expect(queueToggle(queueSnapshot({ paused: true }))).toEqual({ action: 'start', label: 'Resume queue', icon: 'play' })
-    expect(queueToggle(queueSnapshot({ paused: true, paused_by_recording: true, recording: { phase: 'live', title: 'Live', started_at: 0, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } } })).action).toBe('start')
+    expect(queueToggle(queueSnapshot({ paused: true, paused_by_recording: true, recording: { phase: 'live', title: 'Live', started_at: 0, job_id: 'rec-job', live: null, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } } })).action).toBe('start')
   })
 })
 
 describe('in the title bar', () => {
-  const LIVE = { phase: 'live' as const, title: 'Live', started_at: 0, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } }
+  const LIVE = { phase: 'live' as const, title: 'Live', started_at: 0, job_id: 'rec-job', live: null, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } }
   const jobs = [
     job({ id: 'a', title: 'Weekly sync', status: 'running' }),
     job({ id: 'b', title: 'Design review' }),
