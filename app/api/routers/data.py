@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 import app.config as config
 from app.api.dependencies import (
-    get_app_settings, get_live_recording_service, get_memory_service, get_storage_service, get_transcription_queue,
+    get_app_settings, get_calendar_service, get_live_recording_service, get_memory_service, get_storage_service, get_transcription_queue,
 )
 from app.api.schemas import DataResetResponse
 from app.services.app_settings import AppSettings
@@ -21,6 +21,7 @@ def reset_data(
     recording=Depends(get_live_recording_service),
     queue: TranscriptionQueue = Depends(get_transcription_queue),
     settings: AppSettings = Depends(get_app_settings),
+    calendars=Depends(get_calendar_service),
 ):
     # A running recording would drop a new file into the recordings dir.
     if recording.is_recording():
@@ -33,7 +34,7 @@ def reset_data(
         with queue.hold():
             queue.clear()
             service = DataResetService(storage, memory, [config.RECORDINGS_DIR, config.SPEAKER_PHOTOS_DIR],
-                                       settings)
+                                       settings, calendars)
             return DataResetResponse(**service.reset())
     except QueueBusy:
         raise HTTPException(status_code=409, detail="A transcription is in progress")

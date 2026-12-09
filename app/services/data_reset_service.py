@@ -1,5 +1,5 @@
-"""Full data reset — wipes transcripts, speakers, app-owned audio files and the
-backend's own settings."""
+"""Full data reset — wipes transcripts, speakers, app-owned audio files, the
+backend's own settings and the cache of calendar events (the calendars stay)."""
 import os
 import shutil
 from pathlib import Path
@@ -45,20 +45,26 @@ class DataResetService:
         memory: SpeakerMemoryService,
         file_dirs: list[Path],
         settings: AppSettings | None = None,
+        calendars=None,
     ):
         self.storage = storage
         self.settings = settings
+        self.calendars = calendars
         self.memory = memory
         self.file_dirs = [Path(d) for d in file_dirs]
 
     def reset(self) -> dict:
         """Delete all transcripts, all speakers (named ones too) and the
         contents of file_dirs; the backend's settings go back to their defaults
-        (the MCP server is off again). Schema/version tables are kept."""
+        (the MCP server is off again). The calendars stay, with their
+        addresses and files, but their events go until the next refresh.
+        Schema/version tables are kept."""
         transcripts = self.storage.clear()
         speakers = self.memory.clear()
         files = sum(clear_dir_contents(d) for d in self.file_dirs)
         if self.settings is not None:
             self.settings.clear()
+        if self.calendars is not None:
+            self.calendars.clear_cache()
         log.info(f"Data reset: {transcripts} transcripts, {speakers} speakers, {files} files removed")
         return {"transcripts": transcripts, "speakers": speakers, "files": files}

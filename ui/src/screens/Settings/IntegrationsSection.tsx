@@ -6,6 +6,7 @@ import { Reveal } from '../../components/Reveal/Reveal'
 import { SectionCard } from '../../components/SectionCard/SectionCard'
 import { toast } from '../../components/Toast/toast-store'
 import { Toggle } from '../../components/Toggle/Toggle'
+import { CalendarsCard } from './CalendarsCard'
 import styles from './Settings.module.css'
 
 const SWITCH = 'Let AI agents use Sonorus'
@@ -61,6 +62,7 @@ export function IntegrationsSection() {
           <CopyRow label="Command" value={CLAUDE_CODE_COMMAND} what="command" />
         </SectionCard>
       </Reveal>
+      <CalendarsCard />
     </>
   )
 }

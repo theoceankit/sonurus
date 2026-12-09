@@ -27,6 +27,13 @@ httpx==0.28.1
 mcp==2.3.0
 markdown-it-py==4.2.0
 
+# === Calendars ===
+# ICS feeds (app/services/calendar_feed.py). recurring-ical-events is LGPL-3.0+,
+# used unmodified as a separate package.
+icalendar==7.3.2
+recurring-ical-events==3.8.2
+x-wr-timezone==2.0.1
+
 # Xet fallback of model downloads (app/services/model_service.py). huggingface-hub
 # requires it only where platform_machine is lowercase "amd64"/"x86_64", which
 # Windows ("AMD64") is not, so it is listed here for every platform.

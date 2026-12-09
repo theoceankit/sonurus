@@ -19,6 +19,10 @@ RECORDINGS_DIR = DATA_DIR / "recordings"
 # Speaker photos, one file per photo; speaker_meta.photo holds the file name.
 SPEAKER_PHOTOS_DIR = DATA_DIR / "speaker_photos"
 
+# Copies of the .ics files calendars were added from (app/services/calendar_service.py);
+# a data reset keeps them, as it keeps the calendars.
+CALENDARS_DIR = DATA_DIR / "calendars"
+
 # Optional GPU download (packaged app on Linux / Windows, set by Electron):
 # its folder in the app's data dir and the manifest shipped with the build.
 # Unset (dev, macOS) → no download is offered.

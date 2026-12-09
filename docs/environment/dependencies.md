@@ -72,6 +72,14 @@ The same attribution is on the [Third-party components](../third-party-component
 | `pytorch-lightning` | 2.6.1 |
 | `pytorch-metric-learning` | 2.9.0 |
 
+### Calendars
+
+| Package | Version | Role |
+|---|---|---|
+| `icalendar` | 7.3.2 | Reads ICS feeds ([CalendarService](../services/CalendarService.md)) |
+| `recurring-ical-events` | 3.8.2 | Expands recurring events: RRULE, RDATE, EXDATE and moved instances |
+| `x-wr-timezone` | 2.0.1 | The calendar time zone of Google feeds (`X-WR-TIMEZONE`) |
+
 ---
 
 ## System Requirements
@@ -97,5 +105,7 @@ On CPU, Whisper runs with `int8` quantization. On CUDA — `int8_float16`.
 | PyAnnote (code) | MIT | No restrictions |
 | PyAnnote (weights) | [pyannote/licensing](https://github.com/pyannote/pyannote-audio/blob/develop/LICENSE.txt) | HuggingFace registration required |
 | PyTorch | BSD-style | No restrictions |
+| icalendar | BSD-2-Clause | No restrictions |
+| recurring-ical-events, x-wr-timezone | LGPL-3.0-or-later | Shipped unmodified as separate Python packages, replaceable in the bundled interpreter |
 
 > **Distribution note:** PyAnnote weights cannot be redistributed directly — they must be downloaded per-user through HuggingFace Hub with an individual token. This is the key constraint for any offline distribution scenario.

@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, ipcMain, dialog, Menu, Notification, Tray, nativeImage, nativeTheme, session, clipboard, shell } = require('electron')
+const { app, BaseWindow, BrowserWindow, ipcMain, dialog, Menu, Notification, Tray, nativeImage, nativeTheme, net, safeStorage, session, clipboard, shell } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { execFile } = require('child_process')
@@ -19,6 +19,7 @@ const { uiEntry } = require('./ui-entry')
 const { fromPage, guardIpc } = require('./ipc-sender')
 const { windowChrome, themeSource, overlayDimmer } = require('./window-chrome')
 const { configureLog, log, rotateLog } = require('./log')
+const { createCalendars, MAX_FEED_BYTES } = require('./calendars')
 
 // Dev mode keeps its data apart from the packaged app (electron/backend-identity.js).
 // Must run before the app is ready: settings, the backend's data dir and logs follow it.
@@ -306,6 +307,48 @@ const runCommand = (cmd, args) => new Promise((resolve, reject) => {
   execFile(cmd, args, { timeout: 2000, windowsHide: true }, (err, stdout) => (err ? reject(err) : resolve(stdout)))
 })
 
+// Calendars (electron/calendars.js): main keeps the addresses and fetches them. A feed
+// may be large: its PUT gets longer than other requests to the backend.
+const calendars = createCalendars({
+  request: (method, route, body) => backendRequest(method, route, body === undefined ? 5000 : 60000, body),
+  fetch: (url, options) => net.fetch(url, options),
+  safeStorage,
+  statePath: getAppStatePath(),
+  log,
+  setInterval,
+  clearInterval,
+})
+
+// The text of an .ics file the user picks, or null when the dialog is cancelled.
+async function pickCalendarFile() {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWin, {
+    defaultPath: dialogFolder(getDialogStatePath()),
+    properties: ['openFile'],
+    filters: [{ name: 'Calendar', extensions: ['ics', 'ical', 'ifb', 'icalendar'] }],
+  })
+  if (canceled || !filePaths.length) return null
+  rememberDialogFolder(getDialogStatePath(), filePaths[0])
+  const file = filePaths[0]
+  if (fs.statSync(file).size > MAX_FEED_BYTES) return { error: 'The file is too large for a calendar' }
+  return { feed: fs.readFileSync(file, 'utf8'), name: path.basename(file, path.extname(file)) }
+}
+
+ipc.handle('calendar-add-url', (_e, address, name) => calendars.addUrl(address, name))
+ipc.handle('calendar-add-file', async () => {
+  const picked = await pickCalendarFile()
+  if (!picked) return { canceled: true }
+  if (picked.error) return { error: picked.error }
+  return calendars.addFile(picked.feed)
+})
+ipc.handle('calendar-replace-file', async (_e, id) => {
+  const picked = await pickCalendarFile()
+  if (!picked) return { canceled: true }
+  if (picked.error) return { error: picked.error }
+  return calendars.replaceFile(String(id), picked.feed)
+})
+ipc.handle('calendar-refresh', (_e, id) => calendars.refresh(typeof id === 'string' ? id : undefined))
+ipc.handle('calendar-remove', (_e, id) => calendars.remove(String(id)))
+
 // GPU acceleration applied or removed: the renderer asks once the backend
 // said it may restart (POST /gpu/restart → ready).
 ipc.handle('restart-backend', async () => {
@@ -355,6 +398,7 @@ app.whenReady().then(async () => {
     onDisconnect: () => setTrayRecording('unknown'),
   })
   if (await hasTray) createTray()
+  void calendars.start()
 })
 
 // A transcription finished or failed (electron/job-notices.js); a call may have started
@@ -562,6 +606,7 @@ app.on('before-quit', event => {
 let backendStopped = false
 app.on('will-quit', event => {
   backendEvents?.close()
+  calendars.stop()
   if (backendStopped) return
   event.preventDefault()
   backendStopped = true

@@ -275,6 +275,7 @@ Sends the current snapshot on connect, and the live recording's and the running 
 { "type": "text_fragments", "owner": { "recording": true }, "at": 12, "reset": false,
   "fragments": [ { "start": 41.0, "end": 44.6, "text": "…" },
                  { "start": 44.6, "end": 103.0, "text": "", "skipped": true } ] }   // the live recording's
+{ "type": "calendars_changed" }   // read GET /calendars again
 { "type": "heartbeat" }   // every 10 s while nothing changes — ignore
 ```
 
@@ -304,6 +305,8 @@ What changed in the app's data, whoever changed it, for the UI to follow ([AppEv
 `text_fragments` carries the running job's text before alignment and speakers, a chunk of up to 30 s at a time, without the chunks the no-speech check drops: the fragments from index `at` of its text. With `reset` they are its whole text (on connect), or an empty list when the job ends, paused or not. A fragment at an index the window already has came with the whole text: skip it. No snapshot follows a text event.
 
 `note_changed` comes after every write and delete of a note, through any route, the writer's own included: a writer knows its own by the version it got back. Mentions rewritten after a speaker is merged or deleted change no version and send nothing. Closing the socket changes nothing.
+
+`calendars_changed` comes after every change of a calendar or of its events ([Calendars](#calendars)), the background refreshes of Electron included.
 
 ---
 
@@ -1012,7 +1015,8 @@ Deletes all user data and returns the backend to an empty library:
 - the contents of `$SONORUS_DATA_DIR/recordings/` (live recordings and copies of imported files);
 - the contents of `$SONORUS_DATA_DIR/speaker_photos/` (speaker photos);
 - every job in the transcription queue;
-- the backend's own settings (`app_settings`, [AppSettings](../services/AppSettings.md)): the [MCP server](mcp.md) is off again.
+- the backend's own settings (`app_settings`, [AppSettings](../services/AppSettings.md)): the [MCP server](mcp.md) is off again;
+- the events of every calendar, with their refresh time and error ([Calendars](#calendars)). The calendars stay, with their addresses in Electron and the copies of their files; the app refreshes them right after.
 
 The API memory singleton is emptied too, including its pending dirty sets, so a later `save()` cannot write old speakers back. The schema and its version, `_meta`, the copy made before the first migration (`speaker_memory.db.before-migration`), downloaded models and `settings.json` are kept. The user's original imported files outside the data directory are never deleted; symlinks inside the cleared directories are removed as links without touching their targets.
 
@@ -1031,6 +1035,59 @@ Returns `409` while a transcription job is running (pause the queue first) or a 
 `{"enabled": false}` — whether the [MCP server](mcp.md) at `/mcp` answers, kept in `app_settings` (`mcp_enabled`); off on a new installation. `PUT` takes the same body and answers with the value kept; a body without a boolean is `422`. The change applies to the next request to `/mcp`, without a restart.
 
 `/mcp` itself is described on its own page, [MCP server](mcp.md); it is not in `/openapi.json`.
+
+---
+
+## Calendars
+
+Calendars the user added and the cache of their events ([CalendarService](../services/CalendarService.md)). The address of a calendar never reaches the backend: Electron keeps it, fetches the feed and sends it (`PUT /calendars/{id}/feed`), or says why it could not (`POST /calendars/{id}/failure`). Every change sends `calendars_changed` over [`WS /ws/events`](#ws-wsevents). An unknown `id` is `404`.
+
+### `GET /calendars`
+
+In the order they were added:
+
+```json
+[{ "id": "8f1c…", "kind": "url", "name": "Work", "refreshed_at": "2026-12-09T12:00:00+00:00", "error": null, "events": 41 }]
+```
+
+`name` is `""` until the feed gives one (`X-WR-CALNAME`) or the user names it. `refreshed_at` is the last refresh that read the feed, `null` before the first. `error` is why the last refresh failed, `null` if it did not; the events of the refresh before stay. `events` is how many are kept.
+
+### `POST /calendars`
+
+`{"kind": "url", "name": null}` adds a calendar of an address: it has no events until Electron sends its first feed. `{"kind": "file", "feed": "BEGIN:VCALENDAR…", "name": null}` adds one from the text of an `.ics` file: it is read at once and copied to `$SONORUS_DATA_DIR/calendars/<id>.ics`; a text that is no calendar is `422` and adds nothing. A `file` without `feed` or a `url` with one is `422`. Answers the calendar.
+
+### `PATCH /calendars/{id}`
+
+`{"name": "Team"}`: the calendar keeps this name over its feed's. A blank name is `422`.
+
+### `DELETE /calendars/{id}`
+
+The calendar, its events and the copy of its file. `204`.
+
+### `PUT /calendars/{id}/feed`
+
+`{"feed": "BEGIN:VCALENDAR…"}`: the text Electron fetched, or of the file chosen again (the copy is replaced). The calendar's events become those of the feed, `refreshed_at` is now and `error` is cleared. A text that is no calendar is `422`; the events stay and `error` says so.
+
+### `POST /calendars/{id}/failure`
+
+`{"error": "HTTP 404"}`: why Electron could not fetch the feed, without the address. The events stay; the error is kept, cut to 200 characters.
+
+### `POST /calendars/{id}/refresh`
+
+A calendar of a file: its copy is read again, so the window of events moves on. `422` when the copy is gone or broken (the error is kept). A calendar of an address is `409`: Electron refreshes it.
+
+### `GET /calendars/events?from=…&to=…`
+
+The events of every calendar that overlap `[from, to)`, in order of start. Both are ISO 8601 times with their offset (`2026-12-01T00:00:00Z`); one without is `422`.
+
+```json
+[{ "calendar_id": "8f1c…", "uid": "review@google.com", "title": "Design review",
+   "start": "2026-12-01T14:00:00+00:00", "end": "2026-12-01T15:00:00+00:00",
+   "organizer": { "name": "Anna Smith", "email": "anna@example.com" },
+   "attendees": [{ "name": "Anna Smith", "email": "anna@example.com" }, { "name": null, "email": "carl@example.com" }] }]
+```
+
+Each occurrence of a recurring event is a row of its own, with the same `uid`.
 
 ---
 

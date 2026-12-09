@@ -86,6 +86,17 @@ test('Delete all data asks first, deletes, says what went, and the library is em
   expect(await within(screen.getByRole('main', { name: 'Transcript' })).findByText(/To make a new transcription, press/)).toBeTruthy()
 })
 
+test('after Delete all data the calendars are read again, as they stay without their events', async () => {
+  const { bridge } = await setup()
+  const refreshCalendars = vi.fn(async () => {})
+  bridge.refreshCalendars = refreshCalendars
+  await openData()
+  await userEvent.click(within(settings()).getByRole('button', { name: 'Delete' }))
+  const confirm = await screen.findByRole('alertdialog', { name: 'Delete all data?' })
+  await userEvent.click(within(confirm).getByRole('button', { name: 'Delete everything' }))
+  await waitFor(() => expect(refreshCalendars).toHaveBeenCalledWith())
+})
+
 test('Delete all data is off while a transcription runs, and says why', async () => {
   const { client } = await setup()
   await act(async () => {

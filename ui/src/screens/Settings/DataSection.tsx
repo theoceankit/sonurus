@@ -29,7 +29,7 @@ const DELETE_ALL: ConfirmPrompt = {
   title: 'Delete all data?',
   body: 'All transcripts and their notes, all speakers and their voice profiles and the recordings made in Sonorus are deleted. '
     + 'This cannot be undone. Audio files you imported stay where they are; downloaded models and preferences are kept, '
-    + 'but the MCP server is turned off and Use GPU is turned back on.',
+    + 'but the MCP server is turned off and Use GPU is turned back on. Calendars stay and their events are read again.',
   confirmLabel: 'Delete everything',
 }
 
@@ -75,6 +75,8 @@ export function DataSection() {
     queries.removeQueries({ queryKey: queryKeys.notes })
     // The backend turns Use GPU back on with its other settings.
     void gpuFor(api).refresh()
+    // The calendars stay, without their events: read again at once.
+    void window.electronAPI.refreshCalendars().catch(() => {})
   }
 
   const deleteButton = <Button variant="danger" size="small" disabled={!!blocked} onClick={() => setStep({ prompt: DELETE_ALL, run: deleteAll })}>Delete</Button>

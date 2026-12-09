@@ -1,6 +1,6 @@
 import type {
   TextFragment,
-  AudioSource, DataResetSummary, GpuStatus, JobWaveform, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
+  AudioSource, Calendar, DataResetSummary, GpuStatus, JobWaveform, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
 } from './types'
 import type { GpuDownloadEvent, GpuRestartAnswer } from './gpu-events'
 import type { ModelDownloadEvent } from './model-download-events'
@@ -115,6 +115,12 @@ export interface ApiClient {
   // A data reset turns it off.
   getMcpEnabled(): Promise<boolean>
   setMcpEnabled(enabled: boolean): Promise<boolean>
+  // The calendars the user added, in that order. Adding, refreshing and removing go
+  // through Electron (window.electronAPI), which holds their addresses; a data reset
+  // clears their events and keeps them.
+  listCalendars(): Promise<Calendar[]>
+  // 422 for a blank name.
+  renameCalendar(id: string, name: string): Promise<Calendar>
   getSpeakerSample(speakerId: string, transcriptId?: number): Promise<SpeakerSample>
   // The recordings the speaker talks in, newest first.
   listSpeakerTranscripts(speakerId: string): Promise<SpeakerTranscript[]>

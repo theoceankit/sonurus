@@ -27,6 +27,7 @@ export const queryKeys = {
   handleSuggestion: (name: string, exclude?: string) => ['speakers', 'handle-suggestion', name, exclude],
   handleFormat: ['handleFormat'],
   mcpEnabled: ['mcpEnabled'],
+  calendars: ['calendars'],
   // Not under the transcript: edits never change the audio.
   waveform: (id: number, { bars, start, end }: WaveformStretch) => ['waveform', id, bars, start, end],
   queue: ['queue'],
@@ -155,6 +156,28 @@ export function useSetMcpEnabled() {
   return useMutation({
     mutationFn: (enabled: boolean) => api.setMcpEnabled(enabled),
     onSuccess: enabled => queries.setQueryData(queryKeys.mcpEnabled, enabled),
+  })
+}
+
+// The calendars the user added, read again whenever one changes (calendars_changed:
+// a refresh in the background, a change in another window) and after a reconnection.
+export function useCalendars() {
+  const api = useApi()
+  const queries = useQueryClient()
+  useEffect(() => api.subscribeAppEvents(event => {
+    if (event.type === 'calendars_changed' || event.type === 'connected') {
+      void queries.invalidateQueries({ queryKey: queryKeys.calendars })
+    }
+  }), [api, queries])
+  return useQuery({ queryKey: queryKeys.calendars, queryFn: () => api.listCalendars() })
+}
+
+export function useRenameCalendar() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => api.renameCalendar(id, name),
+    onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.calendars }),
   })
 }
 

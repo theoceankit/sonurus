@@ -30,6 +30,13 @@ httpx==0.28.1
 mcp==2.3.0
 markdown-it-py==4.2.0
 
+# === Calendars ===
+# ICS feeds (app/services/calendar_feed.py). recurring-ical-events is LGPL-3.0+,
+# used unmodified as a separate package.
+icalendar==7.3.2
+recurring-ical-events==3.8.2
+x-wr-timezone==2.0.1
+
 # === Dev / Testing ===
 pytest==9.0.3
 pytest-subtests==0.15.0

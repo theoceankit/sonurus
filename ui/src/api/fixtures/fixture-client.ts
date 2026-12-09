@@ -1,7 +1,7 @@
 import type { GpuDownloadEvent } from '../gpu-events'
 import { fixtureSearch } from './search'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
-import { effectiveSpeaker, UNASSIGNED, type AudioSource, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type TextFragment, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
+import { effectiveSpeaker, UNASSIGNED, type AudioSource, type Calendar, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type TextFragment, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
 import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, PLANNING_CALL, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
@@ -49,6 +49,8 @@ export type FixtureOptions = {
   overrides?: Partial<ApiClient>
   // The highlights of recordings by id, none by default. Their ids are kept.
   highlights?: Record<number, Highlight[]>
+  // The calendars the user added, none by default.
+  calendars?: Calendar[]
 }
 
 export type FixtureClient = ApiClient & {
@@ -60,6 +62,8 @@ export type FixtureClient = ApiClient & {
   // note_changed unless unheard, as while the socket is down. Returns the new version,
   // null for a deleted note.
   writeNoteElsewhere(transcriptId: number, content: NoteDocument | null, options?: { writer?: NoteWriter; unheard?: boolean }): number | null
+  // The calendars as Electron or a background refresh leave them, with calendars_changed.
+  setCalendars(calendars: Calendar[]): void
 }
 
 const EDITOR_WRITER: NoteWriter = { kind: 'editor', name: null }
@@ -130,8 +134,9 @@ const readAsDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 export function createFixtureClient({
   scenario = 'default', board = 'review', noAudio = false, noModels = false, installedModels, brokenInstall = false,
   downloadStepMs = 400, downloadFails = false, gpu: gpuStatus = {}, captureSources = FIXTURE_CAPTURE_SOURCES, micInputs = FIXTURE_MIC_INPUTS, micWatch = { available: true, names: true }, overrides = {},
-  highlights: givenHighlights = {},
+  highlights: givenHighlights = {}, calendars: givenCalendars = [],
 }: FixtureOptions = {}): FixtureClient {
+  let calendars = structuredClone(givenCalendars)
   const audioUrls = new Map<number, string>()
   const models = fixtureModels(noModels ? [] : installedModels, { brokenInstall })
   // The first download makes the models folder; deleting the models leaves it.
@@ -829,6 +834,15 @@ export function createFixtureClient({
       handleFormat = format
       return handleFormat
     }),
+    listCalendars: () => answer(() => calendars),
+    renameCalendar: (id, name) => answer(() => {
+      const found = calendars.find(c => c.id === id)
+      if (!found) throw new ApiError(404, 'No such calendar')
+      if (!name.trim()) throw new ApiError(422, 'A calendar needs a name')
+      found.name = name.trim()
+      tellApp({ type: 'calendars_changed' })
+      return found
+    }),
     getMcpEnabled: () => answer(() => mcpEnabled),
     setMcpEnabled: enabled => answer(() => {
       mcpEnabled = enabled
@@ -880,6 +894,8 @@ export function createFixtureClient({
       data.candidates = {}
       mcpEnabled = false
       setUseGpu(true)
+      calendars = calendars.map(c => ({ ...c, events: 0, refreshed_at: null, error: null }))
+      if (calendars.length) tellApp({ type: 'calendars_changed' })
       return summary
     }),
     getGpuStatus: () => answer(() => gpu),
@@ -1098,6 +1114,10 @@ export function createFixtureClient({
   return {
     ...client,
     ...overrides,
+    setCalendars: next => {
+      calendars = structuredClone(next)
+      tellApp({ type: 'calendars_changed' })
+    },
     writeNoteElsewhere: (id, content, { writer = AGENT_WRITER, unheard = false } = {}) => (
       writeNote(id, content, undefined, writer, !unheard)?.version ?? null
     ),

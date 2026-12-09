@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 6
+LATEST = 7
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -440,6 +440,40 @@ def _step_6(conn) -> None:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
 
+def _step_7(conn) -> None:
+    """Calendars and the cache of their events (app/services/calendar_service.py).
+    kind is 'url' (Electron keeps the address, encrypted, and fetches it; the
+    database never holds it) or 'file' (a copy in calendars/<id>.ics). name ''
+    takes the feed's own name at the next refresh. refreshed_at and error are
+    of the last refresh. Events: one row per occurrence, times in UTC ISO 8601,
+    organizer JSON {name, email}, attendees JSON [{name, email}]; a refresh
+    replaces a calendar's events whole."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS calendars (
+            id           TEXT PRIMARY KEY,
+            kind         TEXT NOT NULL,
+            name         TEXT NOT NULL,
+            position     INTEGER NOT NULL,
+            added_at     TEXT NOT NULL,
+            refreshed_at TEXT,
+            error        TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS calendar_events (
+            calendar_id TEXT NOT NULL REFERENCES calendars(id),
+            uid         TEXT NOT NULL,
+            start       TEXT NOT NULL,
+            end         TEXT NOT NULL,
+            title       TEXT NOT NULL,
+            organizer   TEXT,
+            attendees   TEXT NOT NULL,
+            PRIMARY KEY (calendar_id, uid, start)
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_calendar_events_start ON calendar_events(start)")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -452,4 +486,5 @@ STEPS = {
     4: _step_4,
     5: _step_5,
     6: _step_6,
+    7: _step_7,
 }
