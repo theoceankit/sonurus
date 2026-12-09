@@ -11,6 +11,13 @@ test('a finished job is ready, and Open opens its recording', () => {
   expect(open).toHaveBeenCalledWith(18)
 })
 
+test('a finished job the centre follows has no toast: its transcript is open already', () => {
+  const event = { type: 'job_done', job_id: 'j', title: 'Weekly sync', transcript_id: 18 } as const
+  expect(queueEventToast(event, vi.fn(), 'j')).toBeNull()
+  expect(queueEventToast(event, vi.fn(), 'other')?.message).toBe('"Weekly sync" is ready')
+  expect(queueEventToast(event, vi.fn(), null)?.message).toBe('"Weekly sync" is ready')
+})
+
 test('a failed job is an error, unless the Alignment model dialog takes it', () => {
   const failed = (error_code: string | null) => queueEventToast({
     type: 'job_failed', job_id: 'j', title: 'Weekly sync', error: 'x', error_code, error_language: 'pt',

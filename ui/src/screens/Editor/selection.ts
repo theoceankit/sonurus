@@ -9,8 +9,8 @@ export interface Selection {
   // A job picked in the queue takes the centre; the recording comes back when it goes.
   // The page of a live recording is the job it becomes, by the id it has from its start.
   jobId: string | null
-  // The live recording's job whose page the user opened and stays on: it opens its
-  // transcript when done. Any other way out of it lets it go.
+  // The job whose page the user opened and stays on, picked in the queue or the live
+  // recording's: it opens its transcript when done. Any other way out of it lets it go.
   follow: string | null
   // The user closed the recording: none opens by itself until they open one. A job
   // shown since goes back to nothing.
@@ -53,7 +53,7 @@ export function selectionReducer(state: Selection, action: SelectionAction): Sel
     case 'pick':
       return state.recordingId !== null || state.closed ? state : { ...state, recordingId: action.id, history: fill(state.history, action.id) }
     case 'showJob':
-      return { ...state, jobId: action.id, follow: null }
+      return { ...state, jobId: action.id, follow: action.id }
     case 'showRecording':
       return { ...state, jobId: action.jobId, follow: action.jobId }
     case 'jobDone':
