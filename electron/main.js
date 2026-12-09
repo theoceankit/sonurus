@@ -8,6 +8,7 @@ const { dialogFolder, rememberDialogFolder } = require('./dialog-folder')
 const { saveAudioExport, saveExport } = require('./export-file')
 const { showModelsFolder } = require('./models-folder')
 const { openLink, openThirdPartyComponents } = require('./links')
+const { openPrivacySettings, privacySettingsUrl } = require('./privacy-settings')
 const { askWindowToFinish } = require('./window-closing')
 const { closeAction, confirmQuit, rememberTrayHint, trayAvailable, trayHintShown, trayIcon, trayMenu, trayRecordingState } = require('./tray')
 const { watchTaskbarTheme, WM_SETTINGCHANGE } = require('./taskbar-theme')
@@ -294,6 +295,10 @@ ipc.handle('save-audio-export', (event, request) => {
 // Ctrl/⌘+click on a link in a note.
 ipc.handle('open-link', (_e, address) => openLink(address, { openExternal: url => shell.openExternal(url) }))
 ipc.handle('open-third-party-components', () => openThirdPartyComponents({ openExternal: url => shell.openExternal(url) }))
+// Open System Settings in a toast about a capture permission: the page names the kind only.
+ipc.handle('can-open-privacy-settings', (_e, kind) => privacySettingsUrl(process.platform, kind) !== null)
+ipc.handle('open-privacy-settings', (_e, kind) =>
+  openPrivacySettings(kind, { platform: process.platform, openExternal: url => shell.openExternal(url) }))
 
 ipc.handle('show-models-folder', () => showModelsFolder({ openPath: p => shell.openPath(p) }))
 

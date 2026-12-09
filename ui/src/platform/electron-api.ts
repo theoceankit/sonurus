@@ -79,6 +79,9 @@ export type MicApp = { id: string; name: string }
 
 export type ThemeSource = 'system' | 'light' | 'dark'
 
+// Where a capture permission is given: the microphone, or system audio (macOS).
+export type PrivacySettingsKind = 'microphone' | 'system-audio'
+
 // The last notification the system did not show, and its error (electron/notifications.js).
 export type NotificationRefusal = { title: string; error: string }
 
@@ -115,6 +118,10 @@ export type ElectronAPI = {
   openLink: (address: string) => Promise<boolean>
   // The documentation page of the authors and licences of what the app ships, in the browser.
   openThirdPartyComponents: () => Promise<void>
+  // Whether this OS has a settings page where the permission of kind is given.
+  canOpenPrivacySettings: (kind: PrivacySettingsKind) => Promise<boolean>
+  // That page, in the system's settings: true once handed over, false where there is none.
+  openPrivacySettings: (kind: PrivacySettingsKind) => Promise<boolean>
   // Called before the window closes or the app quits, and waited for: saves what
   // still waits. Returns what stops listening.
   onWindowClosing: (callback: () => Promise<void>) => () => void
