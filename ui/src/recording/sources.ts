@@ -1,6 +1,7 @@
-import type { AudioSource } from '../api/types'
+import { ApiError } from '../api/client'
+import type { AudioSource, RefusalCode } from '../api/types'
 import type { DeviceOption } from '../components/SourceToggle/SourceToggle'
-import type { ElectronSettings } from '../platform/electron-api'
+import type { ElectronSettings, PrivacySettingsKind } from '../platform/electron-api'
 
 // What a live recording takes, the two buttons of the New recording dialog.
 export type RecordingSources = { mic: boolean; system: boolean }
@@ -59,14 +60,16 @@ export function startBlockReason({ sources, systemAvailable, recording }: {
   return null
 }
 
-// The backend's reason a capture did not start; on macOS a refusal of the system says
-// where to allow it.
-export function captureStartError(platform: string, detail: string): string {
-  const message = detail || 'Failed to start system audio capture.'
-  if (platform === 'darwin' && /permission|denied|TCC/i.test(message)) {
-    return 'Sonorus may not record system audio. Allow it in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.'
-  }
-  return message
+// The codes of a microphone the system does not let record: refused, or its macOS
+// prompt left unanswered. The message already says where to allow it.
+const MIC_PERMISSION: ReadonlySet<RefusalCode> = new Set(['mic_permission_denied', 'mic_permission_unanswered'])
+
+// Why a capture did not start, as the backend says it, and the settings page to offer
+// with it: only by the code of the refusal, never by the words of the message.
+export function captureStartError(err: unknown): { message: string; settings: PrivacySettingsKind | null } {
+  const message = (err instanceof Error ? err.message : String(err)) || 'The capture did not start.'
+  const code = err instanceof ApiError ? err.code : null
+  return { message, settings: code !== null && MIC_PERMISSION.has(code) ? 'microphone' : null }
 }
 
 export function formatElapsed(seconds: number): string {

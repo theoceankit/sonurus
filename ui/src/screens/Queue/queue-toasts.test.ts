@@ -60,3 +60,10 @@ test('a recording whose system audio held nothing says where macOS allows it, as
   expect(toast?.type).toBeUndefined()
   expect(toast?.duration).toBeGreaterThan(6000)
 })
+
+test('the hint of silent system audio opens where it is allowed, on an OS that has the page', () => {
+  const action = { label: 'Open System Settings', onClick: () => {} }
+  const event = { type: 'recording_system_silent' as const, title: 'Standup' }
+  expect(queueEventToast(event, () => {}, null, action)?.action).toBe(action)
+  expect(queueEventToast(event, () => {}, null, null)?.action).toBeUndefined()
+})

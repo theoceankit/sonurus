@@ -3,7 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useApi } from '../api/ApiProvider'
 import { queryKeys, useQueue } from '../api/queries'
 import type { LiveRecording, LiveTranscriptionState, QueueSnapshot, RecordingSource, RecordingSourceChange, RecordingSourceKind } from '../api/types'
-import { toast } from '../components/Toast/toast-store'
+import { toast, type ToastOptions } from '../components/Toast/toast-store'
+import { PERMISSION_TOAST_MS, privacySettingsAction } from '../platform/privacy-settings'
 import { settingsStore } from '../platform/settings'
 import { captureStartError } from './sources'
 
@@ -56,6 +57,9 @@ type RecordingControl = RecordingState & {
   setSource: (kind: RecordingSourceKind, change: RecordingSourceChange) => void
   // The job of the last recording this window started, to open its page once it starts.
   startedHere: string | null
+  // A start with the microphone on macOS has taken a while: the system's prompt for
+  // the microphone is likely up, waiting for an answer.
+  micPrompt: boolean
 }
 
 const IDLE: RecordingState = { phase: 'idle', title: '', startedAt: null, jobId: null, live: null }
@@ -64,13 +68,29 @@ const NO_SOURCES: RecordingSources = { mic: OFF, system: OFF }
 const NAMES: Record<RecordingSourceKind, string> = { mic: 'microphone', system: 'system audio' }
 
 // Without a provider (a screen alone in a story or a test) nothing records.
-const RecordingContext = createContext<RecordingControl>({ ...IDLE, sources: NO_SOURCES, start: () => {}, stop: () => {}, setSource: () => {}, startedHere: null })
+const RecordingContext = createContext<RecordingControl>({ ...IDLE, sources: NO_SOURCES, start: () => {}, stop: () => {}, setSource: () => {}, startedHere: null, micPrompt: false })
 
 export const useRecording = () => useContext(RecordingContext)
 
 const platform = async () => (await window.electronAPI?.getPlatform?.().catch(() => '')) ?? ''
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+// How long a start with the microphone runs on macOS before the window says to answer
+// the system's prompt: an ordinary start takes well under a second.
+export const MIC_PROMPT_AFTER_MS = 2000
+export const MIC_PROMPT_HINT = 'Answer the macOS prompt to allow the microphone.'
+// The backend waits 2 minutes for the answer; the hint goes once the start ends.
+const MIC_PROMPT_HINT_MS = 130_000
+
+// A capture that did not start, as an error toast; one the system did not let record
+// has a button that opens where to allow it, and stays longer to reach it.
+async function captureErrorToast(lead: string, err: unknown): Promise<ToastOptions> {
+  const { message: reason, settings } = captureStartError(err)
+  const action = settings ? await privacySettingsAction(settings) : null
+  const shown: ToastOptions = { message: `${lead}: ${reason}`, type: 'error' }
+  return action ? { ...shown, action, duration: PERMISSION_TOAST_MS } : shown
+}
 
 const stateOf = (recording: LiveRecording): RecordingState => ({
   phase: recording.phase,
@@ -97,6 +117,17 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
   const [starting, setStarting] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
   const [startedHere, setStartedHere] = useState<string | null>(null)
+  const [micPrompt, setMicPrompt] = useState(false)
+  const promptTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const closePromptHint = useRef<(() => void) | null>(null)
+  const endPrompt = useCallback(() => {
+    if (promptTimer.current !== null) clearTimeout(promptTimer.current)
+    promptTimer.current = null
+    closePromptHint.current?.()
+    closePromptHint.current = null
+    setMicPrompt(false)
+  }, [])
+  useEffect(() => endPrompt, [endPrompt])
   // What the user asked of each source and the backend has not answered yet, shown over
   // the snapshot at once: starting a capture takes the backend up to half a second.
   const [wanted, setWanted] = useState<Partial<Record<RecordingSourceKind, RecordingSourceChange>>>({})
@@ -114,6 +145,10 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
     if (!live) setStopping(false)
     else setStarting(null)
   }, [live])
+  // The prompt is answered once the backend says the recording is live.
+  useEffect(() => {
+    if (live?.phase === 'live') endPrompt()
+  }, [live?.phase, endPrompt])
 
   // The answer of the backend is shown at once; the snapshot it also sends says the same.
   const show = useCallback((recording: LiveRecording) => {
@@ -128,6 +163,18 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
     if (phase.current !== 'idle') return
     phase.current = 'starting'
     setStarting(request.title)
+    // The page of the recording opens once it is live, so the hint is a toast too,
+    // there until the start ends.
+    if (request.mic) {
+      promptTimer.current = setTimeout(() => {
+        promptTimer.current = null
+        void platform().then(os => {
+          if (os !== 'darwin' || phase.current !== 'starting' || closePromptHint.current) return
+          setMicPrompt(true)
+          closePromptHint.current = toast({ message: MIC_PROMPT_HINT, duration: MIC_PROMPT_HINT_MS })
+        })
+      }, MIC_PROMPT_AFTER_MS)
+    }
     // Live text as Settings say, at the time of the start.
     const settings = settingsStore().current()
     api.startRecording({
@@ -142,15 +189,17 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
       live_model: settings?.liveTranscription ? settings.liveTranscriptionModel : null,
     }).then(
       recording => {
+        endPrompt()
         show(recording)
         setStartedHere(recording.job_id)
       },
       async err => {
+        endPrompt()
         setStarting(null)
-        toast({ message: `Could not start recording: ${captureStartError(await platform(), message(err))}`, type: 'error' })
+        toast(await captureErrorToast('Could not start recording', err))
       },
     )
-  }, [api, show])
+  }, [api, show, endPrompt])
 
   const stop = useCallback(() => {
     if (phase.current !== 'live') return
@@ -195,7 +244,7 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
         // The snapshot the backend sent says how the source was left.
         void queries.invalidateQueries({ queryKey: queryKeys.queue })
         const what = change.on ? 'turn on' : 'device' in change ? 'switch' : 'change'
-        toast({ message: `Could not ${what} the ${NAMES[kind]}: ${message(err)}`, type: 'error' })
+        void captureErrorToast(`Could not ${what} the ${NAMES[kind]}`, err).then(toast)
       },
     )
   }, [api, show, queries, want])
@@ -226,8 +275,8 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
     return { mic: view(mic, wanted.mic), system: view(system, wanted.system) }
   }, [mic, system, wanted])
 
-  const control = useMemo(() => ({ ...state, sources, start, stop, setSource, startedHere }),
-    [state.phase, state.title, state.startedAt, state.jobId, state.live, sources, start, stop, setSource, startedHere])
+  const control = useMemo(() => ({ ...state, sources, start, stop, setSource, startedHere, micPrompt }),
+    [state.phase, state.title, state.startedAt, state.jobId, state.live, sources, start, stop, setSource, startedHere, micPrompt])
   return <RecordingContext.Provider value={control}>{children}</RecordingContext.Provider>
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { ApiError } from '../api/client'
 import {
   BOTH_OFF, DEFAULT_MIC, captureStartError, formatElapsed, micOptions, pickDevice, sourceSetting, sourcesOf, startBlockReason, systemOptions,
 } from './sources'
@@ -62,13 +63,17 @@ describe('why Start recording is off', () => {
   })
 })
 
-test('a capture macOS refused says where to allow system audio recording', () => {
-  expect(captureStartError('darwin', 'sonorus-capture failed to start: ERROR: could not start the capture device (permission denied)'))
-    .toBe('Sonorus may not record system audio. Allow it in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.')
-  expect(captureStartError('darwin', 'sonorus-capture failed to start: ERROR: could not create the audio tap (status -50)'))
-    .toBe('sonorus-capture failed to start: ERROR: could not create the audio tap (status -50)')
-  expect(captureStartError('linux', 'parec is not installed')).toBe('parec is not installed')
-  expect(captureStartError('linux', '')).toBe('Failed to start system audio capture.')
+test('a microphone the system does not let record names its settings, by the code alone', () => {
+  const denied = new ApiError(400, 'Sonorus may not use the microphone.', 'mic_permission_denied')
+  expect(captureStartError(denied)).toEqual({ message: 'Sonorus may not use the microphone.', settings: 'microphone' })
+  const unanswered = new ApiError(400, 'macOS is still waiting for your answer.', 'mic_permission_unanswered')
+  expect(captureStartError(unanswered)).toEqual({ message: 'macOS is still waiting for your answer.', settings: 'microphone' })
+  // The words of a message say nothing of a permission: it is shown as it is.
+  const words = 'sonorus-capture failed to start: ERROR: could not start the capture device (permission denied)'
+  expect(captureStartError(new ApiError(400, words))).toEqual({ message: words, settings: null })
+  expect(captureStartError(new ApiError(400, 'Turn on a source.', 'whisper_model_missing')).settings).toBeNull()
+  expect(captureStartError(new Error('parec is not installed'))).toEqual({ message: 'parec is not installed', settings: null })
+  expect(captureStartError(new ApiError(400, ''))).toEqual({ message: 'The capture did not start.', settings: null })
 })
 
 test('elapsed time: minutes and seconds, hours after an hour', () => {
