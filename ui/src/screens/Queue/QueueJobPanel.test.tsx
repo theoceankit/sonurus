@@ -83,6 +83,18 @@ test('a waiting job has neither time nor text', async () => {
   expect(screen.queryByRole('button', { name: 'Speaker not known yet' })).toBeNull()
 })
 
+test('a recorded job is dated by when the recording started', async () => {
+  // Local times, so the date shown does not depend on the machine's zone.
+  const started = new Date(2026, 10, 3, 9, 15).toISOString()
+  await setup(queueSnapshot({ jobs: [{ ...QUEUE_JOB, started_at: started, ended_at: new Date(2026, 10, 3, 10, 0).toISOString() }] }))
+  expect(screen.getByText('3 Nov 2026, 09:15')).toBeTruthy()
+})
+
+test('an imported job is dated by when it was added', async () => {
+  await setup(queueSnapshot({ jobs: [QUEUE_JOB] }))
+  expect(screen.getByText('5 Oct 2026, 12:00')).toBeTruthy()
+})
+
 // What a live recording made of itself while it recorded, kept with its job.
 const LIVE = [{ start: 0, end: 28, text: 'Live: okay, let us start.' }, { start: 30, end: 58, text: 'Live: fine by me.' }]
 const withLive = (snapshot: QueueSnapshot) => ({ ...snapshot, jobs: snapshot.jobs.map(job => ({ ...job, has_live_text: true })) })

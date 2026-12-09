@@ -602,6 +602,7 @@ export function createFixtureClient({
     const stopping: LiveRecording = { ...queue.recording, phase: 'stopping' }
     const { title, whisperModel, language, diarize } = recordingJob
     const jobId = queue.recording.job_id
+    const startedAt = queue.recording.started_at
     const text = queue.recording.live ? liveText : null
     recordingJob = null
     stopSpeaking()
@@ -623,6 +624,9 @@ export function createFixtureClient({
         error_code: null,
         error_language: null,
         created_at: new Date().toISOString().slice(0, 19),
+        // As the backend: when the recording started and was stopped.
+        started_at: startedAt === null ? null : new Date(startedAt * 1000).toISOString(),
+        ended_at: new Date().toISOString(),
         has_live_text: text !== null,
       }
       const resume = queue.paused_by_recording && queue.start_mode === 'auto'
@@ -678,6 +682,8 @@ export function createFixtureClient({
       error_code: null,
       error_language: null,
       created_at: new Date().toISOString().slice(0, 19),
+      started_at: null,
+      ended_at: null,
       has_live_text: false,
     }
     emit({ ...queue, jobs: [...queue.jobs, added] })
@@ -983,6 +989,8 @@ export function createFixtureClient({
         error_code: null,
         error_language: null,
         created_at: new Date().toISOString().slice(0, 19),
+        started_at: null,
+        ended_at: null,
         has_live_text: false,
       }
       emit({ ...queue, jobs: [...queue.jobs, job] })

@@ -22,7 +22,7 @@ def test_add_returns_a_waiting_job_with_all_fields(store):
     job = _add(store, "a", language="ru")
     assert set(job) == {"id", "audio_path", "title", "whisper_model", "language", "diarize", "status",
                         "error", "error_code", "error_language", "created_at", "kind", "transcript_id",
-                        "has_live_text"}
+                        "started_at", "ended_at", "has_live_text"}
     assert job["status"] == "waiting"
     assert job["kind"] == "transcribe" and job["transcript_id"] is None
     assert job["audio_path"] == "/rec/a.wav" and job["title"] == "a"
@@ -212,3 +212,20 @@ def test_the_live_text_survives_a_new_store(tmp_path):
     job = JobStore(db_path=path).add(audio_path="/rec/a.wav", title="a", whisper_model="small",
                                      language=None, live_text=LIVE)
     assert JobStore(db_path=path).live_text(job["id"]) == LIVE
+
+
+# ── When a live recording started and ended ─────────────────────────────────
+
+def test_a_job_keeps_when_its_recording_started_and_ended(tmp_path):
+    path = str(tmp_path / "db.sqlite")
+    job = JobStore(db_path=path).add(audio_path="/rec/a.wav", title="a", whisper_model="small", language=None,
+                                     started_at="2026-12-09T15:30:00+01:00", ended_at="2026-12-09T16:05:12+01:00")
+    assert (job["started_at"], job["ended_at"]) == ("2026-12-09T15:30:00+01:00", "2026-12-09T16:05:12+01:00")
+    # It survives a restart of the backend.
+    again = JobStore(db_path=path).get(job["id"])
+    assert (again["started_at"], again["ended_at"]) == ("2026-12-09T15:30:00+01:00", "2026-12-09T16:05:12+01:00")
+
+
+def test_an_imported_job_has_no_recording_time(store):
+    job = _add(store, "a")
+    assert job["started_at"] is None and job["ended_at"] is None

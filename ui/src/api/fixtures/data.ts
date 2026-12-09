@@ -99,6 +99,8 @@ export const weeklySync = (segments: Segment[] = weeklySyncSegments): Transcript
   audio_path: '/fixtures/weekly-product-sync.wav',
   language: 'en',
   diarized: true,
+  started_at: null,
+  ended_at: null,
   status: 'done',
   title: 'Weekly product sync',
   segments,
@@ -123,6 +125,8 @@ export const designReview = (): Transcript => ({
   audio_path: '/fixtures/design-review.wav',
   language: 'en',
   diarized: true,
+  started_at: null,
+  ended_at: null,
   status: 'done',
   title: 'Design review',
   segments: designReviewSegments,
@@ -274,6 +278,8 @@ export const QUEUE_JOB: QueueJob = {
   error_code: null,
   error_language: null,
   created_at: '2026-10-05T12:00:00',
+  started_at: null,
+  ended_at: null,
   has_live_text: false,
 }
 
@@ -287,6 +293,8 @@ export const PLANNING_CALL: Transcript = {
   audio_path: QUEUE_JOB.audio_path,
   language: 'en',
   diarized: true,
+  started_at: null,
+  ended_at: null,
   status: 'done',
   title: 'Planning call',
   segments: [

@@ -142,11 +142,13 @@ Transcription jobs are persisted in the database and run one at a time by the qu
   "error_code": null,             // see Job error codes below, or null
   "error_language": null,         // the language of language_not_supported or alignment_model_missing
   "created_at": "2026-09-28T13:00:17.512300",
+  "started_at": null,             // a live recording's job: when it started, local time with offset
+  "ended_at": null,               // ... and when it was stopped
   "has_live_text": false          // a live recording's job with text of its light pass
 }
 ```
 
-A finished job leaves the queue (it is a transcript now, see `job_done` below). A live recording's job has the `id` the recording got at its start (`job_id` of the snapshot's `recording`) and, if the recording had a light pass, `has_live_text` ([`GET /queue/jobs/{id}/live-text`](#get-queuejobsidlive-text)). A failed job moves to the end of the queue and is skipped until it is retried.
+A finished job leaves the queue (it is a transcript now, see `job_done` below). A live recording's job has the `id` the recording got at its start (`job_id` of the snapshot's `recording`), when it started and was stopped (`started_at`, `ended_at`, kept by its transcript; `null` for every other job) and, if the recording had a light pass, `has_live_text` ([`GET /queue/jobs/{id}/live-text`](#get-queuejobsidlive-text)). A failed job moves to the end of the queue and is skipped until it is retried.
 
 `kind` says what the job does. `transcribe` makes a new recording. The other two work on the finished recording `transcript_id` and replace its segments when done, keeping its id, title and note ([`POST /transcripts/{id}/transcribe-again`](#post-transcriptsidtranscribe-again), [`POST /transcripts/{id}/identify-speakers`](#post-transcriptsididentify-speakers)); `job_done` then carries that id. A recording has one such job at most, and its `audio_path` is the recording's own file: deleting the job leaves it. `title` is the recording's title when the job was made. An `identify_speakers` job has an empty `whisper_model`: it runs no Whisper.
 
@@ -481,7 +483,7 @@ Holding the queue lasts 30 s from the last request: if the app stops asking (its
 
 ### `GET /transcripts`
 
-Returns all transcripts for the sidebar, newest first.
+Returns all transcripts for the sidebar, newest recording first.
 
 ```json
 [
@@ -489,6 +491,8 @@ Returns all transcripts for the sidebar, newest first.
     "id": 1,
     "title": "team_standup",
     "created_at": "2026-05-14T10:30:00",
+    "started_at": null,
+    "ended_at": null,
     "section": "Today",
     "status": "draft",
     "opened": false,
@@ -502,7 +506,7 @@ Returns all transcripts for the sidebar, newest first.
 ]
 ```
 
-`speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
+`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
 
 ### `GET /transcripts/{id}`
 
@@ -515,6 +519,9 @@ Full transcript with segments.
   "language": "en",
   "status": "draft",
   "title": "team_standup",
+  "diarized": true,
+  "started_at": null,
+  "ended_at": null,
   "segments": [
     {
       "start": 0.0, "end": 4.2, "text": "Good morning everyone.",
@@ -526,7 +533,7 @@ Full transcript with segments.
 }
 ```
 
-`speaker_resolved` is the segment's speaker, matched or corrected by the user, always a UUID4 string (a diarization speaker with too little speech for a voice profile still gets its own UUID). Display names are resolved separately via `GET /speakers`.
+`started_at` and `ended_at` are as in `GET /transcripts`. `speaker_resolved` is the segment's speaker, matched or corrected by the user, always a UUID4 string (a diarization speaker with too little speech for a voice profile still gets its own UUID). Display names are resolved separately via `GET /speakers`.
 
 `unassigned: true` marks a segment whose speaker was deleted (`DELETE /speakers/{id}`): `speaker_resolved` is `null` and its effective speaker is the pseudo-id `UNASSIGNED`, not `speaker_raw`. Assigning a speaker to it (single or bulk) clears the flag.
 
@@ -808,7 +815,7 @@ Recordings found by the text of their segments, their title (the audio file's na
 |---|---|
 | `q` | The query, required. See below. |
 | `speaker` | The handle of a named speaker, with or without `@`, in any case: only their segments, and titles and notes only of recordings they speak in. |
-| `from`, `to` | `YYYY-MM-DD`, inclusive, compared with the local date of `created_at` (the time the transcript was saved). |
+| `from`, `to` | `YYYY-MM-DD`, inclusive, compared with the local date of the recording's `created_at` (when a live recording started, otherwise when its transcript was saved). |
 | `recording_id` | Only this recording; `offset` then pages through its hits instead of through recordings. |
 | `limit` | Recordings per page, 1–100, default 20. |
 | `offset` | Recordings to skip (hits to skip with `recording_id`), default 0. |
@@ -873,7 +880,7 @@ Returns **every** speaker: those with a voice profile (`speaker_embeddings`), a 
 
 `photo` is the file name of the speaker's photo, `null` without one; only a named speaker has a photo. It changes with every upload, so `GET /speakers/{id}/photo?v=<photo>` is a new address for a new photo. See [Speaker photos](#speaker-photos).
 
-`segments`, `transcripts`, `duration_sec` (sum of segment lengths) and `last_seen` (`created_at` of the newest transcript) count segments whose `speaker_id` is this speaker; unassigned segments are not counted. The editor keeps only the named rows (`buildKnownMap`, `namedSpeakers` in `utils.js`).
+`segments`, `transcripts`, `duration_sec` (sum of segment lengths) and `last_seen` (`created_at` of the newest recording, as in `GET /transcripts`) count segments whose `speaker_id` is this speaker; unassigned segments are not counted. The editor keeps only the named rows (`buildKnownMap`, `namedSpeakers` in `utils.js`).
 
 ### `POST /speakers`
 
@@ -984,7 +991,7 @@ Chosen by `pick_voice_sample()` (`app/services/voice_sample.py`): only segments 
 
 ### `GET /speakers/{id}/transcripts`
 
-Transcripts in which the speaker has segments, newest first. `has_audio` is false when the recording's audio file is gone, so a sample from it cannot play. `404` for an unknown speaker.
+Transcripts in which the speaker has segments, newest recording first (`created_at` as in `GET /transcripts`). `has_audio` is false when the recording's audio file is gone, so a sample from it cannot play. `404` for an unknown speaker.
 
 ```json
 [

@@ -74,6 +74,8 @@ export const longRecording = (): Transcript => ({
   audio_path: '/fixtures/long-recording.wav',
   language: 'en',
   diarized: true,
+  started_at: null,
+  ended_at: null,
   status: 'done',
   title: LONG_RECORDING_ITEM.title,
   segments: longSegments(),

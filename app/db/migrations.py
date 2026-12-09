@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 5
+LATEST = 6
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -428,6 +428,18 @@ def _step_5(conn) -> None:
         conn.execute("ALTER TABLE transcription_jobs ADD COLUMN live_text TEXT")
 
 
+def _step_6(conn) -> None:
+    """When a live recording started and ended, as local time with its UTC
+    offset (2026-12-09T15:30:00+01:00): on the job it became, so the times
+    outlive a restart before it runs, and on its transcript. NULL for an
+    import and for every recording made before this step."""
+    for table in ("transcriptions", "transcription_jobs"):
+        columns = _columns(conn, table)
+        for column in ("started_at", "ended_at"):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -439,4 +451,5 @@ STEPS = {
     3: _step_3,
     4: _step_4,
     5: _step_5,
+    6: _step_6,
 }

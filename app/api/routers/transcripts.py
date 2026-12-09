@@ -136,6 +136,8 @@ def list_transcripts(storage: TranscriptStorageService = Depends(get_storage_ser
             id=row["id"],
             title=row["title"],
             created_at=row["created_at"],
+            started_at=row["started_at"],
+            ended_at=row["ended_at"],
             status=row["status"],
             opened=row["opened"],
             has_note=row["has_note"],
@@ -159,6 +161,7 @@ def get_transcript(
         t = storage.load(transcript_id, with_embeddings=False)
     except ValueError:
         raise HTTPException(status_code=404, detail="Transcript not found")
+    meta = storage.recording_meta(transcript_id) or {}
     return TranscriptResponse(
         id=t.db_id,
         audio_path=t.audio_path,
@@ -166,6 +169,8 @@ def get_transcript(
         status=t.status,
         title=t.title,
         diarized=t.diarized,
+        started_at=meta.get("started_at"),
+        ended_at=meta.get("ended_at"),
         segments=[
             SegmentResponse(
                 start=s.start,

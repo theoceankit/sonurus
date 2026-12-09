@@ -265,6 +265,41 @@ def test_steps_run_in_order_from_the_version_found(fresh, monkeypatch):
     assert _version(fresh) == LATEST + 2
 
 
+# ── Step 6: when a live recording started and ended ─────────────────────────
+
+def _columns(path, table) -> set[str]:
+    with _connect(path) as conn:
+        return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def test_step_6_adds_the_recording_time_and_keeps_the_data(tmp_path, monkeypatch):
+    path = tmp_path / "v5.db"
+    monkeypatch.setattr(migrations, "LATEST", 5)
+    ensure_schema(str(path))
+    with _connect(path) as conn:
+        conn.execute("INSERT INTO transcriptions (audio_file, created_at, title) "
+                     "VALUES ('/rec/a.wav', '2026-12-01T10:00:00', 'a')")
+        conn.execute("INSERT INTO transcription_jobs (id, position, audio_path, title, whisper_model, created_at) "
+                     "VALUES ('j', 0, '/rec/b.wav', 'b', 'small', '2026-12-01T11:00:00')")
+    assert "started_at" not in _columns(path, "transcriptions")
+    monkeypatch.undo()
+
+    ensure_schema(str(path))
+    assert _version(path) >= 6
+    for table in ("transcriptions", "transcription_jobs"):
+        assert {"started_at", "ended_at"} <= _columns(path, table)
+    with _connect(path) as conn:
+        assert conn.execute("SELECT title, created_at, started_at, ended_at FROM transcriptions").fetchall() == [
+            ("a", "2026-12-01T10:00:00", None, None)]
+        assert conn.execute("SELECT title, started_at, ended_at FROM transcription_jobs").fetchall() == [
+            ("b", None, None)]
+
+
+def test_a_new_database_has_the_recording_time(fresh):
+    for table in ("transcriptions", "transcription_jobs"):
+        assert {"started_at", "ended_at"} <= _columns(fresh, table)
+
+
 def test_every_version_has_its_step():
     assert sorted(migrations.STEPS) == list(range(1, LATEST + 1))
 

@@ -33,6 +33,9 @@ def _seg(start, speaker, embedding, text="Hello there."):
     return Segment(start, start + 1.0, text, "SPEAKER_00", speaker_resolved=speaker, embedding=embedding)
 
 
+WEEKLY_STARTED, WEEKLY_ENDED = "2026-12-01T10:00:00+01:00", "2026-12-01T10:45:00+01:00"
+
+
 @pytest.fixture
 def db(tmp_path):
     return str(tmp_path / "sonorus.db")
@@ -53,7 +56,8 @@ def world(db, tmp_path):
     audio.write_bytes(b"RIFF")
     weekly = storage.save(Transcript(
         audio_path=str(audio), language="en", title="Weekly",
-        segments=[_seg(0.0, ANNA, E_ANNA), _seg(2.0, BORIS, E_BORIS), _seg(4.0, UNNAMED, E_UNNAMED)]))
+        segments=[_seg(0.0, ANNA, E_ANNA), _seg(2.0, BORIS, E_BORIS), _seg(4.0, UNNAMED, E_UNNAMED)]),
+        started_at=WEEKLY_STARTED, ended_at=WEEKLY_ENDED)
     other = storage.save(Transcript(
         audio_path=str(tmp_path / "other.wav"), language="en", title="Other",
         segments=[_seg(0.0, BORIS, 0.9 * E_BORIS + 0.1 * E_CARL), _seg(2.0, CARL, E_CARL)]))
@@ -137,6 +141,8 @@ def test_replace_keeps_the_recording_and_swaps_its_segments(world, db):
     assert storage.get_note(weekly) is not None
     after = storage.recording_meta(weekly)
     assert (after["created_at"], after["title"]) == (before["created_at"], before["title"])
+    # When the recording was made stays too.
+    assert (after["started_at"], after["ended_at"]) == (WEEKLY_STARTED, WEEKLY_ENDED)
     assert store.get(job["id"]) is None
     assert storage.speaker_matches(weekly) == {}
     with sqlite3.connect(db) as conn:
