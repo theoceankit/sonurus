@@ -8,6 +8,29 @@ All open issues in one place.
 
 ---
 
+### Recording does not start on macOS older than 26 (0.3.0–0.3.3)
+
+**Severity:** no live recording at all, neither system audio nor microphone. Fixed in 0.3.4.
+
+**Symptom:** starting a recording shows `Could not start recording: sonorus-capture failed to start: dyld[…]: Library not loaded: /usr/lib/swift/libswift_DarwinFoundation2.dylib … (built for macOS 26.0 which is newer than running OS)`.
+
+**Cause:** the capture helper of these releases was built without a deployment target on a macOS 26 build machine, so it requires macOS 26, although the app supports macOS 14.2 and newer.
+
+**Workaround:** update to 0.3.4. Or, with Xcode Command Line Tools and a checkout of the repository at the installed version, rebuild the helper for macOS 14.2 and sign it and the app again:
+
+```bash
+swiftc -O -target arm64-apple-macos14.2 native/macos/sonorus-capture/main.swift \
+  -framework AVFoundation -framework CoreAudio -framework Foundation -o /tmp/sonorus-capture
+H=/Applications/Sonorus.app/Contents/Resources/mac/sonorus-capture
+cp /tmp/sonorus-capture "$H"
+codesign --force --sign - --options runtime --entitlements build/entitlements.mac.plist "$H"
+codesign --force --sign - --options runtime --entitlements build/entitlements.mac.plist /Applications/Sonorus.app
+```
+
+The app's signature changes, so macOS may ask again for the Microphone and System Audio Recording permissions. An update of the app replaces the patched helper.
+
+---
+
 ### Recordings in a language without an alignment model are not transcribed
 
 **Severity:** the recording stays in the queue as failed; nothing is lost.

@@ -127,14 +127,16 @@ npm run build:capture
 
 The binary is gitignored. It must be rebuilt on each macOS development machine.
 
-The build command:
+`scripts/build-capture-mac.js` runs:
 ```bash
-swiftc -O native/macos/sonorus-capture/main.swift \
+swiftc -O -target arm64-apple-macos14.2 native/macos/sonorus-capture/main.swift \
   -framework AVFoundation \
   -framework CoreAudio \
   -framework Foundation \
   -o electron/resources/mac/sonorus-capture
 ```
+
+The target version comes from `build.mac.minimumSystemVersion` in `package.json`. Then the script checks with `vtool -show-build` that the binary's `minos` is not higher, and fails the build otherwise.
 
 ### Running standalone
 
