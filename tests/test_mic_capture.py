@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.services.audio_capture_service import AudioCaptureService
+from app.services.audio_capture_service import AudioCaptureService, CapturePermissionError
 
 _SVC = "app.services.audio_capture_service"
 
@@ -424,6 +424,7 @@ def test_windows_microphone_access_denied_says_where_to_allow_it(tmp_path, win_h
     svc = _win(tmp_path, win_helper)
     with pytest.raises(RuntimeError) as exc:
         svc.start_capture("denied", kind="mic")
+    assert getattr(exc.value, "code", None) == "mic_permission_denied"
     message = str(exc.value)
     assert "Privacy & security" in message and "Microphone" in message
     assert "sonorus-capture" not in message
@@ -521,22 +522,74 @@ def test_macos_microphone_access_denied_says_where_to_allow_it(tmp_path, macos):
          patch(f"{_SVC}.subprocess.Popen",
                side_effect=_helper_popen(b"", b"ERROR: microphone access denied\n")):
         svc = AudioCaptureService(capture_bin="/opt/sonorus-capture", recordings_dir=tmp_path)
-        with pytest.raises(RuntimeError) as exc:
+        with pytest.raises(CapturePermissionError) as exc:
             svc.start_capture(None, kind="mic")
+    assert exc.value.code == "mic_permission_denied"
     message = str(exc.value)
     assert "System Settings → Privacy & Security → Microphone" in message
     assert svc.has_active_jobs() is False
 
 
-def test_macos_microphone_gets_time_for_the_permission_prompt(tmp_path, macos):
-    """The first start waits for the user's answer to the system prompt."""
+def _lines(*lines, timeouts=None):
+    """_read_first_line answering these lines one by one (None: nothing in time)."""
+    queue = list(lines)
+
+    def _read(stream, timeout):
+        if timeouts is not None:
+            timeouts.append(timeout)
+        return queue.pop(0)
+    return _read
+
+
+def test_macos_microphone_waits_for_the_prompt_only_once_the_helper_asks(tmp_path, macos):
+    """READY within the usual time; ASKING (the system prompt is up) gives
+    the user time to answer it."""
     timeouts = []
     with patch(f"{_SVC}.subprocess.run", side_effect=_mac_list()), \
-         patch(f"{_SVC}.subprocess.Popen", side_effect=_helper_popen(b"READY\n")), \
-         patch(f"{_SVC}._read_first_line",
-               side_effect=lambda stream, timeout: timeouts.append(timeout) or "READY"):
+         patch(f"{_SVC}.subprocess.Popen", side_effect=_helper_popen(b"")), \
+         patch(f"{_SVC}._read_first_line", side_effect=_lines("ASKING", "READY", "READY", timeouts=timeouts)):
         svc = AudioCaptureService(capture_bin="/opt/sonorus-capture", recordings_dir=tmp_path)
-        svc.start_capture(None, kind="mic")
+        mic = svc.start_capture(None, kind="mic")
         svc.start_capture(None)
-    assert timeouts[0] >= 60
-    assert timeouts[1] == 5.0
+    assert timeouts[0] == 5.0
+    assert timeouts[1] >= 60
+    assert timeouts[2] == 5.0
+    assert svc.alive(mic)
+
+
+def test_macos_microphone_prompt_left_unanswered_says_so(tmp_path, macos):
+    with patch(f"{_SVC}.subprocess.run", side_effect=_mac_list()), \
+         patch(f"{_SVC}.subprocess.Popen", side_effect=_helper_popen(b"")), \
+         patch(f"{_SVC}._read_first_line", side_effect=_lines("ASKING", None)):
+        svc = AudioCaptureService(capture_bin="/opt/sonorus-capture", recordings_dir=tmp_path)
+        with pytest.raises(CapturePermissionError) as exc:
+            svc.start_capture(None, kind="mic")
+    assert exc.value.code == "mic_permission_unanswered"
+    assert str(exc.value) == ("macOS is still waiting for your answer to the microphone request. "
+                              "Allow Sonorus, then start the recording again.")
+    assert svc.has_active_jobs() is False
+    assert list(tmp_path.glob("sonorus-mic-*")) == []
+
+
+def test_macos_microphone_that_does_not_start_without_asking_is_a_plain_timeout(tmp_path, macos):
+    timeouts = []
+    with patch(f"{_SVC}.subprocess.run", side_effect=_mac_list()), \
+         patch(f"{_SVC}.subprocess.Popen", side_effect=_helper_popen(b"")), \
+         patch(f"{_SVC}._read_first_line", side_effect=_lines(None, timeouts=timeouts)):
+        svc = AudioCaptureService(capture_bin="/opt/sonorus-capture", recordings_dir=tmp_path)
+        with pytest.raises(RuntimeError) as exc:
+            svc.start_capture(None, kind="mic")
+    assert not isinstance(exc.value, CapturePermissionError)
+    assert "timed out starting" in str(exc.value)
+    assert timeouts == [5.0]
+
+
+def test_system_audio_asking_is_not_a_microphone_prompt(tmp_path, macos):
+    """Only the microphone waits for a prompt: an ASKING of a system capture
+    gets no more time."""
+    with patch(f"{_SVC}.subprocess.Popen", side_effect=_helper_popen(b"")), \
+         patch(f"{_SVC}._read_first_line", side_effect=_lines("ASKING")):
+        svc = AudioCaptureService(capture_bin="/opt/sonorus-capture", recordings_dir=tmp_path)
+        with pytest.raises(RuntimeError) as exc:
+            svc.start_capture(None)
+    assert not isinstance(exc.value, CapturePermissionError)

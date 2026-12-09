@@ -40,6 +40,8 @@ Each OS has a driver class in `audio_capture_service.py` behind one interface: `
 |---|---|
 | macOS helper missing | `sonorus-capture binary not found; run: npm run build:capture` |
 | macOS helper does not print `READY` within 5 s | `sonorus-capture timed out starting.` / `sonorus-capture failed to start: <stderr>` (e.g. `ERROR: could not create the audio tap (status …)`) |
+| macOS microphone: access refused | `CapturePermissionError`, code `mic_permission_denied`: `Sonorus may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.` |
+| macOS microphone: the helper printed `ASKING` and no `READY` within 120 s | `CapturePermissionError`, code `mic_permission_unanswered`: `macOS is still waiting for your answer to the microphone request. Allow Sonorus, then start the recording again.` |
 | Linux: `parec` not on `PATH` | names `parec` and the package to install (`pulseaudio-utils`, `libpulse` on Arch Linux) |
 | Linux: the selected monitor source is not in the `pactl` list | `The selected system audio source is not available: <id>. …` — PipeWire would otherwise silently record the default source |
 | Linux: capture process exits within 0.5 s | `System audio capture failed to start: <stderr>` (e.g. no sound server) |
@@ -47,8 +49,9 @@ Each OS has a driver class in `audio_capture_service.py` behind one interface: `
 | Windows: no active output device | `No audio output device was found. …` |
 | Windows: the selected output device is not in the `--list` output | `The selected system audio source is not available: <id>. …` |
 | Windows helper exits or does not print `READY` within 5 s | `sonorus-capture failed to start: <stderr>` (e.g. `ERROR: could not open the output device (0x…)`) / `sonorus-capture timed out starting.` |
+| Windows microphone: access switched off for desktop apps | `CapturePermissionError`, code `mic_permission_denied`: `Sonorus may not use the microphone. Turn on Settings → Privacy & security → Microphone → Let desktop apps access your microphone, then try again.` |
 
-When the stopped capture file is empty, `stop_capture()` raises the driver's own message: `No system audio was captured.` on macOS, `No system audio was captured from the selected source.` on Linux, `No system audio was captured from the selected output device.` on Windows. The microphone's own: `No audio was captured from the microphone.` On macOS a start error that names a permission (`permission`, `denied`, `TCC`) is shown as where to allow system audio recording (`captureStartError()` in `ui/src/recording/sources.ts`).
+When the stopped capture file is empty, `stop_capture()` raises the driver's own message: `No system audio was captured.` on macOS, `No system audio was captured from the selected source.` on Linux, `No system audio was captured from the selected output device.` on Windows. The microphone's own: `No audio was captured from the microphone.` A `CapturePermissionError` (a `RuntimeError`) carries a `code` the routes pass on as a refusal (`400` with `detail` and `code`), so the window offers the settings to open by the code, never by the words of the message.
 
 ### System audio that held nothing (macOS)
 
@@ -65,9 +68,10 @@ start_capture(source_id, kind)        kind "mic" or "system"
   → driver.check(source_id, kind) — RuntimeError with the reason if capture cannot run
   → spawns the platform process (stderr → sonorus-mic-<job_id>.log / sonorus-sys-<job_id>.log,
     never a pipe; output to sonorus-mic-<job_id>.wav / sonorus-sys-<job_id>.wav in the OS temp dir)
-  → macOS / Windows: waits for READY (5 s; 120 s for a macOS microphone, so the user can answer
-    the permission prompt), the first stdout line read on a thread — select() works only on
-    sockets on Windows; Linux: a process that exits within 0.5 s fails the start with its stderr
+  → macOS / Windows: waits for READY (5 s), a stdout line read on a thread — select() works only
+    on sockets on Windows. A macOS microphone that prints ASKING first has the permission prompt
+    up: then 120 s more for READY, so the user can answer it; no READY by then is a prompt left
+    unanswered. Linux: a process that exits within 0.5 s fails the start with its stderr
   → stores { process, output_path, log_path, started_at, kind } under job_id; started_at is
     time.time() when the track starts: at READY on macOS / Windows (the helper writes from there
     on), at the spawn on Linux
@@ -116,7 +120,7 @@ sonorus-capture --list-inputs                               → [{"id": "<unique
 sonorus-capture --input <uniqueID | default> --output <file.wav>  → the microphone, mono 16-bit PCM, 48 kHz
 ```
 
-With `--input` the helper asks for microphone access first (`AVCaptureDevice.requestAccess`); the system shows the prompt once, for the app that started the backend — Sonorus in the packaged app, whose `Info.plist` carries `NSMicrophoneUsageDescription` (`build.mac.extendInfo` in `package.json`), the terminal in development. The backend waits up to 120 s for `READY` on a microphone start, so the user has time to answer. Refused: `ERROR: microphone access denied`, exit 2, and the start fails with `Sonorus may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.` A microphone disconnected while recording (`AVCaptureDeviceWasDisconnected`, or a session runtime error) closes the file: `ERROR: the microphone was lost`, exit 3. The capture output is asked for mono 32-bit float at 48 kHz, the processing format of the file, so buffers are written without conversion.
+With `--input` the helper asks for microphone access first (`AVCaptureDevice.requestAccess`); the system shows the prompt once, for the app that started the backend — Sonorus in the packaged app, whose `Info.plist` carries `NSMicrophoneUsageDescription` (`build.mac.extendInfo` in `package.json`), the terminal in development. While the prompt waits for an answer the helper has printed `ASKING` on stdout, and the backend then waits up to 120 s for `READY`, so the user has time to answer; without `ASKING` (access already given) `READY` must come within the usual 5 s. No answer in time fails the start with `mic_permission_unanswered`. Refused: `ERROR: microphone access denied`, exit 2, and the start fails with `mic_permission_denied`: `Sonorus may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.` A microphone disconnected while recording (`AVCaptureDeviceWasDisconnected`, or a session runtime error) closes the file: `ERROR: the microphone was lost`, exit 3. The capture output is asked for mono 32-bit float at 48 kHz, the processing format of the file, so buffers are written without conversion.
 
 ### Building
 

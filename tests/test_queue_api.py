@@ -215,6 +215,30 @@ def test_a_capture_that_cannot_start_is_a_400_with_its_reason(recording):
     assert tc.get("/queue").json()["recording"] is None
 
 
+@pytest.mark.parametrize("code", ["mic_permission_denied", "mic_permission_unanswered"])
+def test_a_microphone_permission_is_refused_with_its_code(recording, code):
+    tc, queue, capture, _ = recording
+    from app.services.audio_capture_service import CapturePermissionError
+    capture.fail_start["mic"] = CapturePermissionError(code, "Sonorus may not use the microphone.")
+    r = tc.post("/audio/recording/start", json=_START)
+    assert r.status_code == 400
+    assert r.json() == {"detail": "Sonorus may not use the microphone.", "code": code}
+    assert tc.get("/queue").json()["recording"] is None
+
+
+def test_a_microphone_permission_refused_mid_recording_has_its_code_and_the_recording_goes_on(recording):
+    tc, queue, capture, _ = recording
+    from app.services.audio_capture_service import CapturePermissionError
+    tc.post("/audio/recording/start", json=_START)
+    tc.patch("/audio/recording/sources/mic", json={"on": False})
+    capture.fail_start["mic"] = CapturePermissionError("mic_permission_unanswered", "Still waiting.")
+    r = tc.patch("/audio/recording/sources/mic", json={"on": True})
+    assert r.status_code == 400
+    assert r.json() == {"detail": "Still waiting.", "code": "mic_permission_unanswered"}
+    recording_state = tc.get("/queue").json()["recording"]
+    assert (recording_state["phase"], recording_state["mic"]["on"]) == ("live", False)
+
+
 def test_a_recording_with_a_missing_model_is_refused_before_it_starts(recording):
     tc, _, capture, _ = recording
     r = tc.post("/audio/recording/start", json={**_START, "whisper_model": "medium"})
