@@ -20,9 +20,9 @@ const TEXT = [
   { start: 11.2, end: 15.0, text: 'So we looked at that first.' },
 ]
 
-// The light pass makes text as people speak; the line under it glints.
+// The light pass makes text as people speak.
 export const Listening: Story = { args: { text: TEXT } }
-// Before the first phrase.
+// Before the first phrase: only the status.
 export const NoTextYet: Story = {}
 // Its model is loading.
 export const GettingReady: Story = { args: { live: { state: 'starting', error: null }, elapsed: '0:02' } }

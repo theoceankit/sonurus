@@ -12,7 +12,7 @@ test('the page says what it is doing, with the time it has recorded', () => {
   expect(screen.getByText('Recording')).toBeTruthy()
   expect(screen.getByText('4:12')).toBeTruthy()
   expect(screen.getByText('Okay, let us start.')).toBeTruthy()
-  expect(screen.getByText('Listening…')).toBeTruthy()
+  expect(screen.queryByText('Transcribing…')).toBeNull()
 })
 
 test('without text it says why, by the state of the light pass', () => {
@@ -21,12 +21,12 @@ test('without text it says why, by the state of the light pass', () => {
   expect(liveTextNote({ state: 'failed', error: 'Live transcription stopped: it ended unexpectedly' }, true))
     .toBe('Live transcription stopped: it ended unexpectedly. The recording goes on, and its text will be here once it is transcribed.')
   expect(liveTextNote({ state: 'starting', error: null }, false)).toBe('Getting live text ready…')
-  expect(liveTextNote(ON, false)).toMatch(/as people speak/)
+  expect(liveTextNote(ON, false)).toBeNull()
   expect(liveTextNote(ON, true)).toBeNull()
 })
 
-test('stopping, the text stands without the line under it', () => {
+test('stopping, the text stands', () => {
   render(<OverlayProvider><LiveRecordingView title="Standup" phase="stopping" live={ON} text={TEXT} /></OverlayProvider>)
   expect(screen.getByText('Stopping')).toBeTruthy()
-  expect(screen.queryByText('Listening…')).toBeNull()
+  expect(screen.getByText('Okay, let us start.')).toBeTruthy()
 })

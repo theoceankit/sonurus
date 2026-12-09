@@ -21,7 +21,7 @@ export function liveTextNote(live: LiveTranscriptionState | null, hasText: boole
     case 'starting':
       return hasText ? null : 'Getting live text ready…'
     case 'on':
-      return hasText ? null : 'The text will show here as people speak.'
+      return null
   }
 }
 
@@ -38,7 +38,6 @@ interface LiveRecordingViewProps {
 // The page of the recording in progress, laid out as a new file in the queue: its
 // header, what it is doing, and its text as the light pass makes it.
 export function LiveRecordingView({ title, phase, date, elapsed, live, text }: LiveRecordingViewProps) {
-  const listening = live !== null && (live.state === 'on' || live.state === 'starting')
   return (
     <QueueJobView
       title={title}
@@ -50,7 +49,7 @@ export function LiveRecordingView({ title, phase, date, elapsed, live, text }: L
         advice: liveTextNote(live, text.length > 0),
       }}
     >
-      {text.length > 0 ? <PartialTranscript pieces={text} pending={listening && phase === 'live'} pendingText="Listening…" /> : undefined}
+      {text.length > 0 ? <PartialTranscript pieces={text} /> : undefined}
     </QueueJobView>
   )
 }
