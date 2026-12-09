@@ -102,7 +102,70 @@ test('the macOS app says why it records system audio', () => {
 // not start on an older system, and nothing asks for Screen Recording any more.
 test('the macOS app needs 14.2 and records no screen', () => {
   assert.equal(pkg.build.mac.minimumSystemVersion, '14.2')
-  assert.ok(!pkg.scripts['build:capture'].includes('ScreenCaptureKit'))
+  assert.ok(!read('scripts/build-capture-mac.js').includes('ScreenCaptureKit'))
   assert.ok(!read('native/macos/sonorus-capture/main.swift').includes('ScreenCaptureKit'))
   assert.ok(!read(pkg.build.mac.entitlements).includes('com.apple.security.screen-capture'))
+})
+
+// swiftc without -target takes the build machine's macOS as the minimum: a
+// helper built on a macOS 26 runner links Swift libraries that older systems
+// lack and does not start there. The helper is built for the app's own
+// minimum, and the build refuses a helper whose minimum is higher.
+const macBuild = () => require(path.join(ROOT, 'scripts', 'build-capture-mac.js'))
+
+test('npm run build:capture builds the macOS helper with scripts/build-capture-mac.js', () => {
+  assert.equal(pkg.scripts['build:capture'], 'node scripts/build-capture-mac.js')
+  assert.ok(pkg.scripts['build:mac'].startsWith('npm run build:capture && '))
+  assert.ok(pkg.scripts['build:all'].startsWith('npm run build:capture && '))
+})
+
+test('CI builds the macOS helper before packaging macOS', () => {
+  const build = read('.github/workflows/build.yml')
+  const mac = build.slice(build.indexOf('build-mac:'), build.indexOf('build-win:'))
+  const helper = mac.indexOf('npm run build:capture')
+  assert.ok(helper > 0, 'build-mac does not build the helper')
+  assert.ok(helper < mac.indexOf('electron-builder --mac'), 'helper must be built before electron-builder')
+})
+
+test('the macOS helper is built for the app\'s minimum macOS', () => {
+  const { cmd, args } = macBuild().compileCommand('main.swift', 'out')
+  assert.equal(cmd, 'swiftc')
+  const target = args[args.indexOf('-target') + 1]
+  assert.equal(target, `arm64-apple-macos${pkg.build.mac.minimumSystemVersion}`)
+  assert.ok(args.includes('-O'))
+  for (const fw of ['AVFoundation', 'CoreAudio', 'Foundation']) {
+    assert.ok(args.some((a, i) => a === fw && args[i - 1] === '-framework'), fw)
+  }
+  assert.equal(args[args.indexOf('-o') + 1], 'out')
+})
+
+test('the macOS helper goes to electron/resources/mac/sonorus-capture', () => {
+  const { OUT } = macBuild()
+  assert.equal(path.relative(ROOT, OUT), path.join('electron', 'resources', 'mac', 'sonorus-capture'))
+})
+
+test('the minimum macOS of a built helper is read from vtool -show-build', () => {
+  const { parseMinos } = macBuild()
+  const out = [
+    'electron/resources/mac/sonorus-capture:',
+    'Load command 9',
+    '      cmd LC_BUILD_VERSION',
+    '  cmdsize 32',
+    ' platform MACOS',
+    '    minos 26.0',
+    '      sdk 26.5',
+    '   ntools 1',
+  ].join('\n')
+  assert.equal(parseMinos(out), '26.0')
+  assert.equal(parseMinos('no build version here'), null)
+})
+
+test('versions are compared as numbers', () => {
+  const { versionAbove } = macBuild()
+  assert.equal(versionAbove('26.0', '14.2'), true)
+  assert.equal(versionAbove('14.2', '14.2'), false)
+  assert.equal(versionAbove('14.2.0', '14.2'), false)
+  assert.equal(versionAbove('14.10', '14.2'), true)
+  assert.equal(versionAbove('14.1', '14.2'), false)
+  assert.equal(versionAbove('15', '14.2'), true)
 })
