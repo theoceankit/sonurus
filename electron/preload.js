@@ -37,6 +37,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('window-intent', listener)
     return () => ipcRenderer.removeListener('window-intent', listener)
   },
+  // Calendars: main keeps their addresses and fetches them (electron/calendars.js).
+  // Each answers { calendar } or { error }; a file dialog closed answers { canceled }.
+  addCalendarUrl:  (address, name) => ipcRenderer.invoke('calendar-add-url', address, name),
+  addCalendarFile: () => ipcRenderer.invoke('calendar-add-file'),
+  replaceCalendarFile: (id) => ipcRenderer.invoke('calendar-replace-file', id),
+  refreshCalendars: (id) => ipcRenderer.invoke('calendar-refresh', id),
+  removeCalendar:  (id) => ipcRenderer.invoke('calendar-remove', id),
   getMicApps:      () => ipcRenderer.invoke('get-mic-apps'),
   getNotificationRefusal: () => ipcRenderer.invoke('get-notification-refusal'),
   onNotificationRefusal: (callback) => {

@@ -10,12 +10,13 @@ to anyone.
 
 ## Network requests
 
-Sonorus goes online only to download what it needs to run:
+Sonorus goes online only to download what it needs to run, and to read the calendars you add:
 
 | Request | When | Where to |
 |---|---|---|
 | Model download (Whisper, alignment) | You start it in Settings → Models, or the alignment model dialog | Hugging Face Hub, without an account or token: the list of the repo's files and their sizes (`list_repo_files`, `model_info`), then the files (`snapshot_download`) from the Hub's CDN; only if the Hub refuses that download, the same files from its Xet storage (`cas-server.xethub.hf.co`) |
 | GPU acceleration download | You start it in Settings → GPU acceleration (packaged Linux / Windows) | The wheel URLs of the bundled GPU manifest (`pypi.nvidia.com`, `download-r2.pytorch.org`) |
+| Calendar feed | Only for a calendar you added by its address in Settings → Integrations: when you add it, when the app starts, every 15 minutes while it runs (in the tray too) and when you press Refresh | The address you gave, nothing else. A plain `GET`, through the system's proxy and certificates, with nothing sent but what the address holds |
 
 Transcription itself is offline: the pipeline process runs with `HF_HUB_OFFLINE=1` and refuses
 `torch.hub` downloads (which `HF_HUB_OFFLINE` does not cover), so a missing model is an error, never
@@ -28,6 +29,22 @@ five languages, which `torch.hub` would fetch from `download.pytorch.org`, are n
 The speaker diarization model (pyannote `speaker-diarization-community-1`, also the model of voice
 recognition) ships with the app as well: diarization and speaker memory load it from the app's own
 files, and nothing about it is ever downloaded. No Hugging Face account or token is needed or stored.
+
+## Calendars
+
+Without a calendar, Sonorus reads none. A calendar's address is a secret: whoever has the private
+address of a Google or Outlook calendar can read it. The Electron app keeps it, encrypted with the
+system's keyring (Electron `safeStorage`: Keychain on macOS, DPAPI on Windows, the Secret Service or
+KWallet on Linux), in `app-state.json` in the app's data folder, and fetches it itself; the backend,
+its database and the log never see it, only the feed it returned or a short reason it failed
+(`HTTP 404`, `Could not connect`, `Timed out`, `Too large`). On Linux without a keyring Electron falls
+back to a fixed key (`basic_text`): the address is then only hidden, not protected, from anyone who
+can read your files. Where Electron has no encryption at all, an address is not taken.
+
+A calendar's events (title, times, organizer and attendees with their addresses) are kept in the
+database from 60 days back to a day ahead; Remove deletes a calendar and its events, and Delete all
+data deletes the events of every calendar. A calendar added from a file is read from a copy in the
+data directory and never fetched. See [CalendarService](services/CalendarService.md).
 
 ## Third-party telemetry
 
@@ -68,7 +85,8 @@ every agent from reading and writing.
 ## Electron app
 
 The app starts no crash reporter, contains no analytics and loads no remote content: the window shows
-local files and talks only to the backend on `127.0.0.1`.
+local files and talks only to the backend on `127.0.0.1`. The main process fetches nothing but the
+calendars you added ([Calendars](#calendars)).
 
 A link in a note opens only on Ctrl+click (⌘ on macOS), in your own browser or mail app, and only an
 `http`, `https` or `mailto` address; the app's window never follows a link.

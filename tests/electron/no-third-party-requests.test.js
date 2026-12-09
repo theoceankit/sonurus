@@ -51,3 +51,18 @@ test('no crash reporter and no remote content in the app', () => {
     assert.deepEqual(urls, [], file)
   }
 })
+
+// The one request main makes to an address of its own: the feed of a calendar the user
+// added (electron/calendars.js), with nothing fetched while there is none.
+test('main fetches nothing but the calendars the user added', () => {
+  const sources = fs.readdirSync(path.join(ROOT, 'electron')).filter(f => f.endsWith('.js'))
+  // Electron's net reaches out with the system's proxy; the global fetch of the other
+  // files calls the local backend only (checked above: no other address in them).
+  const fetching = sources.filter(f => /\bnet\.(fetch|request)\(/.test(
+    fs.readFileSync(path.join(ROOT, 'electron', f), 'utf8')))
+  assert.deepEqual(fetching, ['main.js'])
+  const fetches = main.match(/net\.fetch\([^)]*\)/g)
+  assert.deepEqual(fetches, ['net.fetch(url, options)'])
+  const calendars = main.slice(main.indexOf('const calendars = createCalendars({'))
+  assert.ok(calendars.indexOf('net.fetch(') < calendars.indexOf('})'))
+})

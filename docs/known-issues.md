@@ -8,6 +8,18 @@ All open issues in one place.
 
 ---
 
+### A Google calendar shows a new event hours late
+
+**Severity:** a meeting added or moved shortly before it starts may be missing from the calendar's events.
+
+**Symptom:** Settings → Integrations says the calendar was updated a few minutes ago, but an event created or changed in Google Calendar within the last hours is not among its events.
+
+**Cause:** Google refreshes the secret address of a calendar (Settings and sharing → Secret address in iCal format) on its own schedule, often hours after a change; Sonorus fetches it every 15 minutes, but gets what Google serves. Outlook's published calendars may lag as well. Some company accounts (Microsoft 365, Google Workspace) forbid publishing a calendar or leave the attendees out of the feed.
+
+**Workaround:** export the calendar as an `.ics` file and add it with Add .ics file, or choose the file again for an existing one (Replace file in its menu).
+
+---
+
 ### Recording does not start on macOS older than 26 (0.3.0–0.3.3)
 
 **Severity:** no live recording at all, neither system audio nor microphone. Fixed in 0.3.4.

@@ -1,4 +1,6 @@
 // What electron/preload.js exposes. A build test keeps the keys the same.
+import type { Calendar } from '../api/types'
+
 export type ExportFormat = 'txt' | 'md' | 'json'
 export type ExportSpeakerLabel = 'name' | 'handle'
 
@@ -80,6 +82,13 @@ export type ThemeSource = 'system' | 'light' | 'dark'
 // The last notification the system did not show, and its error (electron/notifications.js).
 export type NotificationRefusal = { title: string; error: string }
 
+// What the calendar calls of main answer: the calendar as GET /calendars lists it, or
+// why it was not added; a file dialog closed without a pick answers canceled.
+export type CalendarResult =
+  | { calendar: Calendar; error?: undefined; canceled?: undefined }
+  | { error: string; calendar?: undefined; canceled?: undefined }
+  | { canceled: true; calendar?: undefined; error?: undefined }
+
 export type ElectronAPI = {
   getPlatform: () => Promise<string>
   getAppVersion: () => Promise<string>
@@ -114,6 +123,15 @@ export type ElectronAPI = {
   takeWindowIntent: () => Promise<WindowIntent | null>
   // Called when an intent waits for the open window; returns what stops listening.
   onWindowIntent: (callback: () => void) => () => void
+  // Calendars: main keeps their addresses, encrypted, and fetches them (electron/calendars.js).
+  addCalendarUrl: (address: string, name?: string) => Promise<CalendarResult>
+  // The open dialog for an .ics file, then the calendar from it.
+  addCalendarFile: () => Promise<CalendarResult>
+  // The open dialog again, for a calendar of a file: its events from the new file.
+  replaceCalendarFile: (id: string) => Promise<CalendarResult>
+  // One calendar, or every one; resolves once done, one at a time.
+  refreshCalendars: (id?: string) => Promise<void>
+  removeCalendar: (id: string) => Promise<Record<string, never>>
   getMicApps: () => Promise<MicApp[]>
   // Null once a notification shows again.
   getNotificationRefusal: () => Promise<NotificationRefusal | null>
