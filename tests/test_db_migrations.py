@@ -87,7 +87,21 @@ def test_a_new_database_gets_the_latest_schema(fresh):
     assert _version(fresh) == LATEST
     assert {"transcriptions", "segments", "speaker_matches", "notes", "note_version_seq", "search_segments",
             "search_titles", "search_notes", "speaker_embeddings", "speaker_names", "speaker_meta", "_meta",
-            "transcription_jobs", "transcription_queue_settings", "app_settings", "highlights"} <= _tables(fresh)
+            "transcription_jobs", "transcription_queue_settings", "app_settings", "highlights", "calendars",
+            "calendar_events"} <= _tables(fresh)
+
+
+def test_calendar_events_are_kept_by_calendar_uid_and_start(fresh):
+    with _connect(fresh) as conn:
+        conn.execute("INSERT INTO calendars (id, kind, name, position, added_at) VALUES ('c', 'url', '', 0, 'x')")
+        row = "INSERT INTO calendar_events (calendar_id, uid, start, end, title, attendees) VALUES (?, ?, ?, ?, '', '[]')"
+        conn.execute(row, ("c", "u", "2026-12-01T09:00:00+00:00", "2026-12-01T10:00:00+00:00"))
+        conn.execute(row, ("c", "u", "2026-12-08T09:00:00+00:00", "2026-12-08T10:00:00+00:00"))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(row, ("c", "u", "2026-12-01T09:00:00+00:00", "2026-12-01T11:00:00+00:00"))
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(calendars)")}
+    # The address of a calendar never reaches the database.
+    assert columns == {"id", "kind", "name", "position", "added_at", "refreshed_at", "error"}
 
 
 def test_a_new_database_keeps_no_comments_in_its_schema(fresh):

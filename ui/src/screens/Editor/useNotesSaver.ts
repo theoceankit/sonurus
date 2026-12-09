@@ -58,6 +58,7 @@ export function useNotesSaver(shownId: number | null): NoteAutosave {
       saver.recheck()
       return
     }
+    if (event.type !== 'note_changed') return
     setHasNote(queries, event.transcript_id, event.version !== null)
     if (!saver.heard(event.transcript_id, event.version)) {
       queries.removeQueries({ queryKey: queryKeys.note(event.transcript_id), exact: true })

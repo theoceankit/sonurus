@@ -16,7 +16,12 @@ export type HighlightPoint = Schemas['HighlightPoint']
 export type HighlightAdded = Schemas['HighlightAdded']
 // WS /ws/events.
 export type NoteChangedEvent = Schemas['NoteChangedEvent']
-export type AppEvent = Schemas['EventsConnectedEvent'] | NoteChangedEvent
+export type CalendarsChangedEvent = Schemas['CalendarsChangedEvent']
+export type AppEvent = Schemas['EventsConnectedEvent'] | NoteChangedEvent | CalendarsChangedEvent
+// A calendar the user added; its address stays in Electron. name '' until the feed
+// gives one or the user names it.
+export type Calendar = Schemas['CalendarResponse']
+export type CalendarEvent = Schemas['CalendarEventResponse']
 // photo_url: what an img shows as the speaker's photo, added by the client from
 // photo; null without one.
 export type Speaker = Schemas['SpeakerResponse'] & { photo_url?: string | null }

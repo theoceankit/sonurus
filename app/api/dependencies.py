@@ -18,6 +18,12 @@ def get_app_settings() -> AppSettings:
 
 
 @lru_cache(maxsize=1)
+def get_calendar_service():
+    from app.services.calendar_service import CalendarService
+    return CalendarService(db_path=config.DB_PATH, files_dir=config.CALENDARS_DIR)
+
+
+@lru_cache(maxsize=1)
 def get_storage_service() -> TranscriptStorageService:
     return TranscriptStorageService(db_path=config.DB_PATH)
 

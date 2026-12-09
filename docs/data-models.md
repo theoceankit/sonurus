@@ -136,6 +136,14 @@ What `GET /search` searches: the text of every segment, the title a recording sh
 
 ---
 
+## Calendar
+
+A calendar the user added in Settings → Integrations, and the events of its feed ([CalendarService](services/CalendarService.md)). Table `calendars`: `id` (UUID4), `kind` (`url` or `file`), `name` (`''` until the feed gives one or the user names it), `position` (the order of adding), `added_at`, `refreshed_at` (UTC ISO 8601 of the last refresh that read the feed, `NULL` before the first) and `error` (why the last refresh failed, `NULL` if it did not). The address of a `url` calendar is not in the database: Electron keeps it, encrypted. The `.ics` file of a `file` calendar is copied to `$SONORUS_DATA_DIR/calendars/<id>.ics`.
+
+Table `calendar_events`: one row per occurrence, keyed by `calendar_id`, `uid` and `start`; `start` and `end` in UTC ISO 8601 (`2026-12-01T09:00:00+00:00`, so they compare as text), `title`, `organizer` (JSON `{name, email}`, `NULL` without one) and `attendees` (JSON `[{name, email}]`). Only events from 60 days back to a day ahead of the last refresh are kept, without cancelled and all-day ones. A refresh replaces a calendar's events whole; a failed one keeps them. Delete all data deletes every event and keeps the calendars.
+
+---
+
 ## Backend settings
 
 Settings the backend needs itself, such as the switch of the [MCP server](api/mcp.md) and whether jobs use the GPU, are rows of `app_settings` (`key`, `value`), kept by [AppSettings](services/AppSettings.md). Delete all data clears them.
@@ -144,7 +152,7 @@ Settings the backend needs itself, such as the switch of the [MCP server](api/mc
 
 ## Database schema
 
-Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`: transcripts, segments, notes, the search index, speaker memory, the transcription queue and the backend's settings. One chain of numbered steps in `app/db/migrations.py` makes and changes every table of it; no service creates or alters a table.
+Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`: transcripts, segments, notes, the search index, speaker memory, the transcription queue, the backend's settings and the calendars with their events. One chain of numbered steps in `app/db/migrations.py` makes and changes every table of it; no service creates or alters a table.
 
 - **Version.** `PRAGMA user_version` is the number of the last step applied (`migrations.LATEST`). `ensure_schema(db_path)` applies the missing steps in order. The API calls it first of all at start-up (`open_database()` in `app/api/main.py`), and every service that opens the database calls it too, so a job's process or a test never works on a database at another version.
 - **One step, one transaction.** Each step runs in a transaction of its own (`BEGIN IMMEDIATE`) together with the new version number. A step cut short (a crash, a full disk) is rolled back whole, CREATE and ALTER TABLE included, and runs again at the next start. A second process opening the database meanwhile waits and then finds the step done.
@@ -154,6 +162,7 @@ Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`
 - **Step 3.** The table `highlights` ([Highlight](#highlight)).
 - **Step 4.** The table `job_step_times`: how long each step of a finished job took, for the progress of the next ([Transcription Queue](services/TranscriptionQueue.md#progress-of-the-running-job)).
 - **Step 5.** The column `transcription_jobs.live_text`: the text the light pass of a live recording made while it was recorded, as JSON, kept with the job until its transcript is saved or the job is deleted ([Live Transcription](services/LiveTranscription.md)); NULL for every other job.
+- **Step 7.** The tables `calendars` and `calendar_events` ([Calendar](#calendar)).
 - **Refused databases.** The backend does not start on a database it cannot bring up, and leaves the file as it was: one of a newer version of Sonorus (`user_version` above `LATEST`), or one older than 0.2.0 or with counters that do not fit together. It writes `SONORUS_DB_REFUSED newer` or `SONORUS_DB_REFUSED unsupported` to stderr, and the app says why in its start-up dialog instead of a generic backend error ([Electron](ui/electron/overview.md)).
 
 `_meta` keeps values that are not the schema: `embedding_model` (the model that computed the voices; another one resets them, see [SpeakerMemoryService](services/SpeakerMemoryService.md)), `voice_averaging` (how the stored profiles were averaged; another way recomputes them at start-up, see [CommitService](services/CommitService.md) → `recompute_outdated_profiles()`) and `handle_format`.

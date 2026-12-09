@@ -6,7 +6,7 @@ from pydantic.json_schema import models_json_schema
 
 from app.api.main import app
 from app.api.schemas import (
-    CallEndedEvent, EventsConnectedEvent, HeartbeatEvent, NoteChangedEvent, JobDoneEvent, JobFailedEvent, MicAppActiveEvent, RecordingFailedEvent,
+    CalendarsChangedEvent, CallEndedEvent, EventsConnectedEvent, HeartbeatEvent, NoteChangedEvent, JobDoneEvent, JobFailedEvent, MicAppActiveEvent, RecordingFailedEvent,
     RecordingSourceLostEvent, RecordingSystemSilentEvent, TextFragmentsEvent,
 )
 
@@ -16,7 +16,7 @@ _QUEUE_EVENTS = (JobDoneEvent, JobFailedEvent, RecordingFailedEvent, RecordingSo
                  RecordingSystemSilentEvent, MicAppActiveEvent, CallEndedEvent, HeartbeatEvent,
                  TextFragmentsEvent)
 # WS /ws/events (app/services/app_events.py).
-_APP_EVENTS = (EventsConnectedEvent, NoteChangedEvent)
+_APP_EVENTS = (EventsConnectedEvent, NoteChangedEvent, CalendarsChangedEvent)
 
 
 def build_schema() -> dict:

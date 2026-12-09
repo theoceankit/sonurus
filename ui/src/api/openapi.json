@@ -82,6 +82,244 @@
         "title": "AudioSourcesResponse",
         "type": "object"
       },
+      "CalendarCreateRequest": {
+        "description": "POST /calendars. url: Electron keeps the address and sends the feed\nafterwards. file: feed is the text of the .ics file, read at once.",
+        "properties": {
+          "feed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed"
+          },
+          "kind": {
+            "enum": [
+              "url",
+              "file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "CalendarCreateRequest",
+        "type": "object"
+      },
+      "CalendarEventResponse": {
+        "description": "An event of GET /calendars/events, times in UTC ISO 8601. One row per\noccurrence of a recurring event; uid is the same for all of them.",
+        "properties": {
+          "attendees": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarPerson"
+            },
+            "title": "Attendees",
+            "type": "array"
+          },
+          "calendar_id": {
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "organizer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "uid": {
+            "title": "Uid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calendar_id",
+          "uid",
+          "title",
+          "start",
+          "end",
+          "organizer",
+          "attendees"
+        ],
+        "title": "CalendarEventResponse",
+        "type": "object"
+      },
+      "CalendarFailureRequest": {
+        "description": "POST /calendars/{id}/failure: why Electron could not fetch the feed,\nwithout the address (e.g. \"HTTP 404\", \"Could not connect\").",
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "CalendarFailureRequest",
+        "type": "object"
+      },
+      "CalendarFeedRequest": {
+        "description": "PUT /calendars/{id}/feed: the text of the feed Electron fetched, or of\nthe file chosen again.",
+        "properties": {
+          "feed": {
+            "title": "Feed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feed"
+        ],
+        "title": "CalendarFeedRequest",
+        "type": "object"
+      },
+      "CalendarPerson": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ],
+        "title": "CalendarPerson",
+        "type": "object"
+      },
+      "CalendarRenameRequest": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CalendarRenameRequest",
+        "type": "object"
+      },
+      "CalendarResponse": {
+        "description": "A calendar (GET /calendars). name is '' until the feed gives one or the\nuser names it. refreshed_at: UTC ISO 8601 of the last refresh that read\nthe feed, null before the first one; error: why the last refresh failed,\nnull if it did not (the events of the refresh before stay). events: how\nmany events are kept.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "url",
+              "file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "refreshed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refreshed At"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "refreshed_at",
+          "error",
+          "events"
+        ],
+        "title": "CalendarResponse",
+        "type": "object"
+      },
+      "CalendarsChangedEvent": {
+        "description": "WS /ws/events: a calendar was added, renamed, refreshed, failed to\nrefresh or removed: the UI reads GET /calendars again.",
+        "properties": {
+          "type": {
+            "const": "calendars_changed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "CalendarsChangedEvent",
+        "type": "object"
+      },
       "CallEndedEvent": {
         "description": "The live recording may have outlived its call: every other app let go\nof the microphone (mic_released), or no track had sound for a while\n(silence). The recording goes on.",
         "properties": {
@@ -3174,6 +3412,358 @@
           }
         },
         "summary": "Stop Recording"
+      }
+    },
+    "/calendars": {
+      "get": {
+        "operationId": "list_calendars_calendars_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarResponse"
+                  },
+                  "title": "Response List Calendars Calendars Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Calendars",
+        "tags": [
+          "calendars"
+        ]
+      },
+      "post": {
+        "operationId": "add_calendar_calendars_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Not a calendar"
+          }
+        },
+        "summary": "Add Calendar",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/calendars/events": {
+      "get": {
+        "description": "Events of every calendar that overlap [from, to), in order of start.",
+        "operationId": "list_events_calendars_events_get",
+        "parameters": [
+          {
+            "description": "ISO 8601 with offset",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "ISO 8601 with offset",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 8601 with offset",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "ISO 8601 with offset",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarEventResponse"
+                  },
+                  "title": "Response List Events Calendars Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Events",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/calendars/{calendar_id}": {
+      "delete": {
+        "operationId": "remove_calendar_calendars__calendar_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such calendar"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Calendar",
+        "tags": [
+          "calendars"
+        ]
+      },
+      "patch": {
+        "operationId": "rename_calendar_calendars__calendar_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarRenameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such calendar"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Calendar",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/calendars/{calendar_id}/failure": {
+      "post": {
+        "operationId": "report_failure_calendars__calendar_id__failure_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarFailureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such calendar"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Failure",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/calendars/{calendar_id}/feed": {
+      "put": {
+        "operationId": "put_feed_calendars__calendar_id__feed_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarFeedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such calendar"
+          },
+          "422": {
+            "description": "Not a calendar; the events stay"
+          }
+        },
+        "summary": "Put Feed",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/calendars/{calendar_id}/refresh": {
+      "post": {
+        "operationId": "refresh_calendar_calendars__calendar_id__refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such calendar"
+          },
+          "409": {
+            "description": "A calendar of an address: the app refreshes it"
+          },
+          "422": {
+            "description": "The file is gone or not a calendar"
+          }
+        },
+        "summary": "Refresh Calendar",
+        "tags": [
+          "calendars"
+        ]
       }
     },
     "/data/reset": {

@@ -268,6 +268,70 @@ class McpSettings(BaseModel):
     enabled: bool
 
 
+CalendarKind = Literal["url", "file"]
+
+
+class CalendarResponse(BaseModel):
+    """A calendar (GET /calendars). name is '' until the feed gives one or the
+    user names it. refreshed_at: UTC ISO 8601 of the last refresh that read
+    the feed, null before the first one; error: why the last refresh failed,
+    null if it did not (the events of the refresh before stay). events: how
+    many events are kept."""
+    id: str
+    kind: CalendarKind
+    name: str
+    refreshed_at: str | None
+    error: str | None
+    events: int
+
+
+class CalendarCreateRequest(BaseModel):
+    """POST /calendars. url: Electron keeps the address and sends the feed
+    afterwards. file: feed is the text of the .ics file, read at once."""
+    kind: CalendarKind
+    name: str | None = None
+    feed: str | None = None
+
+
+class CalendarRenameRequest(BaseModel):
+    name: str
+
+
+class CalendarFeedRequest(BaseModel):
+    """PUT /calendars/{id}/feed: the text of the feed Electron fetched, or of
+    the file chosen again."""
+    feed: str
+
+
+class CalendarFailureRequest(BaseModel):
+    """POST /calendars/{id}/failure: why Electron could not fetch the feed,
+    without the address (e.g. "HTTP 404", "Could not connect")."""
+    error: str
+
+
+class CalendarPerson(BaseModel):
+    name: str | None
+    email: str | None
+
+
+class CalendarEventResponse(BaseModel):
+    """An event of GET /calendars/events, times in UTC ISO 8601. One row per
+    occurrence of a recurring event; uid is the same for all of them."""
+    calendar_id: str
+    uid: str
+    title: str
+    start: str
+    end: str
+    organizer: CalendarPerson | None
+    attendees: list[CalendarPerson]
+
+
+class CalendarsChangedEvent(BaseModel):
+    """WS /ws/events: a calendar was added, renamed, refreshed, failed to
+    refresh or removed: the UI reads GET /calendars again."""
+    type: Literal["calendars_changed"]
+
+
 class HandleSuggestionResponse(BaseModel):
     handle: str
 

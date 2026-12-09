@@ -118,6 +118,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Calendars */
+        get: operations["list_calendars_calendars_get"];
+        put?: never;
+        /** Add Calendar */
+        post: operations["add_calendar_calendars_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Events
+         * @description Events of every calendar that overlap [from, to), in order of start.
+         */
+        get: operations["list_events_calendars_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/{calendar_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Calendar */
+        delete: operations["remove_calendar_calendars__calendar_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Calendar */
+        patch: operations["rename_calendar_calendars__calendar_id__patch"];
+        trace?: never;
+    };
+    "/calendars/{calendar_id}/failure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report Failure */
+        post: operations["report_failure_calendars__calendar_id__failure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/{calendar_id}/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Feed */
+        put: operations["put_feed_calendars__calendar_id__feed_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/{calendar_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Calendar */
+        post: operations["refresh_calendar_calendars__calendar_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/data/reset": {
         parameters: {
             query?: never;
@@ -1263,6 +1370,109 @@ export interface components {
         AudioSourcesResponse: {
             /** Sources */
             sources: components["schemas"]["AudioSource"][];
+        };
+        /**
+         * CalendarCreateRequest
+         * @description POST /calendars. url: Electron keeps the address and sends the feed
+         *     afterwards. file: feed is the text of the .ics file, read at once.
+         */
+        CalendarCreateRequest: {
+            /** Feed */
+            feed?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "url" | "file";
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * CalendarEventResponse
+         * @description An event of GET /calendars/events, times in UTC ISO 8601. One row per
+         *     occurrence of a recurring event; uid is the same for all of them.
+         */
+        CalendarEventResponse: {
+            /** Attendees */
+            attendees: components["schemas"]["CalendarPerson"][];
+            /** Calendar Id */
+            calendar_id: string;
+            /** End */
+            end: string;
+            organizer: components["schemas"]["CalendarPerson"] | null;
+            /** Start */
+            start: string;
+            /** Title */
+            title: string;
+            /** Uid */
+            uid: string;
+        };
+        /**
+         * CalendarFailureRequest
+         * @description POST /calendars/{id}/failure: why Electron could not fetch the feed,
+         *     without the address (e.g. "HTTP 404", "Could not connect").
+         */
+        CalendarFailureRequest: {
+            /** Error */
+            error: string;
+        };
+        /**
+         * CalendarFeedRequest
+         * @description PUT /calendars/{id}/feed: the text of the feed Electron fetched, or of
+         *     the file chosen again.
+         */
+        CalendarFeedRequest: {
+            /** Feed */
+            feed: string;
+        };
+        /** CalendarPerson */
+        CalendarPerson: {
+            /** Email */
+            email: string | null;
+            /** Name */
+            name: string | null;
+        };
+        /** CalendarRenameRequest */
+        CalendarRenameRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * CalendarResponse
+         * @description A calendar (GET /calendars). name is '' until the feed gives one or the
+         *     user names it. refreshed_at: UTC ISO 8601 of the last refresh that read
+         *     the feed, null before the first one; error: why the last refresh failed,
+         *     null if it did not (the events of the refresh before stay). events: how
+         *     many events are kept.
+         */
+        CalendarResponse: {
+            /** Error */
+            error: string | null;
+            /** Events */
+            events: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "url" | "file";
+            /** Name */
+            name: string;
+            /** Refreshed At */
+            refreshed_at: string | null;
+        };
+        /**
+         * CalendarsChangedEvent
+         * @description WS /ws/events: a calendar was added, renamed, refreshed, failed to
+         *     refresh or removed: the UI reads GET /calendars again.
+         */
+        CalendarsChangedEvent: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "calendars_changed";
         };
         /**
          * CallEndedEvent
@@ -2627,6 +2837,294 @@ export interface operations {
             };
             /** @description No recording is in progress */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_calendars_calendars_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarResponse"][];
+                };
+            };
+        };
+    };
+    add_calendar_calendars_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarResponse"];
+                };
+            };
+            /** @description Not a calendar */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_events_calendars_events_get: {
+        parameters: {
+            query: {
+                /** @description ISO 8601 with offset */
+                from: string;
+                /** @description ISO 8601 with offset */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEventResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_calendar_calendars__calendar_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_calendar_calendars__calendar_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarResponse"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_failure_calendars__calendar_id__failure_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarFailureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarResponse"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_feed_calendars__calendar_id__feed_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarFeedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarResponse"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a calendar; the events stay */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    refresh_calendar_calendars__calendar_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarResponse"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A calendar of an address: the app refreshes it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file is gone or not a calendar */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
