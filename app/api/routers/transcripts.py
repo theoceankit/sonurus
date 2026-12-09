@@ -13,7 +13,7 @@ from app.services.transcript_storage_service import (
 )
 from app.services.speaker_memory_service import PALETTE_SIZE, SpeakerMemoryService
 from app.services.commit_service import CommitService
-from app.api.dependencies import get_memory_service, get_storage_service, get_transcription_queue
+from app.api.dependencies import get_event_link_service, get_memory_service, get_storage_service, get_transcription_queue
 from app.api.required_models import job_language, require_models
 from app.config import WHISPER_MODEL
 from app.services.transcription_queue import TranscriptBusy, TranscriptionQueue
@@ -21,7 +21,7 @@ from app.api.routers.speakers import HANDLE_ERRORS, handle_refusal
 from app.models.segment import UNASSIGNED
 from app.api.refusals import Refusal
 from app.api.schemas import (
-    QueueJob, TranscribeAgainManyRequest, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
+    QueueJob, RecordingEvent, RecordingEventRequest, TranscribeAgainManyRequest, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
     TranscriptIdsRequest, TranscriptsOpenedRequest,
     SegmentTextRequest, HighlightAdded, HighlightCommentRequest, HighlightRangeRequest, HighlightResponse,
     SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
@@ -141,6 +141,7 @@ def list_transcripts(storage: TranscriptStorageService = Depends(get_storage_ser
             status=row["status"],
             opened=row["opened"],
             has_note=row["has_note"],
+            event_title=row.get("event_title"),
             speakers=row.get("speakers", []),
             diarized=row["diarized"],
             has_speech=row["has_speech"],
@@ -171,6 +172,7 @@ def get_transcript(
         diarized=t.diarized,
         started_at=meta.get("started_at"),
         ended_at=meta.get("ended_at"),
+        event=storage.get_event(transcript_id),
         segments=[
             SegmentResponse(
                 start=s.start,
@@ -183,6 +185,34 @@ def get_transcript(
             for s in t.segments
         ],
     )
+
+
+@router.put("/{transcript_id}/event", response_model=RecordingEvent,
+            responses={404: {"description": "No such transcript"},
+                       409: {"description": "The event is not among the cached events (any more)"}})
+def link_event(transcript_id: int, body: RecordingEventRequest, links=Depends(get_event_link_service)):
+    """Link the recording to a cached calendar event (GET /calendars/events),
+    in place of the one it had: Link to event and Change event. The recording
+    keeps a snapshot of the event; its title stays as it is."""
+    from app.services.event_link_service import EventNotCached, RecordingNotFound
+    try:
+        return links.link(transcript_id, body.calendar_id, body.uid, body.start)
+    except RecordingNotFound:
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    except EventNotCached:
+        raise HTTPException(status_code=409, detail="The event is not in the calendars any more")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="start: an ISO 8601 time with its offset")
+
+
+@router.delete("/{transcript_id}/event", status_code=204, responses={404: {"description": "No such transcript"}})
+def unlink_event(transcript_id: int, links=Depends(get_event_link_service)):
+    """Unlink the recording from its calendar event; nothing links it again on its own."""
+    from app.services.event_link_service import RecordingNotFound
+    try:
+        links.unlink(transcript_id)
+    except RecordingNotFound:
+        raise HTTPException(status_code=404, detail="Transcript not found")
 
 
 @router.get(

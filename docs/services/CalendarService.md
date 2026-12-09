@@ -8,6 +8,8 @@ sidebar_position: 19
 Integrations and the cache of their events, for recordings to be linked to the meetings they are of.
 `app/services/calendar_feed.py` reads a feed; `electron/calendars.js` fetches the feeds of addresses.
 Data: [Calendar](../data-models.md#calendar); routes: [Calendars](../api/endpoints.md#calendars).
+[EventLinkService](EventLinkService.md) links recordings to the cached events; a link keeps a snapshot
+of its event, so nothing here changes it.
 
 ## Who holds what
 

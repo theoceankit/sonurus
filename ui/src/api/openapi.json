@@ -1682,6 +1682,88 @@
         "title": "QueueSnapshot",
         "type": "object"
       },
+      "RecordingEvent": {
+        "description": "The calendar event a recording is linked to: a snapshot taken when it\nwas linked, which outlives the event, its calendar and the cache. Times in\nUTC ISO 8601; calendar_name is the calendar's name then.",
+        "properties": {
+          "attendees": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarPerson"
+            },
+            "title": "Attendees",
+            "type": "array"
+          },
+          "calendar_id": {
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "calendar_name": {
+            "title": "Calendar Name",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "organizer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "uid": {
+            "title": "Uid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calendar_id",
+          "calendar_name",
+          "uid",
+          "title",
+          "start",
+          "end",
+          "organizer",
+          "attendees"
+        ],
+        "title": "RecordingEvent",
+        "type": "object"
+      },
+      "RecordingEventRequest": {
+        "description": "PUT /transcripts/{id}/event: a cached event (GET /calendars/events),\ntold by its calendar, uid and start (ISO 8601 with offset: the occurrence\nof a recurring event).",
+        "properties": {
+          "calendar_id": {
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "uid": {
+            "title": "Uid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calendar_id",
+          "uid",
+          "start"
+        ],
+        "title": "RecordingEventRequest",
+        "type": "object"
+      },
       "RecordingFailedEvent": {
         "description": "The recording stopped but could not be saved or queued.",
         "properties": {
@@ -2951,6 +3033,17 @@
             ],
             "title": "Ended At"
           },
+          "event_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Title"
+          },
           "has_note": {
             "title": "Has Note",
             "type": "boolean"
@@ -3040,6 +3133,16 @@
             ],
             "title": "Ended At"
           },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordingEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -3091,6 +3194,7 @@
           "diarized",
           "started_at",
           "ended_at",
+          "event",
           "segments"
         ],
         "title": "TranscriptResponse",
@@ -5979,6 +6083,102 @@
           }
         },
         "summary": "Get Transcript Audio Mp3",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/{transcript_id}/event": {
+      "delete": {
+        "description": "Unlink the recording from its calendar event; nothing links it again on its own.",
+        "operationId": "unlink_event_transcripts__transcript_id__event_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such transcript"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlink Event",
+        "tags": [
+          "transcripts"
+        ]
+      },
+      "put": {
+        "description": "Link the recording to a cached calendar event (GET /calendars/events),\nin place of the one it had: Link to event and Change event. The recording\nkeeps a snapshot of the event; its title stays as it is.",
+        "operationId": "link_event_transcripts__transcript_id__event_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transcript_id",
+            "required": true,
+            "schema": {
+              "title": "Transcript Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordingEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingEvent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such transcript"
+          },
+          "409": {
+            "description": "The event is not among the cached events (any more)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Event",
         "tags": [
           "transcripts"
         ]

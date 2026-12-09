@@ -120,9 +120,9 @@ CREATE VIRTUAL TABLE search_notes    USING fts5(text, shown UNINDEXED,
 
 ## Methods
 
-### `save(transcript, job_id=None, started_at=None, ended_at=None) → int`
+### `save(transcript, job_id=None, started_at=None, ended_at=None, event=None) → int`
 
-Inserts a row into `transcriptions` (`created_at` = now; `started_at`, `ended_at` as given: the job of a live recording passes when it started and was stopped, an import passes none), all segments into `segments` (an `unassigned` segment is stored with `speaker_id = NULL`), `transcript.match_scores` into `speaker_matches` and the title into the search index. Sets `transcript.db_id`. Returns the new `id`.
+Inserts a row into `transcriptions` (`created_at` = now; `started_at`, `ended_at` as given: the job of a live recording passes when it started and was stopped, an import passes none), all segments into `segments` (an `unassigned` segment is stored with `speaker_id = NULL`), `transcript.match_scores` into `speaker_matches`, the title into the search index and `event`, the snapshot of the calendar event a live recording was made in, into `recording_events` ([EventLinkService](./EventLinkService.md)). Sets `transcript.db_id`. Returns the new `id`.
 
 With `job_id`, the queued job that made the transcript is deleted from `transcription_jobs` in the same transaction (jobs live in the same database file, [Transcription Queue](./TranscriptionQueue.md)). A transcript and its job never exist together: a backend that stops right after saving does not run the job again, and a save that fails keeps the job.
 
@@ -297,7 +297,13 @@ Indexes again the notes that mention a speaker, so that a mention is found by th
 
 ### `delete(db_id)`
 
-Deletes a transcription, all its segments and highlights, its `speaker_matches` rows and its note, and everything of it in the search index.
+Deletes a transcription, all its segments and highlights, its `speaker_matches` rows, its note and its calendar event, and everything of it in the search index.
+
+---
+
+### `get_event(db_id)`, `set_event(db_id, event) → bool`, `remove_event(db_id)`
+
+The row of `recording_events`: the snapshot of the calendar event the recording is linked to, read, written in place of the one it had (`False` for an unknown recording) and deleted. Used by [EventLinkService](./EventLinkService.md); `list_all()` gives its title as `event_title`.
 
 ---
 
@@ -315,7 +321,7 @@ Number of transcriptions whose `audio_file` equals the given path. `DELETE /tran
 
 ### `clear() → int`
 
-Deletes every transcription, segment, highlight, `speaker_matches` row, note and search index row in one transaction and returns the number of transcriptions removed. Schema tables are kept. Used only by `POST /data/reset`.
+Deletes every transcription, segment, highlight, `speaker_matches` row, note, calendar event and search index row in one transaction and returns the number of transcriptions removed. Schema tables are kept. Used only by `POST /data/reset`.
 
 ---
 

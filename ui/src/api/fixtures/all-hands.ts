@@ -51,6 +51,7 @@ export const allHands = (): Transcript => ({
   diarized: true,
   started_at: null,
   ended_at: null,
+  event: null,
   status: 'done',
   title: ALL_HANDS_ITEM.title,
   segments: allHandsSegments(),

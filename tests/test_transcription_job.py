@@ -369,3 +369,77 @@ def test_the_models_are_checked_before_the_file(tmp_path, audio_readable):
         with pytest.raises(ModelNotInstalledError):
             run(JOB, lambda step: None, threading.Event())
     audio_readable.assert_not_called()
+
+
+# ── A live recording is linked to its calendar event ─────────────────────────
+
+STANDUP_FEED = "\r\n".join([
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//test//EN", "X-WR-CALNAME:Work",
+    "BEGIN:VEVENT", "UID:standup@x", "DTSTART:20261209T143000Z", "DTEND:20261209T150000Z", "SUMMARY:Standup",
+    "ATTENDEE;CN=Ann:mailto:ann@x.org", "END:VEVENT", "END:VCALENDAR", ""])
+
+
+def _calendar(db, tmp_path):
+    from datetime import datetime, timezone
+    from app.services.calendar_service import CalendarService
+    calendars = CalendarService(db_path=db, files_dir=tmp_path / "calendars",
+                                clock=lambda: datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc))
+    calendars.add("file", feed=STANDUP_FEED)
+    return calendars
+
+
+def _live_job(store, recordings, started_at="2026-12-09T15:30:00+01:00", ended_at="2026-12-09T16:05:12+01:00"):
+    audio = recordings / "sonorus-rec-1.wav"
+    audio.write_bytes(b"x")
+    return store.get(store.add(audio_path=str(audio), title="Standup", whisper_model="small", language="en",
+                               started_at=started_at, ended_at=ended_at)["id"])
+
+
+def _event(db, tid):
+    import sqlite3
+    with sqlite3.connect(db) as conn:
+        row = conn.execute("SELECT uid, title FROM recording_events WHERE transcription_id = ?", (tid,)).fetchone()
+    return row
+
+
+def test_a_live_recording_is_linked_to_the_event_it_was_made_in(same_db, tmp_path):
+    store, storage, _, db, recordings = same_db
+    _calendar(db, tmp_path)
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=lambda: None)
+    with _subprocess_mode():
+        tid = run(_live_job(store, recordings), lambda step: None, threading.Event())
+    assert _event(db, tid) == ("standup@x", "Standup")
+    # The title stays the one of the job.
+    assert storage.recording_meta(tid)["title"] == "Standup"
+
+
+def test_a_live_recording_outside_any_event_is_not_linked(same_db, tmp_path):
+    store, storage, _, db, recordings = same_db
+    _calendar(db, tmp_path)
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=lambda: None)
+    with _subprocess_mode():
+        tid = run(_live_job(store, recordings, "2026-12-09T18:00:00+01:00", "2026-12-09T18:30:00+01:00"),
+                  lambda step: None, threading.Event())
+    assert _event(db, tid) is None
+
+
+def test_an_import_is_not_linked(same_db, tmp_path):
+    store, storage, job, db, _ = same_db
+    _calendar(db, tmp_path)
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=lambda: None)
+    with _subprocess_mode():
+        tid = run(job, lambda step: None, threading.Event())
+    assert _event(db, tid) is None
+
+
+def test_a_failing_event_lookup_saves_the_recording_without_a_link(same_db, tmp_path):
+    store, storage, _, db, recordings = same_db
+    _calendar(db, tmp_path)
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=lambda: None)
+    with _subprocess_mode(), \
+         patch("app.services.event_link_service.EventLinkService.snapshot_for", side_effect=RuntimeError("locked")):
+        job = _live_job(store, recordings)
+        tid = run(job, lambda step: None, threading.Event())
+    assert storage.recording_meta(tid) is not None
+    assert _event(db, tid) is None
+    assert store.get(job["id"]) is None

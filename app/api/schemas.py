@@ -35,6 +35,8 @@ class TranscriptListItem(BaseModel):
     opened: bool
     # The recording has a note; the delete dialog says it goes too.
     has_note: bool
+    # The title of the calendar event the recording is linked to, or null.
+    event_title: str | None = None
     speakers: list[str]
     # False: transcribed without looking for speakers.
     diarized: bool
@@ -57,6 +59,8 @@ class TranscriptResponse(ResponseModel):
     # As in the list: when a live recording started and was stopped, or null.
     started_at: str | None = None
     ended_at: str | None = None
+    # The calendar event the recording is linked to, or null.
+    event: "RecordingEvent | None" = None
     segments: list[SegmentResponse]
 
 
@@ -333,6 +337,29 @@ class CalendarEventResponse(BaseModel):
     end: str
     organizer: CalendarPerson | None
     attendees: list[CalendarPerson]
+
+
+class RecordingEvent(BaseModel):
+    """The calendar event a recording is linked to: a snapshot taken when it
+    was linked, which outlives the event, its calendar and the cache. Times in
+    UTC ISO 8601; calendar_name is the calendar's name then."""
+    calendar_id: str
+    calendar_name: str
+    uid: str
+    title: str
+    start: str
+    end: str
+    organizer: CalendarPerson | None
+    attendees: list[CalendarPerson]
+
+
+class RecordingEventRequest(BaseModel):
+    """PUT /transcripts/{id}/event: a cached event (GET /calendars/events),
+    told by its calendar, uid and start (ISO 8601 with offset: the occurrence
+    of a recurring event)."""
+    calendar_id: str
+    uid: str
+    start: str
 
 
 class CalendarsChangedEvent(BaseModel):
@@ -796,3 +823,6 @@ class SearchResponse(ResponseModel):
     total_recordings: int
     recordings: list[SearchRecording]
     speakers: list[SearchSpeaker]   # named speakers whose name or handle starts with a word of the query
+
+
+TranscriptResponse.model_rebuild()

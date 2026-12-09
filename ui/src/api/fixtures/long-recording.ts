@@ -76,6 +76,7 @@ export const longRecording = (): Transcript => ({
   diarized: true,
   started_at: null,
   ended_at: null,
+  event: null,
   status: 'done',
   title: LONG_RECORDING_ITEM.title,
   segments: longSegments(),
