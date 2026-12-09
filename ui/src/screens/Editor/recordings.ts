@@ -9,7 +9,8 @@ export interface RecordingSection {
 
 const THIS_WEEK_DAYS = 7
 
-// created_at is local time with no zone, so its first ten characters are the date.
+// created_at is local time, with a UTC offset for a live recording's start and none
+// otherwise: either way its first ten characters are the local date.
 const dayOf = (createdAt: string, now: Date) => (createdAt ? new Date(`${createdAt.slice(0, 10)}T00:00:00`) : startOfDay(now))
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate())
 
