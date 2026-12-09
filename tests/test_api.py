@@ -714,6 +714,58 @@ def test_delete_unknown_transcript_returns_404(client, recordings_dir):
     assert client.delete("/transcripts/9999").status_code == 404
 
 
+# ── The date of a recording: when a live one started ─────────────────────────
+
+def _days_ago(days: int, hour: int = 15) -> str:
+    from datetime import datetime, timedelta
+    t = (datetime.now() - timedelta(days=days)).replace(hour=hour, minute=30, second=0, microsecond=0)
+    return t.astimezone().isoformat()
+
+
+def _save_live(started_at, ended_at, audio_path="files/live.wav"):
+    storage = app.dependency_overrides[get_storage_service]()
+    return storage.save(_make_transcript(audio_path=audio_path), started_at=started_at, ended_at=ended_at)
+
+
+def test_a_live_recording_transcribed_later_is_dated_by_its_start(client):
+    started, ended = _days_ago(10), _days_ago(10, hour=16)
+    live = _save_live(started, ended)
+    imported = _saved_id(client)   # saved now: today
+    items = {i["id"]: i for i in client.get("/transcripts").json()}
+    assert items[live]["created_at"] == started
+    assert (items[live]["started_at"], items[live]["ended_at"]) == (started, ended)
+    assert items[live]["section"] not in ("Today", "Yesterday", "Last week")
+    # An import is dated as before: when its transcript was saved.
+    assert items[imported]["started_at"] is None and items[imported]["ended_at"] is None
+    assert items[imported]["section"] == "Today"
+
+
+def test_recordings_are_listed_by_their_date(client):
+    older = _save_live(_days_ago(3), _days_ago(3, hour=16), audio_path="files/older.wav")
+    imported = _saved_id(client)
+    newer = _save_live(_days_ago(1), _days_ago(1, hour=16), audio_path="files/newer.wav")
+    assert [i["id"] for i in client.get("/transcripts").json()] == [imported, newer, older]
+
+
+def test_get_transcript_says_when_a_live_recording_started_and_ended(client):
+    started, ended = _days_ago(2), _days_ago(2, hour=16)
+    live = _save_live(started, ended)
+    data = client.get(f"/transcripts/{live}").json()
+    assert (data["started_at"], data["ended_at"]) == (started, ended)
+    imported = client.get(f"/transcripts/{_saved_id(client)}").json()
+    assert imported["started_at"] is None and imported["ended_at"] is None
+
+
+def test_a_speaker_was_last_seen_when_the_live_recording_started(client):
+    storage = app.dependency_overrides[get_storage_service]()
+    started = _days_ago(20)
+    live = storage.save(Transcript(audio_path="live.wav", segments=[
+        Segment(0.0, 1.0, "a", "SPEAKER_00", speaker_resolved=_ALICE)]), started_at=started, ended_at=_days_ago(20, 16))
+    assert _speaker_rows(client)[_ALICE]["last_seen"] == started
+    [item] = client.get(f"/speakers/{_ALICE}/transcripts").json()
+    assert (item["id"], item["created_at"]) == (live, started)
+
+
 # ── Speakers section: list, update, delete, transcripts ──────────────────────
 
 _BOB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"

@@ -19,6 +19,12 @@ ANY_VERSION = object()
 # Who wrote a note when the writer does not say.
 API_WRITER = {"kind": "api", "name": None}
 
+# The date of a recording, for t in transcriptions: when a live recording
+# started, otherwise when its transcript was saved (an import, or a recording
+# made before the start was kept). Every list, filter and order by date of a
+# recording goes by it; the API gives it as created_at.
+RECORDED_AT = "COALESCE(t.started_at, t.created_at)"
+
 
 class NoteVersionConflict(Exception):
     """A note write expected a version the note no longer has. current is the
@@ -100,18 +106,24 @@ class TranscriptStorageService:
 
     # ── Write ─────────────────────────────────────────────────────────────────
 
-    def save(self, transcript: Transcript, job_id: str | None = None) -> int:
+    def save(self, transcript: Transcript, job_id: str | None = None,
+             started_at: str | None = None, ended_at: str | None = None) -> int:
         """Insert transcript + segments, set transcript.db_id. Returns new id.
+
+        started_at, ended_at: when a live recording started and was stopped
+        (local ISO time with its offset); None for an import. The recording's
+        date is its start where it has one (RECORDED_AT).
 
         job_id: the queued job that made the transcript leaves the queue in
         the same transaction (jobs live in this database file too), so a
         backend that stops right after saving never runs the job again."""
         with self._connect() as conn:
             cursor = conn.execute(
-                "INSERT INTO transcriptions (audio_file, language, status, created_at, title, diarized) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO transcriptions (audio_file, language, status, created_at, title, diarized,"
+                " started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (transcript.audio_path, transcript.language,
-                 transcript.status, datetime.now().isoformat(), transcript.title, int(transcript.diarized)),
+                 transcript.status, datetime.now().isoformat(), transcript.title, int(transcript.diarized),
+                 started_at, ended_at),
             )
             db_id = cursor.lastrowid
             self._insert_segments(conn, db_id, transcript)
@@ -657,14 +669,16 @@ class TranscriptStorageService:
         """Return recording metadata for sidebar, newest first."""
         with self._connect() as conn:
             rows = conn.execute(
-                """SELECT t.id,
+                f"""SELECT t.id,
                           t.audio_file,
                           t.title,
-                          t.created_at,
+                          {RECORDED_AT},
                           t.status,
                           t.opened,
                           t.diarized,
                           t.language,
+                          t.started_at,
+                          t.ended_at,
                           COUNT(s.id) > 0                     AS has_speech,
                           MAX(s.end)                         AS duration_sec,
                           GROUP_CONCAT(DISTINCT s.speaker_id) AS speaker_ids,
@@ -672,7 +686,7 @@ class TranscriptStorageService:
                    FROM transcriptions t
                    LEFT JOIN segments s ON s.transcription_id = t.id
                    GROUP BY t.id
-                   ORDER BY t.created_at DESC""",
+                   ORDER BY {RECORDED_AT} DESC, t.id DESC""",
             ).fetchall()
 
         today     = date.today()
@@ -681,8 +695,8 @@ class TranscriptStorageService:
 
         records = []
         for r in rows:
-            (db_id, audio_file, title_db, created_at_str, status, opened, diarized, language, has_speech,
-             duration_sec, speaker_ids_str, has_note) = r
+            (db_id, audio_file, title_db, created_at_str, status, opened, diarized, language, started_at,
+             ended_at, has_speech, duration_sec, speaker_ids_str, has_note) = r
 
             created = date.fromisoformat(created_at_str[:10]) if created_at_str else today
             if created == today:
@@ -702,6 +716,8 @@ class TranscriptStorageService:
                 "id":         db_id,
                 "title":      title,
                 "created_at": created_at_str or "",
+                "started_at": started_at,
+                "ended_at":   ended_at,
                 "section":    section,
                 "status":     status,
                 "opened":     bool(opened),
@@ -737,20 +753,22 @@ class TranscriptStorageService:
         return speakers
 
     def recording_meta(self, db_id: int) -> dict | None:
-        """{id, title, created_at, duration_sec} of a recording, or None. The
-        title falls back to the audio file's name, as in list_all()."""
+        """{id, title, created_at, started_at, ended_at, duration_sec} of a
+        recording, or None. created_at is the recording's date (RECORDED_AT).
+        The title falls back to the audio file's name, as in list_all()."""
         with self._connect() as conn:
             row = conn.execute(
-                """SELECT t.id, t.title, t.audio_file, t.created_at,
+                f"""SELECT t.id, t.title, t.audio_file, {RECORDED_AT}, t.started_at, t.ended_at,
                           (SELECT MAX(s.end) FROM segments s WHERE s.transcription_id = t.id)
                    FROM transcriptions t WHERE t.id = ?""",
                 (db_id,),
             ).fetchone()
         if row is None:
             return None
-        db_id, title, audio_file, created_at, duration = row
+        db_id, title, audio_file, created_at, started_at, ended_at, duration = row
         return {"id": db_id, "title": search_index.shown_title(title, audio_file),
-                "created_at": created_at or "", "duration_sec": duration or 0.0}
+                "created_at": created_at or "", "started_at": started_at, "ended_at": ended_at,
+                "duration_sec": duration or 0.0}
 
     def speaker_stats(self) -> dict[str, dict]:
         """Per-speaker usage across all transcripts:
@@ -758,11 +776,11 @@ class TranscriptStorageService:
         Unassigned and raw-label segments (speaker_id NULL) are not counted."""
         with self._connect() as conn:
             rows = conn.execute(
-                """SELECT s.speaker_id,
+                f"""SELECT s.speaker_id,
                           COUNT(*),
                           COUNT(DISTINCT s.transcription_id),
                           SUM(s.end - s.start),
-                          MAX(t.created_at)
+                          MAX({RECORDED_AT})
                    FROM segments s
                    JOIN transcriptions t ON t.id = s.transcription_id
                    WHERE s.speaker_id IS NOT NULL
@@ -782,13 +800,13 @@ class TranscriptStorageService:
         """Transcripts in which speaker_id speaks, newest first."""
         with self._connect() as conn:
             rows = conn.execute(
-                """SELECT t.id, t.title, t.audio_file, t.created_at,
+                f"""SELECT t.id, t.title, t.audio_file, {RECORDED_AT},
                           COUNT(*), SUM(s.end - s.start)
                    FROM segments s
                    JOIN transcriptions t ON t.id = s.transcription_id
                    WHERE s.speaker_id = ?
                    GROUP BY t.id
-                   ORDER BY t.created_at DESC""",
+                   ORDER BY {RECORDED_AT} DESC, t.id DESC""",
                 (speaker_id,),
             ).fetchall()
         return [

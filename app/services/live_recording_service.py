@@ -34,6 +34,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
 from app.logger import get_logger
 from app.services.track_silence import LevelMeter, SilenceWatch
@@ -84,6 +85,13 @@ SILENCE_AFTER_SEC = 300.0
 SILENCE_CHECK_SEC = 2.0
 # How long the end of a recording waits for its light pass to finish the text.
 LIVE_FLUSH_SEC = 10.0
+
+
+def local_time(t: float) -> str:
+    """A moment as local time with its UTC offset, as recordings keep it:
+    its first ten characters are the local day, and the offset lets it be
+    set against a calendar's events."""
+    return datetime.fromtimestamp(t).astimezone().isoformat()
 
 
 class LiveRecordingService:
@@ -319,10 +327,13 @@ class LiveRecordingService:
         return paths
 
     def _finish(self, lost: str | None = None) -> None:
+        # The recording ends now: Stop was pressed or a source was lost. The
+        # tracks still flush and become one file after it.
+        stopped = time.time()
         # A change of a source under way ends first.
         with self._change, self._lock:
             request, jobs, ended = self._request, dict(self._jobs), list(self._ended)
-            job_id, live = self._state["job_id"], self._live
+            job_id, live, started = self._state["job_id"], self._live, self._state["started_at"]
         events = []
         try:
             # Read before the stop, which removes the tracks.
@@ -338,7 +349,8 @@ class LiveRecordingService:
                 live_text = live.result(timeout=max(0.0, deadline - time.monotonic()))
             self._queue.add(audio_path=path, title=request.title,
                             whisper_model=request.whisper_model, language=request.language,
-                            diarize=request.diarize, job_id=job_id, live_text=live_text)
+                            diarize=request.diarize, job_id=job_id, live_text=live_text,
+                            started_at=None if started is None else local_time(started), ended_at=local_time(stopped))
             if lost:
                 events.append({"type": "recording_source_lost", "source": lost, "title": request.title})
             if silent:

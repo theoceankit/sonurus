@@ -48,7 +48,7 @@ def test_runs_the_pipeline_saves_with_the_job_title_and_commits(tmp_path):
     controller = MagicMock()
     controller.analyse.return_value = _analysis()
     job_storage = MagicMock()
-    job_storage.save.side_effect = lambda t, job_id=None: setattr(t, "db_id", 42)
+    job_storage.save.side_effect = lambda t, job_id=None, **times: setattr(t, "db_id", 42)
     run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"),
                           on_saved=lambda: saved.append(True))
 
@@ -131,7 +131,7 @@ def test_a_failed_commit_still_returns_the_saved_transcript(tmp_path):
     controller = MagicMock()
     controller.analyse.return_value = _analysis()
     job_storage = MagicMock()
-    job_storage.save.side_effect = lambda t, job_id=None: setattr(t, "db_id", 5)
+    job_storage.save.side_effect = lambda t, job_id=None, **times: setattr(t, "db_id", 5)
     run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
     with patch("app.services.transcription_job.create_controller", return_value=(controller, job_storage)), \
          patch("app.services.transcription_job.CommitService") as commit:
@@ -189,7 +189,7 @@ def _run_in_process(tmp_path, ensure_levels):
     controller = MagicMock()
     controller.analyse.return_value = _analysis()
     job_storage = MagicMock()
-    job_storage.save.side_effect = lambda t, job_id=None: setattr(t, "db_id", 42)
+    job_storage.save.side_effect = lambda t, job_id=None, **times: setattr(t, "db_id", 42)
     run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
     with patch("app.services.transcription_job.create_controller", return_value=(controller, job_storage)), \
          patch("app.services.transcription_job.CommitService"), \
@@ -218,7 +218,7 @@ def test_works_out_the_waveform_levels_before_saving(tmp_path):
     controller = MagicMock()
     controller.analyse.return_value = _analysis()
     job_storage = MagicMock()
-    job_storage.save.side_effect = lambda t, job_id=None: (order.append("save"), setattr(t, "db_id", 42))
+    job_storage.save.side_effect = lambda t, job_id=None, **times: (order.append("save"), setattr(t, "db_id", 42))
     run = make_job_runner(storage=MagicMock(), memory_db_path=str(tmp_path / "m.db"), on_saved=lambda: None)
     with patch("app.services.transcription_job.create_controller", return_value=(controller, job_storage)), \
          patch("app.services.transcription_job.CommitService"), \
@@ -270,6 +270,31 @@ def test_the_job_is_gone_once_the_transcript_is_saved(same_db):
         run(job, lambda step: None, threading.Event())
 
     assert seen == [None]
+
+
+def test_the_transcript_keeps_when_its_live_recording_started_and_ended(same_db):
+    store, storage, _, db, recordings = same_db
+    audio = recordings / "sonorus-rec-1.wav"
+    audio.write_bytes(b"x")
+    job = store.add(audio_path=str(audio), title="Standup", whisper_model="small", language="en",
+                    started_at="2026-12-09T15:30:00+01:00", ended_at="2026-12-09T16:05:12+01:00")
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=lambda: None)
+    with _subprocess_mode():
+        tid = run(store.get(job["id"]), lambda step: None, threading.Event())
+    meta = storage.recording_meta(tid)
+    assert (meta["started_at"], meta["ended_at"]) == ("2026-12-09T15:30:00+01:00", "2026-12-09T16:05:12+01:00")
+    # The date of the recording is when it started, not when it was transcribed.
+    assert meta["created_at"] == "2026-12-09T15:30:00+01:00"
+
+
+def test_an_imported_recording_has_no_recording_time(same_db):
+    store, storage, job, db, _ = same_db
+    run = make_job_runner(storage=storage, memory_db_path=db, on_saved=lambda: None)
+    with _subprocess_mode():
+        tid = run(job, lambda step: None, threading.Event())
+    meta = storage.recording_meta(tid)
+    assert meta["started_at"] is None and meta["ended_at"] is None
+    assert meta["created_at"]
 
 
 def test_a_backend_that_dies_after_saving_does_not_run_the_job_again(same_db):

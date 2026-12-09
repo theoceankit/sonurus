@@ -49,6 +49,8 @@ export const allHands = (): Transcript => ({
   audio_path: '/fixtures/all-hands.wav',
   language: 'en',
   diarized: true,
+  started_at: null,
+  ended_at: null,
   status: 'done',
   title: ALL_HANDS_ITEM.title,
   segments: allHandsSegments(),

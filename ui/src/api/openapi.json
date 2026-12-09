@@ -1190,6 +1190,17 @@
             "title": "Diarize",
             "type": "boolean"
           },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
           "error": {
             "anyOf": [
               {
@@ -1251,6 +1262,17 @@
             ],
             "title": "Language"
           },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
           "status": {
             "enum": [
               "waiting",
@@ -1294,6 +1316,8 @@
           "error_code",
           "error_language",
           "created_at",
+          "started_at",
+          "ended_at",
           "has_live_text"
         ],
         "title": "QueueJob",
@@ -2678,6 +2702,17 @@
             "title": "Duration",
             "type": "string"
           },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
           "has_note": {
             "title": "Has Note",
             "type": "boolean"
@@ -2708,6 +2743,17 @@
             },
             "title": "Speakers",
             "type": "array"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "title": "Status",
@@ -2745,6 +2791,17 @@
             "title": "Diarized",
             "type": "boolean"
           },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -2759,6 +2816,17 @@
             },
             "title": "Segments",
             "type": "array"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "title": "Status",
@@ -2783,6 +2851,8 @@
           "status",
           "title",
           "diarized",
+          "started_at",
+          "ended_at",
           "segments"
         ],
         "title": "TranscriptResponse",

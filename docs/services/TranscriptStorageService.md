@@ -25,7 +25,9 @@ CREATE TABLE transcriptions (
     status     TEXT DEFAULT 'draft',
     created_at TEXT,
     title      TEXT,
-    opened     INTEGER NOT NULL DEFAULT 0       -- 1 once the user has opened it
+    opened     INTEGER NOT NULL DEFAULT 0,      -- 1 once the user has opened it
+    started_at TEXT,                            -- a live recording: when it started
+    ended_at   TEXT                             -- ... and was stopped; NULL for an import
 )
 
 CREATE TABLE segments (
@@ -118,9 +120,9 @@ CREATE VIRTUAL TABLE search_notes    USING fts5(text, shown UNINDEXED,
 
 ## Methods
 
-### `save(transcript, job_id=None) → int`
+### `save(transcript, job_id=None, started_at=None, ended_at=None) → int`
 
-Inserts a row into `transcriptions`, all segments into `segments` (an `unassigned` segment is stored with `speaker_id = NULL`), `transcript.match_scores` into `speaker_matches` and the title into the search index. Sets `transcript.db_id`. Returns the new `id`.
+Inserts a row into `transcriptions` (`created_at` = now; `started_at`, `ended_at` as given: the job of a live recording passes when it started and was stopped, an import passes none), all segments into `segments` (an `unassigned` segment is stored with `speaker_id = NULL`), `transcript.match_scores` into `speaker_matches` and the title into the search index. Sets `transcript.db_id`. Returns the new `id`.
 
 With `job_id`, the queued job that made the transcript is deleted from `transcription_jobs` in the same transaction (jobs live in the same database file, [Transcription Queue](./TranscriptionQueue.md)). A transcript and its job never exist together: a backend that stops right after saving does not run the job again, and a save that fails keeps the job.
 
@@ -137,7 +139,7 @@ None if seg.unassigned else seg.speaker_resolved
 
 ### `replace(db_id, transcript, job_id=None, keep_highlights=False) → bool`
 
-A new version of a finished recording (transcribed again, or its speakers identified). In one transaction: its segments and speaker matches are deleted and the new ones inserted, `language` and `diarized` set, and the job `job_id` deleted. Its highlights are deleted; with `keep_highlights` (speakers identified, the text kept) they follow their words to the new segments. The row in `transcriptions` stays: id, title, note, opened flag and creation time. The search index follows the segments by its triggers. Sets `transcript.db_id`. `False`, deleting only the job, when the recording is gone.
+A new version of a finished recording (transcribed again, or its speakers identified). In one transaction: its segments and speaker matches are deleted and the new ones inserted, `language` and `diarized` set, and the job `job_id` deleted. Its highlights are deleted; with `keep_highlights` (speakers identified, the text kept) they follow their words to the new segments. The row in `transcriptions` stays: id, title, note, opened flag, creation time and when the recording started and ended. The search index follows the segments by its triggers. Sets `transcript.db_id`. `False`, deleting only the job, when the recording is gone.
 
 ---
 
@@ -155,7 +157,7 @@ transcript = TranscriptStorageService().load(42)
 
 ### `list_all() → list[dict]`
 
-Returns metadata for all transcripts for the sidebar, sorted by date (newest first).
+Returns metadata for all transcripts for the sidebar, sorted by the date of the recording (newest first). That date, `RECORDED_AT` = `COALESCE(t.started_at, t.created_at)`, is when a live recording started and otherwise when the transcript was saved; it is the item's `created_at` and gives its `section`. `recording_meta()`, `speaker_stats()` (`last_seen`), `transcripts_for_speaker()` and [SearchService](./SearchService.md) date recordings by it too.
 
 Each item:
 
@@ -163,6 +165,9 @@ Each item:
 {
     "id":       42,
     "title":    "output",          # filename without extension
+    "created_at": "2026-12-09T15:30:00+01:00",  # the recording's date
+    "started_at": "2026-12-09T15:30:00+01:00",  # a live recording's start, or None
+    "ended_at":   "2026-12-09T16:05:12+01:00",  # ... and its stop, or None
     "section":  "Today",           # "Today" | "Yesterday" | "Last week" | "May 01, 2026"
     "status":   "draft",
     "opened":   False,             # True once the user has opened it
@@ -334,7 +339,7 @@ Gives every segment of `from_id` to `to_id`, in every transcript, and its `speak
 
 ### `recording_meta(db_id) → dict | None`
 
-`{id, title, created_at, duration_sec}` of one recording, or `None`; the title falls back to the name of the audio file, as in `list_all()`, and the length is the end of the last segment. Feeds the MCP tool `get_transcript`.
+`{id, title, created_at, started_at, ended_at, duration_sec}` of one recording, or `None` (`created_at` is its date, as in `list_all()`); the title falls back to the name of the audio file, as in `list_all()`, and the length is the end of the last segment. Feeds the MCP tool `get_transcript`.
 
 ---
 
@@ -346,7 +351,7 @@ Gives every segment of `from_id` to `to_id`, in every transcript, and its `speak
 
 ### `transcripts_for_speaker(speaker_id) → list[dict]`
 
-Transcripts in which the speaker has segments, newest first: `id`, `title`, `created_at`, `segments`, `duration_sec`. Feeds `GET /speakers/{id}/transcripts`.
+Transcripts in which the speaker has segments, newest recording first: `id`, `title`, `created_at` (the recording's date), `segments`, `duration_sec`. Feeds `GET /speakers/{id}/transcripts`.
 
 ---
 

@@ -465,15 +465,18 @@ class TranscriptionQueue:
 
     def add(self, audio_path: str, title: str, whisper_model: str, language: str | None,
             diarize: bool = True, kind: str = "transcribe", transcript_id: int | None = None,
-            job_id: str | None = None, live_text: list[dict] | None = None) -> dict:
+            job_id: str | None = None, live_text: list[dict] | None = None,
+            started_at: str | None = None, ended_at: str | None = None) -> dict:
         """TranscriptBusy if the recording of a job over one already has a job.
-        job_id and live_text: a live recording's id and its light pass's text."""
+        job_id, live_text, started_at and ended_at: a live recording's id, its
+        light pass's text and when it started and was stopped."""
         with self._cond:
             if transcript_id is not None and self._store.job_for_transcript(transcript_id) is not None:
                 raise TranscriptBusy(transcript_id)
             job = self._store.add(audio_path=audio_path, title=title, whisper_model=whisper_model,
                                   language=language, diarize=diarize, kind=kind, transcript_id=transcript_id,
-                                  job_id=job_id, live_text=live_text)
+                                  job_id=job_id, live_text=live_text,
+                                  started_at=started_at, ended_at=ended_at)
             self._cond.notify_all()
         self._publish()
         return job

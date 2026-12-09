@@ -15,7 +15,8 @@ from datetime import datetime
 from app.db.migrations import ensure_schema
 
 _FIELDS = ("id", "audio_path", "title", "whisper_model", "language", "diarize", "status",
-           "error", "error_code", "error_language", "created_at", "kind", "transcript_id")
+           "error", "error_code", "error_language", "created_at", "kind", "transcript_id",
+           "started_at", "ended_at")
 # What a job does: transcribe a new recording, transcribe a finished one again
 # (transcript_id, replacing its transcript) or identify the speakers of a
 # finished one transcribed without them (its text kept).
@@ -49,10 +50,13 @@ class JobStore:
 
     def add(self, audio_path: str, title: str, whisper_model: str, language: str | None,
             diarize: bool = True, kind: str = "transcribe", transcript_id: int | None = None,
-            job_id: str | None = None, live_text: list[dict] | None = None) -> dict:
+            job_id: str | None = None, live_text: list[dict] | None = None,
+            started_at: str | None = None, ended_at: str | None = None) -> dict:
         """job_id: the id a live recording took at its start (a new one
         otherwise). live_text: the text its light pass made, kept until the
-        job goes (live_text())."""
+        job goes (live_text()). started_at, ended_at: when a live recording
+        started and was stopped, local ISO time with its offset; the
+        transcript the job makes keeps them (None for an import)."""
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {', '.join(KINDS)}")
         if (kind == "transcribe") != (transcript_id is None):
@@ -62,10 +66,12 @@ class JobStore:
             conn.execute(
                 "INSERT INTO transcription_jobs "
                 "(id, position, audio_path, title, whisper_model, language, diarize, kind, transcript_id, created_at,"
-                " live_text) "
-                "VALUES (?, (SELECT COALESCE(MAX(position), -1) + 1 FROM transcription_jobs), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " live_text, started_at, ended_at) "
+                "VALUES (?, (SELECT COALESCE(MAX(position), -1) + 1 FROM transcription_jobs),"
+                " ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (job_id, audio_path, title, whisper_model, language, int(diarize), kind, transcript_id,
-                 datetime.now().isoformat(), None if live_text is None else json.dumps(live_text)),
+                 datetime.now().isoformat(), None if live_text is None else json.dumps(live_text),
+                 started_at, ended_at),
             )
         return self.get(job_id)
 

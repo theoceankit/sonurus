@@ -23,7 +23,13 @@ class SegmentResponse(ResponseModel):
 class TranscriptListItem(BaseModel):
     id: int
     title: str
+    # The recording's date: when a live recording started, otherwise when its
+    # transcript was saved.
     created_at: str
+    # When a live recording started and was stopped, local time with its UTC
+    # offset; null for an import and for recordings made before they were kept.
+    started_at: str | None = None
+    ended_at: str | None = None
     status: str
     # False until the user opens the transcript: the UI marks it as new.
     opened: bool
@@ -48,6 +54,9 @@ class TranscriptResponse(ResponseModel):
     title: str | None = None
     # False: transcribed without looking for speakers.
     diarized: bool
+    # As in the list: when a live recording started and was stopped, or null.
+    started_at: str | None = None
+    ended_at: str | None = None
     segments: list[SegmentResponse]
 
 
@@ -313,6 +322,11 @@ class QueueJob(BaseModel):
     error_code: str | None
     error_language: str | None
     created_at: str
+    # When the live recording the job is made from started and was stopped,
+    # local time with its UTC offset; null for an import and a job over a
+    # finished recording. Its transcript keeps them.
+    started_at: str | None
+    ended_at: str | None
     # Made from a live recording whose light pass left text (GET /queue/jobs/{id}/live-text).
     has_live_text: bool
 

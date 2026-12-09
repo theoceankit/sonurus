@@ -12,6 +12,7 @@ from datetime import date
 
 from app.db import search_index
 from app.services.search_query import parse_query
+from app.services.transcript_storage_service import RECORDED_AT
 
 SNIPPET_WORDS = 30          # a longer text is cut to this many words around the first match
 WORDS_BEFORE_MATCH = 10
@@ -124,9 +125,9 @@ class SearchService:
             segment_speaker += " AND search_segments.rowid BETWEEN :lo AND :hi"
         where = []
         if day_from:
-            where.append("substr(t.created_at, 1, 10) >= :day_from")
+            where.append(f"substr({RECORDED_AT}, 1, 10) >= :day_from")
         if day_to:
-            where.append("substr(t.created_at, 1, 10) <= :day_to")
+            where.append(f"substr({RECORDED_AT}, 1, 10) <= :day_to")
         if recording_id is not None:
             where.append("t.id = :recording_id")
         if speaker_id:
@@ -145,7 +146,7 @@ class SearchService:
             SELECT t.id, COUNT(*) FROM hits JOIN transcriptions t ON t.id = hits.tid
             {"WHERE " + " AND ".join(where) if where else ""}
             GROUP BY t.id
-            ORDER BY t.created_at DESC, t.id DESC
+            ORDER BY {RECORDED_AT} DESC, t.id DESC
         """, {"match": match, "speaker": speaker_id, "day_from": day_from, "day_to": day_to,
               "recording_id": recording_id, "lo": lo if lo is not None else 0,
               "hi": hi if hi is not None else -1}).fetchall()
@@ -207,7 +208,7 @@ class SearchService:
             return {}
         ids = ",".join(str(int(t)) for t in tids)
         rows = conn.execute(f"""
-            SELECT t.id, t.title, t.audio_file, t.created_at,
+            SELECT t.id, t.title, t.audio_file, {RECORDED_AT},
                    (SELECT MAX(s.end) FROM segments s WHERE s.transcription_id = t.id)
               FROM transcriptions t WHERE t.id IN ({ids})
         """).fetchall()

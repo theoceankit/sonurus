@@ -1722,6 +1722,8 @@ export interface components {
             created_at: string;
             /** Diarize */
             diarize: boolean;
+            /** Ended At */
+            ended_at: string | null;
             /** Error */
             error: string | null;
             /** Error Code */
@@ -1739,6 +1741,8 @@ export interface components {
             kind: "transcribe" | "transcribe_again" | "identify_speakers";
             /** Language */
             language: string | null;
+            /** Started At */
+            started_at: string | null;
             /**
              * Status
              * @enum {string}
@@ -2323,6 +2327,8 @@ export interface components {
             diarized: boolean;
             /** Duration */
             duration: string;
+            /** Ended At */
+            ended_at?: string | null;
             /** Has Note */
             has_note: boolean;
             /** Has Speech */
@@ -2337,6 +2343,8 @@ export interface components {
             section: string;
             /** Speakers */
             speakers: string[];
+            /** Started At */
+            started_at?: string | null;
             /** Status */
             status: string;
             /** Title */
@@ -2348,12 +2356,16 @@ export interface components {
             audio_path: string;
             /** Diarized */
             diarized: boolean;
+            /** Ended At */
+            ended_at: string | null;
             /** Id */
             id: number;
             /** Language */
             language: string;
             /** Segments */
             segments: components["schemas"]["SegmentResponse"][];
+            /** Started At */
+            started_at: string | null;
             /** Status */
             status: string;
             /** Title */

@@ -62,7 +62,7 @@ The preparation is a lease of `RESTART_LEASE` (30 s), renewed by every call; the
 2. If the job was cancelled meanwhile: `PipelineCancelled`, nothing is saved.
 3. `Building transcript…`: speaker memory is read from the database now, not when the job started, and `build_transcript()` resolves the speakers against it. A speaker named, created or recomputed while the job ran is recognized; one removed meanwhile is not matched.
 4. The job's title is set. The waveform levels are waited for, so only quick steps follow the save. A failure is logged and the levels are worked out when the recording is first played; a job deleted with its audio meanwhile leaves no levels behind.
-5. `Saving to database…`, `storage.save(transcript, job_id)`: the job is deleted from the queue in the same transaction. From here on the transcript exists and the job does not, so a backend that stops (quit, crash, kill) does not run the job again at the next start. Until the outcome, `running_job_id` still names the job while `jobs` no longer lists it.
+5. `Saving to database…`, `storage.save(transcript, job_id, started_at, ended_at)` (the job's recording times, none for an import): the job is deleted from the queue in the same transaction. From here on the transcript exists and the job does not, so a backend that stops (quit, crash, kill) does not run the job again at the next start. Until the outcome, `running_job_id` still names the job while `jobs` no longer lists it.
    A job over a finished recording calls `storage.replace(transcript_id, transcript, job_id)` instead: the recording's segments are replaced and the job deleted in one transaction, its title is not touched. A recording deleted meanwhile gets nothing.
 6. `CommitService.commit_recognized_speakers()` with the same memory; `commit_replaced()` with the speakers of the old version for a job over a finished recording.
 7. `on_saved()` (the API reloads its cached speaker memory); returns the transcript id.
@@ -98,7 +98,7 @@ The queue's clock is `time.monotonic`; tests pass one of their own.
 
 Tables in the same database file as transcripts (`DB_PATH`), made by `app/db/migrations.py` like every table ([Database schema](../data-models.md#database-schema)); `JobStore` brings the file to the schema with `ensure_schema()` when it opens it:
 
-- `transcription_jobs` (`id` TEXT PK, `position`, `audio_path`, `title`, `whisper_model`, `language`, `status` `waiting`/`running`/`failed`, `error`, `error_code`, `error_language`, `created_at`, `diarize`, `kind`, `transcript_id`) — ordered by `position`.
+- `transcription_jobs` (`id` TEXT PK, `position`, `audio_path`, `title`, `whisper_model`, `language`, `status` `waiting`/`running`/`failed`, `error`, `error_code`, `error_language`, `created_at`, `diarize`, `kind`, `transcript_id`, `live_text`, `started_at`, `ended_at`) — ordered by `position`. `started_at` and `ended_at` are when a live recording started and was stopped (NULL for any other job); `save()` gives them to the transcript.
 - `transcription_queue_settings` (`key` PK, `value`) — `start_mode`, `resume_after_restart`.
 - `job_step_times` (`job_id` TEXT PK, `kind`, `device`, `whisper_model`, `diarize`, `audio_seconds`, `steps` JSON `{step: seconds}`, `finished_at`) — the newest 200 finished jobs ([Progress](#progress-of-the-running-job)).
 

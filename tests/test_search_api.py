@@ -250,6 +250,23 @@ def test_dates_are_inclusive_local_days(client, three):
     assert ids(to="2026-10-05") == [three["october"]]
 
 
+def test_a_live_recording_is_found_and_ordered_by_when_it_started(client, lib, three):
+    """Transcribed in December, recorded on 5 November: the date filter and
+    the order go by the start."""
+    live = lib.recording("2026-12-20T09:00:00", [(0.0, "Бюджет на зиму.", None)], title="Live")
+    conn = sqlite3.connect(lib.path)
+    conn.execute("UPDATE transcriptions SET started_at = ?, ended_at = ? WHERE id = ?",
+                 ("2026-11-05T15:30:00+01:00", "2026-11-05T16:00:00+01:00", live))
+    conn.commit()
+    conn.close()
+    ids = lambda **dates: [r["recording_id"] for r in _search(client, q="бюджет", **dates)["recordings"]]
+    assert ids(**{"from": "2026-11-05", "to": "2026-11-05"}) == [live]
+    assert live not in ids(**{"from": "2026-12-20"})
+    assert ids() == [three["december"], three["november"], live, three["october"]]
+    [found] = [r for r in _search(client, q="бюджет")["recordings"] if r["recording_id"] == live]
+    assert found["created_at"] == "2026-11-05T15:30:00+01:00"
+
+
 @pytest.mark.parametrize("dates", [{"from": "12.11.2026"}, {"to": "2026-13-01"}, {"from": "2026-11-02", "to": "2026-11-01"}])
 def test_wrong_dates_are_refused(client, three, dates):
     assert "YYYY-MM-DD" in _refused(client, q="бюджет", **dates) or "before" in _refused(client, q="бюджет", **dates)

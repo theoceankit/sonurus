@@ -5,6 +5,7 @@ temporary database, with its worker not running.
 """
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -224,17 +225,39 @@ def test_a_recording_that_cannot_be_queued_tells_why(service, queue, monkeypatch
     assert queue.snapshot()["recording"] is None
 
 
+def _local(t: float) -> str:
+    return datetime.fromtimestamp(t).astimezone().isoformat()
+
+
+def test_the_queued_recording_keeps_when_it_started_and_when_it_was_stopped(service, capture, queue):
+    service.start(_request())
+    started = min(j["started_at"] for j in capture.jobs.values())
+    before = time.time()
+    service.stop()
+    _wait_idle(service)
+    after = time.time()
+    [job] = queue.snapshot()["jobs"]
+    assert job["started_at"] == _local(started)
+    ended = datetime.fromisoformat(job["ended_at"])
+    assert ended.utcoffset() is not None, "the time keeps its zone, for a calendar to compare"
+    assert before - 1 <= ended.timestamp() <= after + 1
+
+
 # ── A source lost mid-recording ──────────────────────────────────────────────
 
 @pytest.mark.parametrize("lost", ["mic", "system"])
 def test_a_lost_source_stops_saves_and_queues_the_recording(service, capture, queue, lost):
     service.start(_request())
+    started = min(j["started_at"] for j in capture.jobs.values())
     capture.lose(lost)
     _wait_idle(service)
     assert len(capture.stopped) == 1
     assert len(queue.snapshot()["jobs"]) == 1
     [event] = [e for e in queue.events if e["type"] == "recording_source_lost"]
     assert event == {"type": "recording_source_lost", "source": lost, "title": "Standup"}
+    [job] = queue.snapshot()["jobs"]
+    assert job["started_at"] == _local(started)
+    assert job["ended_at"] is not None
 
 
 def test_nothing_is_reported_lost_after_a_stop(service, capture, queue):

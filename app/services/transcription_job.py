@@ -149,7 +149,9 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
         if transcript_id is None:
             # The job leaves the queue in the same transaction: a backend that
             # stops from here on does not run it again.
-            job_storage.save(transcript, job_id=job["id"])
+            # A live recording keeps when it was made; an import has neither.
+            job_storage.save(transcript, job_id=job["id"],
+                             started_at=job.get("started_at"), ended_at=job.get("ended_at"))
             old_speakers = None
         else:
             # The new version replaces the old one's segments; its title, note

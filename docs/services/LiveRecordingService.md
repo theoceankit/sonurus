@@ -44,8 +44,10 @@ stop()                                 NotRecording unless live
   → before it, only_silence of the system capture and of its ended segments: a macOS system
     track of zeros only, which a refused System Audio Recording permission gives too
   → the light pass's whole text, waited for up to 10 s from the stop, then it is let go
-  → queue.add(file, title, model, language, job_id, live_text) — the recording joins the end
-    of the queue as the job job_id, keeping the text (JobStore.live_text);
+  → queue.add(file, title, model, language, job_id, live_text, started_at, ended_at) — the
+    recording joins the end of the queue as the job job_id, keeping the text (JobStore.live_text)
+    and when it was made: started_at of the state and the moment of the stop (or of the lost
+    source), as local time with its UTC offset (local_time()); its transcript keeps them;
     with that silent system track, a recording_system_silent event {title}: a hint, not an error
   → queue.recording_stopped(*events): the queue may run again only now; the events and the
     snapshot that ends the recording go out, and only then is the state cleared
