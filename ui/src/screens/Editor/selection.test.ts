@@ -196,12 +196,43 @@ describe('the page of a live recording', () => {
     for (const away of [open(2), showJob('x'), close, back]) {
       const state = run(initialSelection(1), showRecording('rec'), away, jobDone('rec', 9))
       expect(state.recordingId).not.toBe(9)
-      expect(state.follow).toBeNull()
+      expect(state.follow).not.toBe('rec')
     }
   })
+})
 
-  test('a job picked in the queue is not followed to its transcript', () => {
-    const state = run(initialSelection(1), showJob('rec'), jobDone('rec', 9))
-    expect(state.recordingId).toBe(1)
+describe('a job picked in the queue', () => {
+  const jobDone = (jobId: string, transcriptId: number): SelectionAction => ({ type: 'jobDone', jobId, transcriptId })
+
+  test('is followed', () => {
+    const state = run(initialSelection(1), showJob('j'))
+    expect(centre(state)).toEqual({ recordingId: 1, jobId: 'j', closed: false })
+    expect(state.follow).toBe('j')
+  })
+
+  test('opens its transcript once done, and Back goes to the recording open before', () => {
+    const state = run(initialSelection(1), showJob('j'), jobDone('j', 9))
+    expect(centre(state)).toEqual({ recordingId: 9, jobId: null, closed: false })
+    expect(state.follow).toBeNull()
+    expect(run(state, back).recordingId).toBe(1)
+  })
+
+  test('opens its transcript even when the job left the centre just before', () => {
+    const state = run(initialSelection(1), showJob('j'), jobGone, jobDone('j', 9))
+    expect(state.recordingId).toBe(9)
+  })
+
+  test('another job picked since takes the following over', () => {
+    const state = run(initialSelection(1), showJob('a'), showJob('b'), jobDone('a', 9))
+    expect(centre(state)).toEqual({ recordingId: 1, jobId: 'b', closed: false })
+    expect(state.follow).toBe('b')
+  })
+
+  test('is not followed once the user went elsewhere', () => {
+    for (const away of [open(2), close, back]) {
+      const state = run(initialSelection(1), showJob('j'), away, jobDone('j', 9))
+      expect(state.recordingId).not.toBe(9)
+      expect(state.follow).toBeNull()
+    }
   })
 })

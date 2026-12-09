@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBackendConnected, useQueueEventsSync } from './api/queries'
 import type { QueueUpdate } from './api/types'
 import { toast } from './components/Toast/toast-store'
@@ -29,7 +29,11 @@ function Screens() {
   const [jobDone, setJobDone] = useState<{ jobId: string; transcriptId: number } | null>(null)
   const { onQueueEvent: alignmentEvent, request: requestAlignment } = alignment
   const openRecording = useCallback((id: number) => setOpening({ id }), [])
-  const showToast = useQueueToasts(openRecording)
+  // The job the centre follows: done, it opens its transcript there, so no toast says it.
+  // Read when the event comes, before the centre lets the job go.
+  const followed = useRef<string | null>(null)
+  const onFollow = useCallback((jobId: string | null) => { followed.current = jobId }, [])
+  const showToast = useQueueToasts(openRecording, useCallback(() => followed.current, []))
   const onQueueEvent = useCallback((event: QueueUpdate) => {
     alignmentEvent(event)
     showToast(event)
@@ -41,7 +45,7 @@ function Screens() {
   useBeforeCloseBridge()
   return (
     <>
-      <EditorScreen openRequest={opening} jobDone={jobDone} onAlignmentRequest={requestAlignment} />
+      <EditorScreen openRequest={opening} jobDone={jobDone} onFollow={onFollow} onAlignmentRequest={requestAlignment} />
       {alignment.dialog && <AlignmentDialog key={alignment.dialog.language} {...alignment.dialog} />}
     </>
   )

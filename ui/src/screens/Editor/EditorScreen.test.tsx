@@ -982,6 +982,47 @@ describe('Back and Forward', () => {
   })
 })
 
+describe('a job of a new file picked in the queue', () => {
+  const title = () => within(screen.getByRole('main', { name: 'Transcript' })).queryByRole('heading', { level: 1 })?.textContent ?? null
+  type Done = { jobId: string; transcriptId: number } | null
+  async function start() {
+    atWidth(1200)
+    const client = createFixtureClient()
+    client.playEvents({ steps: [{ afterMs: 0, event: queueSnapshot({ jobs: [{ ...QUEUE_JOB, id: 'q', title: 'Queued call' }] }) }] })
+    await vi.waitFor(async () => expect((await client.getQueue()).jobs).toHaveLength(1))
+    const onFollow = vi.fn()
+    function Synced({ jobDone }: { jobDone: Done }) {
+      useQueueEventsSync()
+      return <EditorScreen initialSelectedId={WEEKLY_SYNC_ID} jobDone={jobDone} onFollow={onFollow} />
+    }
+    const view = render(<ApiProvider client={client}><OverlayProvider><Synced jobDone={null} /></OverlayProvider></ApiProvider>)
+    const rerender = (jobDone: Done) => view.rerender(<ApiProvider client={client}><OverlayProvider><Synced jobDone={jobDone} /></OverlayProvider></ApiProvider>)
+    await waitFor(() => expect(title()).toMatch(/Weekly product sync/))
+    const queue = await screen.findByRole('region', { name: 'Transcription queue' })
+    await userEvent.click(within(queue).getByRole('button', { name: /Queued call$/ }))
+    await waitFor(() => expect(title()).toBe('Queued call'))
+    return { onFollow, rerender }
+  }
+
+  test('opens its transcript once the job is done, and the window says it follows the job until then', async () => {
+    const { onFollow, rerender } = await start()
+    await waitFor(() => expect(onFollow).toHaveBeenLastCalledWith('q'))
+    rerender({ jobId: 'q', transcriptId: DESIGN_REVIEW_ID })
+    await waitFor(() => expect(title()).toMatch(/Design review/))
+    await waitFor(() => expect(onFollow).toHaveBeenLastCalledWith(null))
+  })
+
+  test('a job done after the user went elsewhere opens nothing', async () => {
+    const { onFollow, rerender } = await start()
+    await userEvent.click(screen.getByRole('button', { name: /^Weekly product sync/ }))
+    await waitFor(() => expect(title()).toBe('Weekly product sync'))
+    await waitFor(() => expect(onFollow).toHaveBeenLastCalledWith(null))
+    rerender({ jobId: 'q', transcriptId: DESIGN_REVIEW_ID })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(title()).toBe('Weekly product sync')
+  })
+})
+
 describe('a recording with a job in the queue', () => {
   test('is in the queue alone, and its row there opens the recording', async () => {
     const job = { ...QUEUE_JOB, id: 'again', title: 'Design review', kind: 'transcribe_again' as const, transcript_id: DESIGN_REVIEW_ID }

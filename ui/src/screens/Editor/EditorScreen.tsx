@@ -66,6 +66,8 @@ interface EditorScreenProps {
   // The last job the queue finished (job_done): a recording's page that followed it
   // opens its transcript.
   jobDone?: { jobId: string; transcriptId: number } | null
+  // The job the centre follows to its transcript, or null: App shows no toast for it.
+  onFollow?: (jobId: string | null) => void
   // A click on a notification of a job that lacked an alignment model: its dialog.
   onAlignmentRequest?: (language: string) => void
   // Nothing in the API says a recording is pinned yet.
@@ -103,7 +105,7 @@ function useWidth() {
   return { element, width }
 }
 
-export function EditorScreen({ openRequest, jobDone = null, onAlignmentRequest, pinnedIds, initialSelectedId = null, transcript, inspector, player, playback: givenPlayback, initialSpeakerId, initialHighlight, initialSpeakersOpen = false, initialNotes }: EditorScreenProps) {
+export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmentRequest, pinnedIds, initialSelectedId = null, transcript, inspector, player, playback: givenPlayback, initialSpeakerId, initialHighlight, initialSpeakersOpen = false, initialNotes }: EditorScreenProps) {
   const api = useApi()
   const queries = useQueryClient()
   const transcripts = useTranscripts()
@@ -130,6 +132,10 @@ export function EditorScreen({ openRequest, jobDone = null, onAlignmentRequest, 
   useEffect(() => {
     if (jobDone) select({ type: 'jobDone', ...jobDone })
   }, [jobDone])
+  const { follow } = selection
+  useEffect(() => {
+    onFollow?.(follow)
+  }, [follow, onFollow])
   const goBack = useCallback(() => select({ type: 'back' }), [])
   const goForward = useCallback(() => select({ type: 'forward' }), [])
   useHistoryKeys(goBack, goForward)

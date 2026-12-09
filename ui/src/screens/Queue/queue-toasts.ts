@@ -8,9 +8,11 @@ import { failureToastMessage } from './queue'
 const SILENT_HINT_MS = 10000
 
 // What the user hears about a job that ended. A job that failed on a missing
-// alignment model has the Alignment model dialog instead.
-export function queueEventToast(event: QueueUpdate, openRecording: (transcriptId: number) => void): ToastOptions | null {
+// alignment model has the Alignment model dialog instead. A finished job the centre
+// follows (`followed`) opens its transcript itself, so it has no toast.
+export function queueEventToast(event: QueueUpdate, openRecording: (transcriptId: number) => void, followed: string | null = null): ToastOptions | null {
   if (event.type === 'job_done') {
+    if (event.job_id === followed) return null
     return { message: `"${event.title}" is ready`, action: { label: 'Open', onClick: () => openRecording(event.transcript_id) } }
   }
   if (event.type === 'job_failed' && event.error_code !== ALIGNMENT_MISSING) {
@@ -42,10 +44,12 @@ const listed = (list: readonly TranscriptListItem[] | undefined, id: number) => 
 
 // Shows the toasts of queue events. The toast of a finished job goes once its
 // recording is no longer in the list, so Open never opens what was deleted.
-export function useQueueToasts(openRecording: (transcriptId: number) => void) {
+export function useQueueToasts(openRecording: (transcriptId: number) => void, followed: () => string | null = () => null) {
   const list = useTranscripts().data
   const latestList = useRef(list)
   latestList.current = list
+  const latestFollowed = useRef(followed)
+  latestFollowed.current = followed
   // The ready toasts still showing, by recording, and whether the list has had it:
   // a recording just made may not be in a list loaded before it.
   const ready = useRef(new Map<number, { close: () => void; seen: boolean }>())
@@ -67,7 +71,7 @@ export function useQueueToasts(openRecording: (transcriptId: number) => void) {
       ready.current.delete(id)
       // In the list, or too new for it yet; not one the list has had and lost.
       if (listed(latestList.current, id) || (shown && !shown.seen)) openRecording(id)
-    })
+    }, latestFollowed.current())
     if (!options) return
     const close = toast(options)
     if (event.type === 'job_done') {
