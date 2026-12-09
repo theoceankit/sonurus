@@ -57,15 +57,20 @@ The microphones by name, alphabetically. The default microphone is not listed: a
 // Request
 { "mic": true, "mic_device": null,            // null = the default microphone
   "system": true, "system_source": "@DEFAULT_MONITOR@",  // null = the default output
-  "title": "Standup", "whisper_model": "large-v3", "language": null }
+  "title": "Standup", "whisper_model": "large-v3", "language": null,
+  "live_model": "base" }                       // null = no live text
 
 // Response 200: the live recording, as in the snapshot
 { "phase": "live", "title": "Standup", "started_at": 1763170000.25,
+  "job_id": "5b0f…",                           // the job it becomes once stopped
+  "live": { "state": "starting", "error": null },  // null without a light pass
   "mic": { "on": true, "device": null, "available": true },
   "system": { "on": true, "device": "alsa_output.pci-0000_00_1f.3.analog-stereo.monitor", "available": true } }
 ```
 
 Each source says whether it records now (`on`), its device (`null`: the default) and whether this computer can record it at all (`available`: false for system audio where there is none). The devices of both sources are kept even for a source that is off, for when it is turned on. `whisper_model` null is the default model; `language` null or `"auto"` is auto-detect; `diarize` (default `true`) goes to the job the recording becomes. The language and the models are checked first, as for `POST /queue/jobs`, so a recording that could not be queued does not start. Then the queue pauses (if it runs, `paused_by_recording`) and each track starts; `started_at` is when the first one started, Unix time in seconds.
+
+`live_model` (a Whisper model of the catalog, `null` by default) starts a light pass that makes rough text while the recording runs ([Live Transcription](../services/LiveTranscription.md)); the text comes as `text_fragments` events of `WS /ws/queue` with the owner `{"recording": true}`. `live` says how it goes: `starting` while its model loads, `on`, `model_missing` (the model is not downloaded) or `failed` with `error`. None of them stops the recording, and the model is not checked before the start.
 
 - `400` with a `code` — the language has no alignment model (`language_not_supported`), the Whisper model is not one of the catalog (`whisper_model_unknown`) or a model the job needs is not installed (`whisper_model_missing`, `diarization_model_missing`, `alignment_model_missing`)
 - `400` — no source, or a track cannot run; `detail` says why and nothing is recorded: macOS helper missing or not ready, microphone access refused (macOS, or switched off for desktop apps on Windows), Linux `parec` not installed (names the package), the selected microphone or source is no longer available, no Windows output or input device, or the capture process exited right after start (its stderr)
@@ -136,11 +141,12 @@ Transcription jobs are persisted in the database and run one at a time by the qu
   "error": null,                  // message of the last failure
   "error_code": null,             // see Job error codes below, or null
   "error_language": null,         // the language of language_not_supported or alignment_model_missing
-  "created_at": "2026-09-28T13:00:17.512300"
+  "created_at": "2026-09-28T13:00:17.512300",
+  "has_live_text": false          // a live recording's job with text of its light pass
 }
 ```
 
-A finished job leaves the queue (it is a transcript now, see `job_done` below). A failed job moves to the end of the queue and is skipped until it is retried.
+A finished job leaves the queue (it is a transcript now, see `job_done` below). A live recording's job has the `id` the recording got at its start (`job_id` of the snapshot's `recording`) and, if the recording had a light pass, `has_live_text` ([`GET /queue/jobs/{id}/live-text`](#get-queuejobsidlive-text)). A failed job moves to the end of the queue and is skipped until it is retried.
 
 `kind` says what the job does. `transcribe` makes a new recording. The other two work on the finished recording `transcript_id` and replace its segments when done, keeping its id, title and note ([`POST /transcripts/{id}/transcribe-again`](#post-transcriptsidtranscribe-again), [`POST /transcripts/{id}/identify-speakers`](#post-transcriptsididentify-speakers)); `job_done` then carries that id. A recording has one such job at most, and its `audio_path` is the recording's own file: deleting the job leaves it. `title` is the recording's title when the job was made. An `identify_speakers` job has an empty `whisper_model`: it runs no Whisper.
 
@@ -241,13 +247,17 @@ Deletes the job **and its audio** — the live recording, or the copy of an impo
 
 A failed job becomes `waiting` again at the end of the queue, its error cleared. `404` unknown job, `409` if the job has not failed, `400` if its explicit language has no alignment model, its Whisper model is not in the catalog, or its Whisper (not for `identify_speakers`), diarization (when the job looks for speakers) or (explicit-language) alignment model is not installed (same codes and texts as `POST /queue/jobs`; the job stays failed).
 
+### `GET /queue/jobs/{id}/live-text`
+
+The text the light pass of a live recording made while it was recorded, kept with the job the recording became until its transcript is saved or the job is deleted ([Live Transcription](../services/LiveTranscription.md)): `{"fragments": [{start, end, text}, …]}`, in seconds of the recording; a stretch skipped to keep up is `{start, end, "text": "", "skipped": true}`. A job without such text gives an empty list. `404` unknown job.
+
 ### `GET /queue/jobs/{id}/waveform?bars=N`
 
 The player's waveform of a job's audio: `{"levels": [N heights, 0…1], "duration": seconds}`, the levels over the whole audio as `GET /transcripts/{id}/waveform` gives them. A running job works them out as it starts; if they are not cached yet, the request waits. `404` unknown job or audio file gone, `500` audio ffmpeg cannot read.
 
 ### `WS /ws/queue`
 
-Sends the current snapshot on connect, and the running job's text so far as one `text_fragments` event with `reset`; then a snapshot after every change and these events:
+Sends the current snapshot on connect, and the live recording's and the running job's text so far, each as one `text_fragments` event with `reset`; then a snapshot after every change and these events:
 
 ```json
 { "type": "job_done",   "job_id": "…", "title": "Weekly sync", "transcript_id": 42 }
@@ -260,10 +270,13 @@ Sends the current snapshot on connect, and the running job's text so far as one 
 { "type": "call_ended", "reason": "mic_released" }   // or "silence": the call may have ended
 { "type": "text_fragments", "owner": { "job_id": "…" }, "at": 3, "reset": false,
   "fragments": [ { "start": 81.2, "end": 109.6, "text": "…" } ] }   // Whisper's text as it comes
+{ "type": "text_fragments", "owner": { "recording": true }, "at": 12, "reset": false,
+  "fragments": [ { "start": 41.0, "end": 44.6, "text": "…" },
+                 { "start": 44.6, "end": 103.0, "text": "", "skipped": true } ] }   // the live recording's
 { "type": "heartbeat" }   // every 10 s while nothing changes — ignore
 ```
 
-`text_fragments` carries the running job's text before alignment and speakers, a chunk of up to 30 s at a time, without the chunks the no-speech check drops: the fragments from index `at` of its text. With `reset` they are its whole text (on connect), or an empty list when the job ends, paused or not. A fragment at an index the window already has came with the whole text: skip it. No snapshot follows a text event.
+`text_fragments` carries the running job's text before alignment and speakers, a chunk of up to 30 s at a time, without the chunks the no-speech check drops: the fragments from index `at` of its text. With `reset` they are its whole text (on connect), or an empty list when the job ends, paused or not. A fragment at an index the window already has came with the whole text: skip it. No snapshot follows a text event. With the owner `{"recording": true}` it is the live recording's text from its light pass, a phrase at a time, and a stretch skipped to keep up (`skipped`); an empty `reset` says the recording ended, its text now with its job ([`GET /queue/jobs/{id}/live-text`](#get-queuejobsidlive-text)).
 
 A recording pauses a running queue; when it ends, the queue resumes only in `auto` mode and only if the recording paused it.
 

@@ -71,9 +71,13 @@ export type MicWatch = Schemas['MicWatchResponse']
 export type JobDoneEvent = Schemas['JobDoneEvent']
 export type JobFailedEvent = Schemas['JobFailedEvent']
 export type HeartbeatEvent = Schemas['HeartbeatEvent']
-// The running job's text as Whisper makes it: from index `at`, or its whole text with reset.
+// The running job's text as Whisper makes it, or the live recording's as its light pass
+// makes it: from index `at`, or its whole text with reset.
 export type TextFragmentsEvent = Schemas['TextFragmentsEvent']
-export type TextFragment = Schemas['TextFragment']
+// A piece of that text; the light pass marks a stretch it skipped to keep up (`skipped`).
+export type TextFragment = Schemas['TextFragment'] | Schemas['SkippedText']
+// The light pass of the live recording: its state, null when it was started without one.
+export type LiveTranscriptionState = Schemas['LiveTranscriptionState']
 export type JobProgressState = Schemas['JobProgressState']
 export type JobWaveform = Schemas['JobWaveformResponse']
 // A row of GET /models. Alignment models carry only their id and whether they are there.

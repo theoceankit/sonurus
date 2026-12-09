@@ -31,6 +31,8 @@ import { QueueSection } from '../Queue/QueueSection'
 import { QueueTitlebarStatus } from '../Queue/QueueTitlebarStatus'
 import { queuedRecordingIds } from '../Queue/queue'
 import { LiveRecordingControl, LiveRecordingSection } from '../../recording/LiveRecording'
+import { LiveRecordingPanel } from '../../recording/LiveRecordingPanel'
+import { useRecording } from '../../recording/RecordingProvider'
 import { SpeakersDialog } from '../Speakers/SpeakersDialog'
 import type { Playback } from '../../media/playback'
 import { DeleteRecordingDialog, type RecordingToDelete } from './DeleteRecordingDialog'
@@ -61,6 +63,9 @@ export type RecordingRequest = { id: number }
 
 interface EditorScreenProps {
   openRequest?: RecordingRequest | null
+  // The last job the queue finished (job_done): a recording's page that followed it
+  // opens its transcript.
+  jobDone?: { jobId: string; transcriptId: number } | null
   // A click on a notification of a job that lacked an alignment model: its dialog.
   onAlignmentRequest?: (language: string) => void
   // Nothing in the API says a recording is pinned yet.
@@ -98,7 +103,7 @@ function useWidth() {
   return { element, width }
 }
 
-export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initialSelectedId = null, transcript, inspector, player, playback: givenPlayback, initialSpeakerId, initialHighlight, initialSpeakersOpen = false, initialNotes }: EditorScreenProps) {
+export function EditorScreen({ openRequest, jobDone = null, onAlignmentRequest, pinnedIds, initialSelectedId = null, transcript, inspector, player, playback: givenPlayback, initialSpeakerId, initialHighlight, initialSpeakersOpen = false, initialNotes }: EditorScreenProps) {
   const api = useApi()
   const queries = useQueryClient()
   const transcripts = useTranscripts()
@@ -109,6 +114,22 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const clearJob = useCallback(() => select({ type: 'jobGone' }), [])
   const openRecording = useCallback((id: number) => select({ type: 'open', id }), [])
   const showJob = useCallback((id: string) => select({ type: 'showJob', id }), [])
+  // The page of the recording in progress: in the centre while it records, then its job
+  // in the queue, then its transcript.
+  const recording = useRecording()
+  const liveJobId = recording.phase === 'idle' ? null : recording.jobId
+  const livePage = jobId !== null && jobId === liveJobId
+  const showRecording = useCallback(() => {
+    if (liveJobId !== null) select({ type: 'showRecording', jobId: liveJobId })
+  }, [liveJobId])
+  // A recording started in this window opens its page.
+  const { startedHere } = recording
+  useEffect(() => {
+    if (startedHere !== null) select({ type: 'showRecording', jobId: startedHere })
+  }, [startedHere])
+  useEffect(() => {
+    if (jobDone) select({ type: 'jobDone', ...jobDone })
+  }, [jobDone])
   const goBack = useCallback(() => select({ type: 'back' }), [])
   const goForward = useCallback(() => select({ type: 'forward' }), [])
   useHistoryKeys(goBack, goForward)
@@ -417,7 +438,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   }, [api, transcripts.data, speakers.data, pinnedIds, queuedIds])
   const selectedQueueRow = jobId ?? queue.data?.jobs.find(job => job.transcript_id !== null && job.transcript_id === selectedId)?.id ?? null
   // The job the centre shows, picked or of the open recording: the player follows it while it runs.
-  const centreJobId = jobId ?? (selectedId === null ? null : selectedQueueRow)
+  const centreJobId = livePage ? null : jobId ?? (selectedId === null ? null : selectedQueueRow)
   const listOrder = useMemo(() => sections.flatMap(section => section.recordings.map(recording => recording.id)), [sections])
   const selectedIds = picked === null ? undefined : stillListed(listOrder, picked)
   // Back to the open one alone is no selection of its own: Escape then closes it.
@@ -443,7 +464,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
   const shownTitle = transcripts.data?.find(item => item.id === shownId)?.title
   const center = useMemo(
     () => transcript ?? (jobId !== null
-      ? <QueueJobPanel jobId={jobId} onGone={clearJob} />
+      ? livePage ? <LiveRecordingPanel /> : <QueueJobPanel jobId={jobId} onGone={clearJob} />
       : empty
         ? <EmptyState onOpenSettings={() => settingsDialog.open('models')} />
         : noteInCentre && selectedId !== null
@@ -466,7 +487,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
               <TranscriptPanel transcriptId={selectedId} playback={playback} highlight={highlight} onShowAllSpeakers={showAllSpeakers} onDelete={deleteOne} onQuote={onQuote} />
             </div>
           )),
-    [transcript, jobId, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, shownTitle, notesSaver, onSwap, deleteOne, quoting, quoted],
+    [transcript, jobId, livePage, clearJob, empty, selectedId, playback, highlight, showAllSpeakers, settingsDialog, onQuote, noteInCentre, shownTitle, notesSaver, onSwap, deleteOne, quoting, quoted],
   )
   // The second tab of the right panel: the note, or with the note in the centre the transcript.
   const notesTab = shownId === null || noteInCentre
@@ -510,7 +531,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
         onNewTranscription={newTranscription.openRecording}
         onOpenSettings={() => settingsDialog.open()}
         onOpenSpeakers={() => setSpeakersOpen(true)}
-        status={<><LiveRecordingControl /><QueueTitlebarStatus shown={!visible.sidebar} onOpen={openQueue} /></>}
+        status={<><LiveRecordingControl onOpen={showRecording} /><QueueTitlebarStatus shown={!visible.sidebar} onOpen={openQueue} /></>}
         search={<TitlebarSearch onOpenHit={onSearchHit} />}
       />
       <div
@@ -530,7 +551,7 @@ export function EditorScreen({ openRequest, onAlignmentRequest, pinnedIds, initi
               rowMenu={rowMenu}
               renamingId={renamingId}
               onRenameDone={renameDone}
-              top={<><LiveRecordingSection /><QueueSection selectedJobId={selectedQueueRow} onSelectJob={selectQueued} /></>}
+              top={<><LiveRecordingSection selected={livePage} onOpen={showRecording} /><QueueSection selectedJobId={selectedQueueRow} onSelectJob={selectQueued} /></>}
               onRetry={() => {
                 if (transcripts.isError) transcripts.refetch()
                 if (speakers.isError) speakers.refetch()

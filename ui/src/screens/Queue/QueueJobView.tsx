@@ -15,7 +15,8 @@ export interface QueueJobViewProps {
   job: JobStatusProps
   // The job's items for the header's More.
   menu?: ReactNode
-  // The running job: its text so far, under the rest. The view scrolls as a
+  // The job's text so far, under the rest: the running job's, or what a live recording
+  // made of itself while it recorded. The view scrolls as a
   // transcript does: once the header has gone, a compact bar stands in for it.
   children?: ReactNode
 }
@@ -38,7 +39,7 @@ export function QueueJobView({ title, date, language, job, menu, children }: Que
           <TranscriptHeader title={title} date={date} language={language} jobMenu={menu} inQueue />
           <JobStatus {...job} />
         </div>
-        {running && children != null && <div className={styles.text}>{children}</div>}
+        {children != null && <div className={styles.text}>{children}</div>}
       </div>
       {stuck && (
         <TranscriptHeader

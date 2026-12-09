@@ -66,3 +66,15 @@ test('starting and stopping only show, without Stop or device menus', async () =
   await userEvent.click(screen.getByRole('button', { name: 'Mute microphone' }))
   expect(onToggle).not.toHaveBeenCalled()
 })
+
+test('the time opens the recording, only while it is live', async () => {
+  const onOpen = vi.fn()
+  setup({ onOpen })
+  await userEvent.click(screen.getByRole('button', { name: 'Recording 12:34' }))
+  expect(onOpen).toHaveBeenCalledOnce()
+})
+
+test('starting, the time is not a button', () => {
+  setup({ phase: 'starting', onOpen: vi.fn() })
+  expect(screen.queryByRole('button', { name: /^Recording/ })).toBeNull()
+})

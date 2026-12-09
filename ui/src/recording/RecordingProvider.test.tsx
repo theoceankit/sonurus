@@ -172,3 +172,54 @@ test('without a recording the sources are off and nothing is asked', async () =>
   act(() => control.setSource('mic', { on: false }))
   expect(spy).not.toHaveBeenCalled()
 })
+
+// ── Live text ────────────────────────────────────────────────────────────────
+
+test('without live text in Settings the recording starts without it', async () => {
+  resetMemorySettings()
+  const client = createFixtureClient()
+  const startRecording = vi.spyOn(client, 'startRecording')
+  setup(client)
+  await act(() => settingsStore().read())
+  act(() => control.start(REQUEST))
+  await waitFor(() => expect(state()).toBe('live Standup 0'))
+  expect(startRecording.mock.calls[0][0].live_model).toBeNull()
+  expect(control.live).toBeNull()
+})
+
+test('with live text on, the model of Settings goes with the start; the job and the state of the light pass show', async () => {
+  resetMemorySettings()
+  const client = createFixtureClient()
+  const startRecording = vi.spyOn(client, 'startRecording')
+  setup(client)
+  await act(() => settingsStore().patch({ liveTranscription: true, liveTranscriptionModel: 'small' }))
+  act(() => control.start(REQUEST))
+  await waitFor(() => expect(state()).toBe('live Standup 0'))
+  expect(startRecording.mock.calls[0][0].live_model).toBe('small')
+  const recording = (await client.getQueue()).recording!
+  expect(control.jobId).toBe(recording.job_id)
+  expect(control.live).toEqual(recording.live)
+  expect(control.live?.state).toBe('on')
+})
+
+test('a live model not downloaded leaves the recording going without live text', async () => {
+  resetMemorySettings()
+  setup()
+  await act(() => settingsStore().patch({ liveTranscription: true, liveTranscriptionModel: 'base' }))
+  act(() => control.start(REQUEST))
+  await waitFor(() => expect(state()).toBe('live Standup 0'))
+  expect(control.live?.state).toBe('model_missing')
+})
+
+test('a recording started here is told apart from one started elsewhere', async () => {
+  const client = createFixtureClient()
+  await client.startRecording({ mic: true, mic_device: null, system: false, system_source: null, title: 'Elsewhere', whisper_model: null, language: null })
+  setup(client)
+  await waitFor(() => expect(state()).toBe('live Elsewhere 0'))
+  expect(control.startedHere).toBeNull()
+  act(() => control.stop())
+  await waitFor(() => expect(state()).toBe('idle  0'))
+  act(() => control.start(REQUEST))
+  await waitFor(() => expect(state()).toBe('live Standup 0'))
+  expect(control.startedHere).toBe(control.jobId)
+})

@@ -31,6 +31,8 @@ export const DEFAULT_SETTINGS: ElectronSettings = {
   promptEnd: 'suggest',
   inspectorWidth: null,
   notesInCentre: false,
+  liveTranscription: false,
+  liveTranscriptionModel: 'base',
 }
 
 export type SettingsStore = {

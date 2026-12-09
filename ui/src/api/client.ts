@@ -1,4 +1,5 @@
 import type {
+  TextFragment,
   AudioSource, DataResetSummary, GpuStatus, JobWaveform, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
 } from './types'
 import type { GpuDownloadEvent, GpuRestartAnswer } from './gpu-events'
@@ -57,6 +58,8 @@ export interface ApiClient {
   getWaveform(transcriptId: number, stretch: WaveformStretch): Promise<number[]>
   // The waveform of a job's audio over its whole length, and that length in seconds.
   getJobWaveform(jobId: string, bars: number): Promise<JobWaveform>
+  // What the light pass of the live recording a job came from made while it was recorded.
+  getJobLiveText(jobId: string): Promise<TextFragment[]>
   updateTranscriptTitle(transcriptId: number, title: string): Promise<void>
   // The recording is no longer new. Loading it does not do this.
   markTranscriptOpened(transcriptId: number): Promise<void>

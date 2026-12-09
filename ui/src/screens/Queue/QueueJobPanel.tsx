@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useJobText, useQueue, useTranscripts } from '../../api/queries'
+import { useJobLiveText, useJobText, useQueue, useTranscripts } from '../../api/queries'
 import { PartialTranscript } from '../../components/PartialTranscript/PartialTranscript'
 import { formatRecordingDate, languageLabel } from '../Editor/transcript'
 import { useJobControls } from './job-controls'
@@ -14,13 +14,16 @@ interface QueueJobPanelProps {
 }
 
 // The centre for a new file picked in the queue. It follows the job's snapshots, so a
-// retried job turns from failed to waiting here too.
+// retried job turns from failed to waiting here too. A live recording's job shows the
+// text its light pass made: alone while the job waits or failed, and dimmed after the
+// full pass's text while that runs.
 export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
   const { data: snapshot } = useQueue()
   const recordings = useTranscripts().data
   const job = snapshot?.jobs.find(j => j.id === jobId) ?? null
   const running = !!snapshot && snapshot.running_job_id === jobId
   const text = useJobText(running ? jobId : null)
+  const liveText = useJobLiveText(job)
   const controls = useJobControls(job)
 
   useEffect(() => {
@@ -37,7 +40,9 @@ export function QueueJobPanel({ jobId, onGone }: QueueJobPanelProps) {
           job={controls.status}
           menu={controls.menu}
         >
-          {running && <PartialTranscript pieces={text} pending={snapshot.step === TRANSCRIBING_STEP} />}
+          {running
+            ? <PartialTranscript pieces={text} tail={liveText} pending={snapshot.step === TRANSCRIBING_STEP} />
+            : liveText.length > 0 && <PartialTranscript pieces={liveText} />}
         </QueueJobView>
       )}
       {controls.dialogs}

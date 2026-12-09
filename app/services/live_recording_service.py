@@ -32,6 +32,7 @@ WS /ws/queue with the snapshot that ends the recording.
 """
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 
 from app.logger import get_logger
@@ -69,17 +70,32 @@ class RecordingRequest:
     whisper_model: str
     language: str | None
     diarize: bool = True
+    # The Whisper model of the light pass while it records (None: none).
+    live_model: str | None = None
+
+
+class LiveModelMissing(Exception):
+    """The model of the light pass is not downloaded: the recording goes on
+    without live text."""
 
 
 # A recording with no sound on any track this long may be a call that ended.
 SILENCE_AFTER_SEC = 300.0
 SILENCE_CHECK_SEC = 2.0
+# How long the end of a recording waits for its light pass to finish the text.
+LIVE_FLUSH_SEC = 10.0
 
 
 class LiveRecordingService:
     def __init__(self, capture, queue, poll_interval: float = 0.5,
-                 silence_after: float = SILENCE_AFTER_SEC, silence_check: float = SILENCE_CHECK_SEC):
+                 silence_after: float = SILENCE_AFTER_SEC, silence_check: float = SILENCE_CHECK_SEC,
+                 live_factory=None):
+        """live_factory(model, language, on_text, on_state) makes the light pass
+        of a recording started with a live model (LiveTranscription), or
+        raises LiveModelMissing; None: recordings get no live text."""
         self._capture = capture
+        self._live_factory = live_factory
+        self._live = None
         self._queue = queue
         self._poll = poll_interval
         self._silence_after = silence_after
@@ -123,6 +139,9 @@ class LiveRecordingService:
                 raise RecordingBusy()
             self._state = {
                 "phase": "starting", "title": request.title, "started_at": None,
+                # The id of the job the recording becomes, so a window can follow it there.
+                "job_id": str(uuid.uuid4()),
+                "live": {"state": "starting", "error": None} if self._wants_live(request) else None,
                 "mic": {"on": request.mic, "device": request.mic_device, "available": True},
                 "system": {"on": request.system and system_available,
                            "device": request.system_source if system_available else None,
@@ -149,6 +168,9 @@ class LiveRecordingService:
             live = dict(self._state)
             jobs = dict(self._jobs)
         self._queue.recording_updated(live)
+        if self._wants_live(request):
+            self._start_live(request, started_at, jobs)
+            live = self.state() or live
         self._wake.clear()
         threading.Thread(target=self._watch, name="recording-watch", daemon=True).start()
         return live
@@ -196,6 +218,9 @@ class LiveRecordingService:
                     self._changing.discard(kind)
                     self._state = {**self._state, kind: {**source, "on": want_on, "device": new_device}}
                     state = dict(self._state)
+                    jobs = dict(self._jobs)
+                if self._live is not None:
+                    self._live.set_tracks(self._live_tracks(jobs))
             self._queue.recording_updated(state)
         if error is not None:
             raise error
@@ -237,6 +262,9 @@ class LiveRecordingService:
         with self._lock:
             jobs, ended = list(self._jobs.values()), list(self._ended)
             self._state, self._request, self._jobs, self._ended = None, None, {}, []
+            live, self._live = self._live, None
+        if live is not None:
+            live.discard()
         for job_id in jobs:
             self._capture.discard(job_id)
         for segment in ended:
@@ -294,14 +322,23 @@ class LiveRecordingService:
         # A change of a source under way ends first.
         with self._change, self._lock:
             request, jobs, ended = self._request, dict(self._jobs), list(self._ended)
+            job_id, live = self._state["job_id"], self._live
         events = []
         try:
             # Read before the stop, which removes the tracks.
             silent = self._system_only_silence(jobs, ended)
+            deadline = time.monotonic() + LIVE_FLUSH_SEC
+            if live is not None:
+                # What the tracks hold goes to the light pass, which finishes
+                # it while the tracks become one file.
+                live.finish()
             path = self._capture.finish_recording(jobs, ended)
+            live_text = None
+            if live is not None:
+                live_text = live.result(timeout=max(0.0, deadline - time.monotonic()))
             self._queue.add(audio_path=path, title=request.title,
                             whisper_model=request.whisper_model, language=request.language,
-                            diarize=request.diarize)
+                            diarize=request.diarize, job_id=job_id, live_text=live_text)
             if lost:
                 events.append({"type": "recording_source_lost", "source": lost, "title": request.title})
             if silent:
@@ -312,6 +349,48 @@ class LiveRecordingService:
         finally:
             # Last: the recording is queued before the queue may run again.
             self._let_go(*events)
+
+    def _wants_live(self, request: RecordingRequest) -> bool:
+        return bool(request.live_model) and self._live_factory is not None
+
+    def _start_live(self, request: RecordingRequest, origin: float, jobs: dict[str, str]) -> None:
+        """The light pass of the recording, if its model is there; a failure
+        to start it is said in the state and the recording goes on."""
+        try:
+            live = self._live_factory(request.live_model, request.language,
+                                      self._queue.recording_text, self._live_state)
+        except LiveModelMissing:
+            self._live_state({"state": "model_missing", "error": None})
+            return
+        except Exception as exc:
+            log.warning(f"Live transcription could not start: {exc}")
+            self._live_state({"state": "failed", "error": f"Live transcription could not start: {exc}"})
+            return
+        with self._lock:
+            if self._state is None or self._state["phase"] != "live":
+                live = None  # stopped meanwhile
+            else:
+                self._live = live
+        if live is not None:
+            live.start(origin=origin, tracks=self._live_tracks(jobs))
+
+    def _live_state(self, live: dict) -> None:
+        with self._lock:
+            if self._state is None or self._state.get("live") is None:
+                return
+            self._state = {**self._state, "live": dict(live)}
+            state = dict(self._state)
+        self._queue.recording_updated(state)
+
+    def _live_tracks(self, jobs: dict[str, str]) -> dict[str, float]:
+        """The files written now, each with when its capture started."""
+        tracks = {}
+        for job_id in jobs.values():
+            try:
+                tracks[self._capture.track_path(job_id)] = self._capture.started_at(job_id)
+            except KeyError:
+                pass  # stopped since: muted
+        return tracks
 
     def _system_only_silence(self, jobs: dict[str, str], ended: list) -> bool:
         """Whether system audio was recorded and held zeros only, all of it."""
@@ -325,6 +404,10 @@ class LiveRecordingService:
         before the recording is over: whoever waits for is_recording() to turn
         False finds them out, and a new start cannot slip in before the old
         recording has let go of the queue."""
+        with self._lock:
+            live, self._live = self._live, None
+        if live is not None:
+            live.discard()
         try:
             self._queue.recording_stopped(*events)
         finally:

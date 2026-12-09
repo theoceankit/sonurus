@@ -21,7 +21,8 @@ def _ids(store):
 def test_add_returns_a_waiting_job_with_all_fields(store):
     job = _add(store, "a", language="ru")
     assert set(job) == {"id", "audio_path", "title", "whisper_model", "language", "diarize", "status",
-                        "error", "error_code", "error_language", "created_at", "kind", "transcript_id"}
+                        "error", "error_code", "error_language", "created_at", "kind", "transcript_id",
+                        "has_live_text"}
     assert job["status"] == "waiting"
     assert job["kind"] == "transcribe" and job["transcript_id"] is None
     assert job["audio_path"] == "/rec/a.wav" and job["title"] == "a"
@@ -170,3 +171,44 @@ def test_only_the_newest_step_times_are_kept(store, monkeypatch):
     for i in range(5):
         store.record_step_times(_job(f"j{i}"), "cpu", {"load": i})
     assert [t["load"] for t in store.recent_step_times(_job("x"), "cpu")] == [4, 3, 2]
+
+
+# ── Live text of a recording ────────────────────────────────────────────────
+
+LIVE = [{"start": 0.0, "end": 2.5, "text": "Hello there."},
+        {"start": 2.5, "end": 70.0, "text": "", "skipped": True}]
+
+
+def test_a_job_keeps_the_live_text_it_was_added_with(store):
+    job = store.add(audio_path="/rec/a.wav", title="a", whisper_model="small", language=None, live_text=LIVE)
+    assert job["has_live_text"] is True
+    assert store.live_text(job["id"]) == LIVE
+
+
+def test_a_job_without_live_text_has_none(store):
+    job = _add(store, "a")
+    assert job["has_live_text"] is False
+    assert store.live_text(job["id"]) is None
+
+
+def test_an_empty_live_text_is_kept_as_text(store):
+    job = store.add(audio_path="/rec/a.wav", title="a", whisper_model="small", language=None, live_text=[])
+    assert job["has_live_text"] is True and store.live_text(job["id"]) == []
+
+
+def test_a_job_may_be_added_with_its_id(store):
+    job = store.add(audio_path="/rec/a.wav", title="a", whisper_model="small", language=None, job_id="rec-1")
+    assert job["id"] == "rec-1" and store.get("rec-1") == job
+
+
+def test_the_live_text_goes_with_its_job(store):
+    job = store.add(audio_path="/rec/a.wav", title="a", whisper_model="small", language=None, live_text=LIVE)
+    store.delete(job["id"])
+    assert store.live_text(job["id"]) is None
+
+
+def test_the_live_text_survives_a_new_store(tmp_path):
+    path = str(tmp_path / "db.sqlite")
+    job = JobStore(db_path=path).add(audio_path="/rec/a.wav", title="a", whisper_model="small",
+                                     language=None, live_text=LIVE)
+    assert JobStore(db_path=path).live_text(job["id"]) == LIVE

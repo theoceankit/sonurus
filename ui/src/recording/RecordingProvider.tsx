@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApi } from '../api/ApiProvider'
 import { queryKeys, useQueue } from '../api/queries'
-import type { LiveRecording, QueueSnapshot, RecordingSource, RecordingSourceChange, RecordingSourceKind } from '../api/types'
+import type { LiveRecording, LiveTranscriptionState, QueueSnapshot, RecordingSource, RecordingSourceChange, RecordingSourceKind } from '../api/types'
 import { toast } from '../components/Toast/toast-store'
 import { settingsStore } from '../platform/settings'
 import { captureStartError } from './sources'
@@ -36,6 +36,10 @@ export type RecordingState = {
   title: string
   // When it started recording, by Date.now(); null until then.
   startedAt: number | null
+  // The job it becomes once stopped; null until the backend has started it.
+  jobId: string | null
+  // Its light pass; null when it records without one.
+  live: LiveTranscriptionState | null
 }
 
 // A source of the recording as the window shows it: a change shows at once, and is
@@ -50,15 +54,17 @@ type RecordingControl = RecordingState & {
   // Mute, unmute or switch a source while live; a refusal is a toast and the source
   // stays as the backend says.
   setSource: (kind: RecordingSourceKind, change: RecordingSourceChange) => void
+  // The job of the last recording this window started, to open its page once it starts.
+  startedHere: string | null
 }
 
-const IDLE: RecordingState = { phase: 'idle', title: '', startedAt: null }
+const IDLE: RecordingState = { phase: 'idle', title: '', startedAt: null, jobId: null, live: null }
 const OFF: RecordingSourceView = { on: false, device: null, available: true, pending: false }
 const NO_SOURCES: RecordingSources = { mic: OFF, system: OFF }
 const NAMES: Record<RecordingSourceKind, string> = { mic: 'microphone', system: 'system audio' }
 
 // Without a provider (a screen alone in a story or a test) nothing records.
-const RecordingContext = createContext<RecordingControl>({ ...IDLE, sources: NO_SOURCES, start: () => {}, stop: () => {}, setSource: () => {} })
+const RecordingContext = createContext<RecordingControl>({ ...IDLE, sources: NO_SOURCES, start: () => {}, stop: () => {}, setSource: () => {}, startedHere: null })
 
 export const useRecording = () => useContext(RecordingContext)
 
@@ -71,6 +77,8 @@ const stateOf = (recording: LiveRecording): RecordingState => ({
   title: recording.title,
   // The backend's clock is Unix time in seconds, on this same machine.
   startedAt: recording.started_at === null ? null : recording.started_at * 1000,
+  jobId: recording.job_id,
+  live: recording.live,
 })
 
 interface RecordingProviderProps {
@@ -88,6 +96,7 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
   // Until the backend answers: the start asked for, or a Stop pressed.
   const [starting, setStarting] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
+  const [startedHere, setStartedHere] = useState<string | null>(null)
   // What the user asked of each source and the backend has not answered yet, shown over
   // the snapshot at once: starting a capture takes the backend up to half a second.
   const [wanted, setWanted] = useState<Partial<Record<RecordingSourceKind, RecordingSourceChange>>>({})
@@ -96,7 +105,7 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
 
   const state: RecordingState = live
     ? { ...stateOf(live), ...(stopping && live.phase === 'live' ? { phase: 'stopping' } : {}) }
-    : starting !== null ? { phase: 'starting', title: starting, startedAt: null } : initial
+    : starting !== null ? { ...IDLE, phase: 'starting', title: starting } : initial
   const phase = useRef(state.phase)
   phase.current = state.phase
 
@@ -119,6 +128,8 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
     if (phase.current !== 'idle') return
     phase.current = 'starting'
     setStarting(request.title)
+    // Live text as Settings say, at the time of the start.
+    const settings = settingsStore().current()
     api.startRecording({
       mic: request.mic,
       mic_device: request.micDeviceId,
@@ -128,8 +139,12 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
       whisper_model: request.model,
       language: request.language,
       diarize: request.diarize ?? true,
+      live_model: settings?.liveTranscription ? settings.liveTranscriptionModel : null,
     }).then(
-      show,
+      recording => {
+        show(recording)
+        setStartedHere(recording.job_id)
+      },
       async err => {
         setStarting(null)
         toast({ message: `Could not start recording: ${captureStartError(await platform(), message(err))}`, type: 'error' })
@@ -211,8 +226,8 @@ export function RecordingProvider({ children, initial = IDLE }: RecordingProvide
     return { mic: view(mic, wanted.mic), system: view(system, wanted.system) }
   }, [mic, system, wanted])
 
-  const control = useMemo(() => ({ ...state, sources, start, stop, setSource }),
-    [state.phase, state.title, state.startedAt, sources, start, stop, setSource])
+  const control = useMemo(() => ({ ...state, sources, start, stop, setSource, startedHere }),
+    [state.phase, state.title, state.startedAt, state.jobId, state.live, sources, start, stop, setSource, startedHere])
   return <RecordingContext.Provider value={control}>{children}</RecordingContext.Provider>
 }
 

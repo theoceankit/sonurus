@@ -36,7 +36,10 @@ class RecordingStartRequest(BaseModel):
     """POST /audio/recording/start. mic_device / system_source null = the
     default; whisper_model null = the default model; language null or
     "auto" = auto-detect; diarize false = no speakers. The recording is
-    queued with title, model, language and diarize when it stops."""
+    queued with title, model, language and diarize when it stops.
+    live_model: the Whisper model of a light pass that makes rough text while
+    it records (null: none); one not downloaded does not stop the recording,
+    its state says so."""
     mic: bool
     mic_device: str | None = None
     system: bool
@@ -45,6 +48,7 @@ class RecordingStartRequest(BaseModel):
     whisper_model: str | None = None
     language: str | None = None
     diarize: bool = True
+    live_model: str | None = None
 
 
 class SourceChange(BaseModel):
@@ -82,7 +86,8 @@ def start_recording(body: RecordingStartRequest, recording=Depends(get_live_reco
     require_models(whisper_model, language, check_diarize=body.diarize)
     request = RecordingRequest(mic=body.mic, mic_device=body.mic_device, system=body.system,
                                system_source=body.system_source, title=body.title.strip(),
-                               whisper_model=whisper_model, language=language, diarize=body.diarize)
+                               whisper_model=whisper_model, language=language, diarize=body.diarize,
+                               live_model=body.live_model or None)
     try:
         return recording.start(request)
     except RecordingBusy:

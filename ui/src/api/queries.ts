@@ -31,6 +31,9 @@ export const queryKeys = {
   waveform: (id: number, { bars, start, end }: WaveformStretch) => ['waveform', id, bars, start, end],
   queue: ['queue'],
   jobText: (jobId: string) => ['jobText', jobId],
+  // The live recording's text from its light pass, as WS /ws/queue brings it.
+  recordingText: ['recordingText'],
+  jobLiveText: (jobId: string) => ['jobLiveText', jobId],
   jobWaveform: (jobId: string, bars: number) => ['jobWaveform', jobId, bars],
   models: ['models'],
   // Under the models: what changes them (a download, a delete) may make the folder.
@@ -202,6 +205,30 @@ export function useJobText(jobId: string | null): readonly TextFragment[] {
   return jobId === null ? NO_TEXT : data ?? NO_TEXT
 }
 const NO_TEXT: readonly TextFragment[] = []
+
+// The live recording's text so far, from its light pass, as WS /ws/queue brings it.
+export function useRecordingText(): readonly TextFragment[] {
+  const { data } = useQuery({
+    queryKey: queryKeys.recordingText,
+    queryFn: () => [] as TextFragment[],
+    enabled: false,
+    staleTime: Infinity,
+  })
+  return data ?? NO_TEXT
+}
+
+// The text the light pass of a live recording made, kept with the job it became; asked
+// for only for a job that has it.
+export function useJobLiveText(job: { id: string; has_live_text: boolean } | null): readonly TextFragment[] {
+  const api = useApi()
+  const { data } = useQuery({
+    queryKey: queryKeys.jobLiveText(job?.id ?? ''),
+    queryFn: () => api.getJobLiveText(job!.id),
+    enabled: !!job?.has_live_text,
+    staleTime: Infinity,
+  })
+  return job?.has_live_text ? data ?? NO_TEXT : NO_TEXT
+}
 
 // The waveform of a job's audio and its length, for the player while the job runs.
 export function useJobWaveform(jobId: string | null, bars: number) {
@@ -789,7 +816,8 @@ export function useQueueEventsSync(onEvent?: (event: QueueUpdate) => void) {
     if (event.type === 'snapshot') queries.setQueryData(queryKeys.queue, event)
     if (event.type === 'job_done') void refreshTranscriptsAndSpeakers(queries)
     if (event.type === 'text_fragments') {
-      queries.setQueryData<TextFragment[]>(queryKeys.jobText(event.owner.job_id), text => withTextEvent(text, event))
+      const key = 'job_id' in event.owner ? queryKeys.jobText(event.owner.job_id) : queryKeys.recordingText
+      queries.setQueryData<TextFragment[]>(key, text => withTextEvent(text, event))
     }
     latestOnEvent.current?.(event)
   }, connected => {

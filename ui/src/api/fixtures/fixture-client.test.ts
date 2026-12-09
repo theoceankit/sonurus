@@ -10,7 +10,7 @@ import { DEFAULT_INSTALLED } from './models'
 import { ALIGNMENT_MODELS } from '../../transcribe/languages'
 
 const START = { mic: true, mic_device: null, system: true, system_source: null, title: 'Recording', whisper_model: 'large-v3', language: null }
-const LIVE = { phase: 'live' as const, title: 'Standup', started_at: 1763170000, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } }
+const LIVE = { phase: 'live' as const, title: 'Standup', started_at: 1763170000, job_id: 'rec-job', live: null, mic: { on: true, device: null, available: true }, system: { on: false, device: null, available: true } }
 
 const { anna, lena, mark, oliver, sofia, unknown1 } = SPEAKER_IDS
 const talkTime = (segments: Segment[], id: string) =>

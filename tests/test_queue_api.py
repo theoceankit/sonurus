@@ -721,3 +721,45 @@ def test_a_recording_with_an_unknown_model_is_refused_before_it_starts(recording
     assert r.status_code == 400
     assert r.json() == _unknown_refusal(model_id)
     assert capture.jobs == {}
+
+
+# ── Live text ────────────────────────────────────────────────────────────────
+
+def test_a_job_from_a_recording_gives_its_live_text(api):
+    tc, queue, _, tmp_path = api
+    text = [{"start": 0.0, "end": 1.5, "text": "Hello."}, {"start": 1.5, "end": 70.0, "text": "", "skipped": True}]
+    job = queue.add(audio_path=_file(tmp_path), title="Standup", whisper_model="small", language=None,
+                    live_text=text)
+    assert tc.get("/queue").json()["jobs"][-1]["has_live_text"] is True
+    r = tc.get(f"/queue/jobs/{job['id']}/live-text")
+    assert r.status_code == 200 and r.json() == {"fragments": text}
+
+
+def test_a_job_without_live_text_gives_none(api):
+    tc, _, _, tmp_path = api
+    job = _post(tc, tmp_path)
+    assert job["has_live_text"] is False
+    assert tc.get(f"/queue/jobs/{job['id']}/live-text").json() == {"fragments": []}
+
+
+def test_the_live_text_of_a_job_not_in_the_queue_is_404(api):
+    tc, *_ = api
+    assert tc.get("/queue/jobs/nope/live-text").status_code == 404
+
+
+def test_a_recording_started_with_a_missing_live_model_records_and_says_so(api, tmp_path):
+    from app.api.dependencies import get_live_recording_service, make_live_transcription
+    from app.services.live_recording_service import LiveRecordingService
+    from capture_fakes import FakeCapture
+    tc, queue, _, _ = api
+    service = LiveRecordingService(FakeCapture(config.RECORDINGS_DIR), queue, poll_interval=0.01,
+                                   live_factory=make_live_transcription)
+    app.dependency_overrides[get_live_recording_service] = lambda: service
+    try:
+        # "base" is not installed in these tests.
+        r = tc.post("/audio/recording/start", json={**_START, "live_model": "base"})
+        assert r.status_code == 200, r.text
+        assert r.json()["live"] == {"state": "model_missing", "error": None}
+        assert r.json()["job_id"]
+    finally:
+        service.shutdown()

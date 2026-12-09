@@ -8,7 +8,7 @@ const noop = () => {}
 
 const meta: Meta<typeof RecordingControl> = {
   component: RecordingControl,
-  args: { phase: 'live', elapsed: '12:34', mic: MIC, system: SYSTEM, onToggle: noop, onDeviceChange: noop, onStop: noop },
+  args: { phase: 'live', elapsed: '12:34', mic: MIC, system: SYSTEM, onToggle: noop, onDeviceChange: noop, onStop: noop, onOpen: noop },
 }
 export default meta
 

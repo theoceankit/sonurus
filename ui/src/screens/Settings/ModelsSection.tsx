@@ -1,13 +1,18 @@
 import type { ReactNode } from 'react'
 import { useModels, useModelsFolder } from '../../api/queries'
 import type { ModelInfo } from '../../api/types'
+import { Button } from '../../components/Button/Button'
+import { FieldRow } from '../../components/FieldRow/FieldRow'
 import { Icon } from '../../components/Icon/Icon'
 import { Inline } from '../../components/Inline/Inline'
 import { ModelRow, type ModelRowState } from '../../components/ModelRow/ModelRow'
 import { SectionCard } from '../../components/SectionCard/SectionCard'
+import { Select } from '../../components/Select/Select'
 import { toast } from '../../components/Toast/toast-store'
+import { Toggle } from '../../components/Toggle/Toggle'
 import { Tooltip } from '../../components/Tooltip/Tooltip'
-import { useSettings } from '../../platform/settings'
+import type { ElectronSettings } from '../../platform/electron-api'
+import { settingsStore, useSettings } from '../../platform/settings'
 import { selectTranscribeModel } from '../../platform/transcribe-defaults'
 import { useLingering } from '../../presence'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -65,6 +70,46 @@ export function ModelsFolderLine() {
   )
 }
 
+// Text of a recording while it records, by a light Whisper model on the processor,
+// apart from the full transcription after it. The model is downloaded here too; a
+// recording started without it records without live text.
+function LiveTranscriptionCard({ models, settings, downloads }: { models: readonly ModelInfo[]; settings: ElectronSettings; downloads: ModelDownloads }) {
+  const whisper = models.filter((model): model is TranscriptionModel => model.kind === 'whisper')
+  const chosen = whisper.find(model => model.id === settings.liveTranscriptionModel)
+  const on = settings.liveTranscription
+  const download = chosen && !chosen.installed ? downloads.download(chosen.id) : null
+  const note = on && chosen && !chosen.installed && (
+    <Inline gap={2} justify="between" role="status" className={styles.languageNotice}>
+      <span>
+        {chosen.name} is not downloaded
+        {download && ` — downloading ${Math.round(download.pct)}%`}
+      </span>
+      {download
+        ? <Button variant="ghost" size="small" onClick={() => void downloads.cancel(chosen.id)}>Cancel</Button>
+        : <Button variant="secondary" size="small" icon="download" onClick={() => void downloads.start(chosen.id)}>{`Download (${chosen.size})`}</Button>}
+    </Inline>
+  )
+  return (
+    <SectionCard
+      title="Live transcription"
+      description="While a recording runs, a small Whisper model writes its text on the recording's page, without speakers. The full transcription still runs once the recording stops."
+    >
+      <FieldRow label="Text while recording" hint="Uses some of the processor while recording.">
+        <Toggle label="Text while recording" checked={on} onChange={value => void settingsStore().patch({ liveTranscription: value })} />
+      </FieldRow>
+      <FieldRow label="Live model" hint="Base keeps up on most computers; larger models may fall behind." note={note || undefined}>
+        <Select
+          aria-label="Live model"
+          value={settings.liveTranscriptionModel}
+          options={whisper.map(model => ({ value: model.id, label: model.name, meta: model.installed ? undefined : model.size }))}
+          disabled={!on}
+          onValueChange={value => void settingsStore().patch({ liveTranscriptionModel: value })}
+        />
+      </FieldRow>
+    </SectionCard>
+  )
+}
+
 export function ModelsSection() {
   const models = useModels()
   const settings = useSettings()
@@ -111,6 +156,7 @@ export function ModelsSection() {
       >
         {rows.filter(model => model.kind === 'whisper').map(row)}
       </SectionCard>
+      <LiveTranscriptionCard models={models.data} settings={settings} downloads={downloads} />
       <SectionCard
         title="Speaker diarization"
         description="Tells the speakers apart and recognizes their voices in other recordings. It comes with Sonorus: nothing to download."

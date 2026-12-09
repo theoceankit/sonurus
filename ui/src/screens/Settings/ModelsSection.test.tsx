@@ -317,3 +317,25 @@ test.each([
 ])('the folder of %s is named %s', (path, name) => {
   expect(folderName(path)).toBe(name)
 })
+
+test('live transcription is off at first; turned on it is saved with its model, base by default', async () => {
+  const { bridge } = await setup({ installedModels: ['small', 'base', 'diarize'] })
+  await openSection('Models')
+  const toggle = await within(settings()).findByRole('switch', { name: 'Text while recording' })
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  expect(within(row('Live model')).getByRole('combobox', { name: 'Live model' }).hasAttribute('disabled')).toBe(true)
+  await userEvent.click(toggle)
+  await waitFor(async () => expect((await bridge.readSettings()).liveTranscription).toBe(true))
+  expect((await bridge.readSettings()).liveTranscriptionModel).toBe('base')
+  expect(within(row('Live model')).getByRole('combobox', { name: 'Live model' }).textContent).toContain('Whisper Base')
+  expect(within(settings()).queryByRole('status')).toBeNull()
+})
+
+test('a live model not downloaded says so, and downloads from there', async () => {
+  await setup({ installedModels: ['small', 'diarize'] }, { liveTranscription: true })
+  await openSection('Models')
+  const note = await within(row('Live model')).findByRole('status')
+  expect(note.textContent).toContain('Whisper Base is not downloaded')
+  await userEvent.click(within(note).getByRole('button', { name: 'Download (74 MB)' }))
+  await waitFor(() => expect(within(row('Live model')).queryByRole('status')).toBeNull(), DOWNLOAD_ENDS)
+})

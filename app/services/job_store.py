@@ -25,6 +25,11 @@ STEP_TIMES_KEPT = 200
 _EDITABLE = {"title", "whisper_model", "language", "diarize", "status", "error", "error_code", "error_language"}
 
 
+# A job's columns as get() and list() read them: the live text only says
+# whether there is one, it is read on its own (live_text()).
+_COLUMNS = ", ".join(_FIELDS) + ", live_text IS NOT NULL AS has_live_text"
+
+
 class JobStore:
     def __init__(self, db_path: str):
         self.db_path = db_path
@@ -37,43 +42,55 @@ class JobStore:
 
     @staticmethod
     def _job(row) -> dict:
-        return {**{f: row[f] for f in _FIELDS}, "diarize": bool(row["diarize"])}
+        return {**{f: row[f] for f in _FIELDS}, "diarize": bool(row["diarize"]),
+                "has_live_text": bool(row["has_live_text"])}
 
     # ── Jobs ────────────────────────────────────────────────────────────────
 
     def add(self, audio_path: str, title: str, whisper_model: str, language: str | None,
-            diarize: bool = True, kind: str = "transcribe", transcript_id: int | None = None) -> dict:
+            diarize: bool = True, kind: str = "transcribe", transcript_id: int | None = None,
+            job_id: str | None = None, live_text: list[dict] | None = None) -> dict:
+        """job_id: the id a live recording took at its start (a new one
+        otherwise). live_text: the text its light pass made, kept until the
+        job goes (live_text())."""
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {', '.join(KINDS)}")
         if (kind == "transcribe") != (transcript_id is None):
             raise ValueError("a job over a finished recording names it, a new one does not")
-        job_id = str(uuid.uuid4())
+        job_id = job_id or str(uuid.uuid4())
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO transcription_jobs "
-                "(id, position, audio_path, title, whisper_model, language, diarize, kind, transcript_id, created_at) "
-                "VALUES (?, (SELECT COALESCE(MAX(position), -1) + 1 FROM transcription_jobs), ?, ?, ?, ?, ?, ?, ?, ?)",
+                "(id, position, audio_path, title, whisper_model, language, diarize, kind, transcript_id, created_at,"
+                " live_text) "
+                "VALUES (?, (SELECT COALESCE(MAX(position), -1) + 1 FROM transcription_jobs), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (job_id, audio_path, title, whisper_model, language, int(diarize), kind, transcript_id,
-                 datetime.now().isoformat()),
+                 datetime.now().isoformat(), None if live_text is None else json.dumps(live_text)),
             )
         return self.get(job_id)
 
     def get(self, job_id: str) -> dict | None:
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM transcription_jobs WHERE id = ?", (job_id,)).fetchone()
+            row = conn.execute(f"SELECT {_COLUMNS} FROM transcription_jobs WHERE id = ?", (job_id,)).fetchone()
         return self._job(row) if row else None
 
     def job_for_transcript(self, transcript_id: int) -> dict | None:
         """The job over a finished recording, if it has one (it has one at most)."""
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM transcription_jobs WHERE transcript_id = ?",
+            row = conn.execute(f"SELECT {_COLUMNS} FROM transcription_jobs WHERE transcript_id = ?",
                                (transcript_id,)).fetchone()
         return self._job(row) if row else None
 
     def list(self) -> list[dict]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM transcription_jobs ORDER BY position").fetchall()
+            rows = conn.execute(f"SELECT {_COLUMNS} FROM transcription_jobs ORDER BY position").fetchall()
         return [self._job(r) for r in rows]
+
+    def live_text(self, job_id: str) -> list[dict] | None:
+        """The live text the job was added with, or None (no such job, or none)."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT live_text FROM transcription_jobs WHERE id = ?", (job_id,)).fetchone()
+        return None if row is None or row[0] is None else json.loads(row[0])
 
     def update(self, job_id: str, **fields) -> None:
         unknown = set(fields) - _EDITABLE

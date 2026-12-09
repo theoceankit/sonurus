@@ -39,6 +39,9 @@ Whisper's text and the job's device (_Reporter). The snapshot carries the
 running job's progress (share done, time run, time left: job_progress); its
 text goes out as text_fragments events, whole to a window that connects and
 then a chunk at a time. Neither is stored: a job that runs again starts over.
+The live recording's light pass sends its text the same way (owner
+{recording: true}, recording_text()); the recording hands it to its job,
+which keeps it (JobStore.live_text).
 The steps' times of a finished job are (JobStore.record_step_times), to weigh
 the steps of the next.
 """
@@ -108,6 +111,8 @@ class TranscriptionQueue:
             self._paused = False
         self._paused_by_recording = False
         self._recording: dict | None = None
+        # The live recording's text so far (its light pass), until it ends.
+        self._recording_text: list[dict] = []
         self._running_id: str | None = None
         self._step: str | None = None
         self._progress: JobProgress | None = None
@@ -338,6 +343,27 @@ class TranscriptionQueue:
                 return None
             return _text_event(self._running_id, 0, list(self._progress.fragments), reset=True)
 
+    def live_text(self, job_id: str) -> list[dict] | None:
+        """The text a live recording's light pass made, kept with its job."""
+        return self._store.live_text(job_id)
+
+    def recording_text(self, fragments: list[dict]) -> None:
+        """New text of the live recording's light pass, sent as it comes."""
+        with self._cond:
+            if self._recording is None:
+                return
+            at = len(self._recording_text)
+            self._recording_text.extend(fragments)
+        self._emit(_text_event(None, at, fragments))
+
+    def recording_text_event(self) -> dict | None:
+        """The live recording's text so far, whole, as one text_fragments
+        event: what a window that connects gets after the snapshot."""
+        with self._cond:
+            if self._recording is None:
+                return None
+            return _text_event(None, 0, list(self._recording_text), reset=True)
+
     def _record(self, job: dict, outcome: tuple, deleting: bool) -> list[dict]:
         """Store the outcome of a job (under the lock); the events to send."""
         job_id = job["id"]
@@ -392,6 +418,7 @@ class TranscriptionQueue:
         """A live recording starts: the queue pauses and the running job stops."""
         with self._cond:
             self._recording = dict(state)
+            self._recording_text = []
             if not self._paused:
                 self._pause()
                 self._paused_by_recording = True
@@ -407,12 +434,17 @@ class TranscriptionQueue:
         (recording_failed, recording_source_lost, recording_system_silent) go out
         before the snapshot."""
         with self._cond:
+            had_text = bool(self._recording_text)
             self._recording = None
+            self._recording_text = []
             if self._paused_by_recording:
                 self._paused_by_recording = False
                 if self._start_mode == "auto":
                     self._paused = False
                     self._cond.notify_all()
+        if had_text:
+            # The text now belongs to the queued job (JobStore.live_text).
+            self._emit(_text_event(None, 0, [], reset=True))
         self._publish(*events)
 
     def notify(self, event: dict) -> None:
@@ -432,13 +464,16 @@ class TranscriptionQueue:
     # ── Jobs ────────────────────────────────────────────────────────────────
 
     def add(self, audio_path: str, title: str, whisper_model: str, language: str | None,
-            diarize: bool = True, kind: str = "transcribe", transcript_id: int | None = None) -> dict:
-        """TranscriptBusy if the recording of a job over one already has a job."""
+            diarize: bool = True, kind: str = "transcribe", transcript_id: int | None = None,
+            job_id: str | None = None, live_text: list[dict] | None = None) -> dict:
+        """TranscriptBusy if the recording of a job over one already has a job.
+        job_id and live_text: a live recording's id and its light pass's text."""
         with self._cond:
             if transcript_id is not None and self._store.job_for_transcript(transcript_id) is not None:
                 raise TranscriptBusy(transcript_id)
             job = self._store.add(audio_path=audio_path, title=title, whisper_model=whisper_model,
-                                  language=language, diarize=diarize, kind=kind, transcript_id=transcript_id)
+                                  language=language, diarize=diarize, kind=kind, transcript_id=transcript_id,
+                                  job_id=job_id, live_text=live_text)
             self._cond.notify_all()
         self._publish()
         return job
@@ -655,11 +690,12 @@ class TranscriptionQueue:
                         log.warning(f"Queue subscriber failed: {exc}")
 
 
-def _text_event(job_id: str, at: int, fragments: list[dict], reset: bool = False) -> dict:
-    """Text Whisper made for a job: `fragments` from index `at` of its text, or,
-    with reset, its whole text (a window replaces what it had)."""
-    return {"type": "text_fragments", "owner": {"job_id": job_id}, "at": at,
-            "fragments": fragments, "reset": reset}
+def _text_event(job_id: str | None, at: int, fragments: list[dict], reset: bool = False) -> dict:
+    """Text Whisper made for a job (job_id None: for the live recording, by
+    its light pass): `fragments` from index `at` of its text, or, with reset,
+    its whole text (a window replaces what it had)."""
+    owner = {"job_id": job_id} if job_id is not None else {"recording": True}
+    return {"type": "text_fragments", "owner": owner, "at": at, "fragments": fragments, "reset": reset}
 
 
 class _Reporter:

@@ -73,6 +73,10 @@ function checkSource() {
     'from whisperx.utils import PUNKT_LANGUAGES',
     'for lang in sorted(set(PUNKT_LANGUAGES.values())):',
     '    nltk.data.load(f"tokenizers/punkt_tab/{lang}.pickle")',
+    // The light pass of a live recording cuts phrases with the VAD model in faster-whisper's package.
+    'import numpy as np',
+    'from faster_whisper.vad import VadOptions, get_speech_timestamps',
+    'get_speech_timestamps(np.zeros(16000, dtype=np.float32), VadOptions())',
     // Recording search: the migration at startup creates FTS5 tables.
     "import sqlite3; sqlite3.connect(':memory:').execute(\"CREATE VIRTUAL TABLE t USING fts5(text, tokenize='unicode61')\")",
     `print("bundled imports ok (${BUNDLED_IMPORTS.length} modules)")`,
