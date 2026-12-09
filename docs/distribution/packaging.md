@@ -131,7 +131,7 @@ xcode-select --install   # one-time, if not already installed
 npm run build:capture    # compiles → electron/resources/mac/sonorus-capture
 ```
 
-`npm run build:mac` calls this step automatically. The tap records under the System Audio Recording permission of Sonorus, which the system asks for only because `build.mac.extendInfo` puts `NSAudioCaptureUsageDescription` in `Info.plist` (next to `NSMicrophoneUsageDescription`); without it the tap records silence. `build.mac.minimumSystemVersion` (`LSMinimumSystemVersion`) is 14.2, the first macOS with process taps.
+`scripts/build-capture-mac.js` compiles for arm64 with `-target arm64-apple-macos<version>`, the version taken from `build.mac.minimumSystemVersion`: without `-target`, `swiftc` makes the macOS it runs on the helper's minimum, and a helper built on macOS 26 does not start on older systems. After compiling, the script reads the binary's minimum back with `vtool -show-build` and fails if it is higher than `minimumSystemVersion`. `npm run build:mac` calls this step automatically. The tap records under the System Audio Recording permission of Sonorus, which the system asks for only because `build.mac.extendInfo` puts `NSAudioCaptureUsageDescription` in `Info.plist` (next to `NSMicrophoneUsageDescription`); without it the tap records silence. `build.mac.minimumSystemVersion` (`LSMinimumSystemVersion`) is 14.2, the first macOS with process taps.
 
 Windows system audio uses a C++ WASAPI loopback helper built from `native/windows/sonorus-capture/main.cpp`:
 
