@@ -139,6 +139,9 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     getMcpEnabled: async () => (await send(http.GET('/integrations/mcp'))).enabled,
     setMcpEnabled: async enabled => (await send(http.PUT('/integrations/mcp', { body: { enabled } }))).enabled,
     listCalendars: () => send(http.GET('/calendars')),
+    listCalendarEvents: (from, to) => send(http.GET('/calendars/events', { params: { query: { from, to } } })),
+    linkEvent: (id, body) => send(http.PUT('/transcripts/{transcript_id}/event', { ...transcript(id), body })),
+    unlinkEvent: id => send(http.DELETE('/transcripts/{transcript_id}/event', transcript(id))),
     renameCalendar: (calendar_id, name) => send(http.PATCH('/calendars/{calendar_id}', { params: { path: { calendar_id } }, body: { name } })),
     getSpeakerSample: (speaker_id, transcript_id) => send(http.GET('/speakers/{speaker_id}/sample', {
       params: { path: { speaker_id }, query: { transcript_id } },

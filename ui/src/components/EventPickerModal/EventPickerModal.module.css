@@ -1,0 +1,106 @@
+.dayRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.day {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-primary);
+  font: var(--font-body-strong);
+  border-radius: var(--radius-sm);
+}
+
+.day::before {
+  inset: calc(var(--space-half) * -1) calc(var(--space-1) * -1);
+}
+
+.calendar {
+  align-self: center;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  max-height: var(--size-event-list);
+  overflow-y: auto;
+}
+
+.part {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--color-text-secondary);
+  font: var(--font-caption-strong);
+}
+
+.row {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  text-align: start;
+}
+
+.row:disabled {
+  cursor: default;
+}
+
+.rowTitle {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font: var(--font-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTime {
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+.linked {
+  background: var(--color-fill-hover);
+}
+
+.linkedMark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+  color: var(--color-text-primary);
+}
+
+.empty {
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.emptyTitle {
+  color: var(--color-text-primary);
+  font: var(--font-body-strong);
+}
+
+.emptyText {
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+}
+
+.error {
+  color: var(--color-danger-fg);
+  font: var(--font-caption);
+}

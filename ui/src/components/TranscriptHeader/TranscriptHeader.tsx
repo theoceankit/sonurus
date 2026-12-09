@@ -1,6 +1,9 @@
+import * as Popover from '@radix-ui/react-popover'
 import { useRef, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
+import type { RecordingEvent } from '../../api/types'
 import { markNotImplemented } from '../../not-implemented'
 import { cx } from '../../styles/cx'
+import { EventPopover } from '../EventPopover/EventPopover'
 import { ExportSheet, type ExportSheetProps } from '../ExportSheet/ExportSheet'
 import { Icon } from '../Icon/Icon'
 import { IconButton, type IconButtonProps } from '../IconButton/IconButton'
@@ -36,6 +39,14 @@ type TranscriptHeaderProps = Omit<ComponentPropsWithRef<'header'>, 'title' | 'ch
   inQueue?: boolean
   // In More, first: the items of the recording's job in the queue.
   jobMenu?: ReactNode
+  // The calendar event the recording is linked to, by the date; a click shows it with
+  // Change event and Unlink.
+  event?: RecordingEvent | null
+  // Without an event: Link to event by the date. Without it there is no such button, as
+  // for a new file in the queue.
+  onLinkEvent?: () => void
+  onChangeEvent?: () => void
+  onUnlinkEvent?: () => void
   // For a story: the field without a click.
   initialRenaming?: boolean
 }
@@ -73,9 +84,34 @@ const Actions = ({ onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpe
   </TooltipGroup>
 )
 
+// The event of a recording by its date, or Link to event.
+function EventButton({ event, onLinkEvent, onChangeEvent, onUnlinkEvent }: Pick<TranscriptHeaderProps, 'event' | 'onLinkEvent' | 'onChangeEvent' | 'onUnlinkEvent'>) {
+  const [open, setOpen] = useState(false)
+  if (event) {
+    const then = (action?: () => void) => () => { setOpen(false); action?.() }
+    return (
+      <EventPopover event={event} open={open} onOpenChange={setOpen} onChangeEvent={then(onChangeEvent)} onUnlink={then(onUnlinkEvent)}>
+        <Popover.Trigger asChild>
+          <button type="button" className={styles.event} aria-label={`Event: ${event.title}`}>
+            <Icon name="calendar-event" />
+            <span className={styles.eventTitle}>{event.title}</span>
+          </button>
+        </Popover.Trigger>
+      </EventPopover>
+    )
+  }
+  if (!onLinkEvent) return null
+  return (
+    <button type="button" className={styles.event} onClick={onLinkEvent}>
+      <Icon name="link" />
+      Link to event
+    </button>
+  )
+}
+
 export function TranscriptHeader({
   title, date, language, sticky, status, onRename, onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu,
-  initialRenaming = false, className, ...props
+  event, onLinkEvent, onChangeEvent, onUnlinkEvent, initialRenaming = false, className, ...props
 }: TranscriptHeaderProps) {
   const actions = { onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu }
   const [renaming, setRenaming] = useState(initialRenaming)
@@ -124,9 +160,10 @@ export function TranscriptHeader({
           />
         )}
       </div>
-      {(date || language) && (
+      {(date || language || event || onLinkEvent) && (
         <div className={styles.meta}>
           {date && <MetaItem icon="calendar">{date}</MetaItem>}
+          <EventButton event={event} onLinkEvent={onLinkEvent} onChangeEvent={onChangeEvent} onUnlinkEvent={onUnlinkEvent} />
           {language && <MetaItem icon="globe">{language}</MetaItem>}
         </div>
       )}

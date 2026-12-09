@@ -7,6 +7,7 @@ import { readTranscribeSettings, type TranscribeSettings } from '../../platform/
 import { NOTHING_PICKED, transcribeChoice, type Picked } from '../../transcribe/choice'
 import { apiLanguage } from '../../transcribe/languages'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
+import { currentEvent } from '../Editor/recording-event'
 import { useRecordingSetup } from '../../recording/useRecordingSetup'
 import { openModalCount } from '../../components/Modal/open-modals'
 import type { ImportDialogProps } from './ImportDialog'
@@ -74,6 +75,9 @@ export function useNewTranscription() {
   // Null until read: the dialog waits for the defaults rather than show others first.
   const [settings, setSettings] = useState<TranscribeSettings | null>(null)
   const [openedAt, setOpenedAt] = useState(() => api.now())
+  // The title of the calendar event going on when the dialog opened, which names the
+  // recording before the app of a call does.
+  const [eventTitle, setEventTitle] = useState<string | null>(null)
   const settingsDialog = useSettingsDialog()
   const recording = useRecordingSetup(state.open === 'record', state.session)
   const anyOpen = state.open !== null
@@ -84,7 +88,12 @@ export function useNewTranscription() {
   useEffect(() => {
     if (!anyOpen) return
     let current = true
-    setOpenedAt(api.now())
+    const now = api.now()
+    setOpenedAt(now)
+    setEventTitle(null)
+    api.listCalendarEvents(now.toISOString(), new Date(now.getTime() + 1000).toISOString())
+      .then(events => { if (current) setEventTitle(currentEvent(events, now)?.title ?? null) })
+      .catch(() => {})
     void refetchModels()
     void readTranscribeSettings().then(read => { if (current) setSettings(read) })
     return () => { current = false }
@@ -192,7 +201,7 @@ export function useNewTranscription() {
     const { title } = latest.current
     const { model, language, diarize, checking, blocked } = latestChoice.current
     if (checking || blocked) return
-    const started = recording.start({ title: title.trim() || defaultTitle(openedAt, latest.current.app), model, language: apiLanguage(language), diarize })
+    const started = recording.start({ title: title.trim() || defaultTitle(openedAt, latest.current.app, eventTitle), model, language: apiLanguage(language), diarize })
     if (started) setState(current => ({ ...current, open: null }))
   }
 
@@ -209,7 +218,7 @@ export function useNewTranscription() {
     ...shared,
     open: state.open === 'record',
     title: state.title,
-    defaultTitle: defaultTitle(openedAt, state.app),
+    defaultTitle: defaultTitle(openedAt, state.app, eventTitle),
     onTitleChange: title => setState(current => ({ ...current, title })),
     record: recording.setup,
     onStartRecording: startRecording,

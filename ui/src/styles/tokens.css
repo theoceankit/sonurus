@@ -283,6 +283,10 @@
   /* The square a photo is cropped in. */
   --size-photo-crop: 240px;
   --size-import-list: 184px;
+  /* The people of a calendar event in its popover, and the events of a day in Link to event: they scroll past it. */
+  --size-event-people: 160px;
+  --size-event-list: 320px;
+  --size-event-title: 280px;
   --size-settings-nav: 184px;
   /* Settings keep one height, so switching sections does not move the window. */
   --size-settings-height: 600px;

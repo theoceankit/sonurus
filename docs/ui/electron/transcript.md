@@ -13,6 +13,29 @@ EditorScreen → TranscriptPanel → TranscriptHeader
      └ useTranscriptPlayback() → playback, shared with the player
 ```
 
+## Calendar event
+
+A recording is linked to at most one event of the calendars of Settings → Integrations
+([EventLinkService](../../services/EventLinkService.md)); a live recording is linked by itself when it
+is first saved. The header shows the link next to the date, in the same row:
+
+- **Linked.** The calendar-event icon and the title of the event, cut to fit. A click opens
+  `EventPopover`: the title, the time ("9 Dec 2026, 14:00–15:30", both dates over midnight), the
+  calendar, Organizer and Participants by name or address, and Change event and Unlink. Unlink removes
+  the link at once; a failed request says so in a toast. The recording keeps its own title either way.
+- **Not linked.** Link to event, with the link icon. It is there without any calendar too.
+
+Link to event and Change event open `EventPickerModal` (`useRecordingEvent()` in
+`ui/src/screens/Editor/`). It lists the cached events of a day (`GET /calendars/events` for that day,
+local time), starting with the day of the recording. For a live recording the events it overlaps come
+first under During the recording, the rest under Other events; an import has the day in order. The
+arrows go a day back or on; the day itself opens a calendar to pick another. A click on an event links
+it (`PUT /transcripts/{id}/event`) and closes the window; the event linked now is marked Linked and
+cannot be picked. An event that left the cache meanwhile (409) says why under the list, which is
+asked for again. Empty states: No calendars, with Open settings, which opens Settings on Integrations;
+No events on this day; and, for a day more than 60 days back, that calendars keep the events of the last
+60 days. The link is a snapshot: a later refresh of the calendar does not change it.
+
 ## Without speakers
 
 A transcript with `diarized: false` shows its paragraphs with no turn header, and the menu of a paragraph has no Change speaker. Copy transcript and [Export](#export) give the title and the paragraphs. The player has no speaker name over the time. Such a recording is one turn; the list draws it in blocks of ten paragraphs with no gap between them (`listBlocks`), so the browser leaves out the blocks off screen as it does turns, and a selection over two blocks is still one quote.

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import { RecordingRow } from './RecordingRow'
 
 const speakers = ['Anna Petrova', 'Mark Ellis', 'Lena Kovacs', 'Oliver Grant', 'Priya Shah']
@@ -84,4 +85,16 @@ test('Escape in the field gives nothing', async () => {
   render(<RecordingRow title="Weekly sync" renaming onRenameDone={onRenameDone} />)
   await userEvent.keyboard('Renamed{Escape}')
   expect(onRenameDone).toHaveBeenCalledExactlyOnceWith(null)
+})
+
+test('a recording linked to a calendar event shows its mark, the title of the event as its name', async () => {
+  const { rerender } = render(<OverlayProvider><RecordingRow title="A" /></OverlayProvider>)
+  expect(screen.queryByRole('img', { name: /Event/ })).toBeNull()
+  rerender(<OverlayProvider><RecordingRow title="A" event="Weekly product sync" /></OverlayProvider>)
+  expect(screen.getByRole('img', { name: 'Event: Weekly product sync' })).toBeTruthy()
+})
+
+test('the mark of the event stays while the title is a field', () => {
+  render(<OverlayProvider><RecordingRow title="A" event="Weekly product sync" renaming /></OverlayProvider>)
+  expect(screen.getByRole('img', { name: 'Event: Weekly product sync' })).toBeTruthy()
 })
