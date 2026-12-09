@@ -83,3 +83,118 @@ test('a switch the backend did not take goes back, with the reason', async () =>
   expect(toggle().getAttribute('aria-checked')).toBe('false')
   expect(connect()).toBeNull()
 })
+
+// ── Calendars ────────────────────────────────────────────────────────────────
+
+const WORK = { id: 'c1', kind: 'url' as const, name: 'Work', refreshed_at: new Date(Date.now() - 5 * 60_000).toISOString(), error: null, events: 41 }
+const FILE = { id: 'c2', kind: 'file' as const, name: '', refreshed_at: null, error: 'The file is not a calendar', events: 0 }
+
+async function setupCalendars(options: FixtureOptions = {}, bridgeChanges = {}) {
+  const result = await setup(options)
+  Object.assign(result.bridge, bridgeChanges)
+  await screen.findByRole('heading', { name: 'Calendars' })
+  return result
+}
+
+test('no calendars: the two ways to add one, and nothing read', async () => {
+  await setupCalendars()
+  expect(await screen.findByText('No calendars yet.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add calendar URL' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add .ics file' })).toBeTruthy()
+})
+
+test('each calendar with its events, its last update and its error', async () => {
+  await setupCalendars({ calendars: [WORK, FILE] })
+  const work = await screen.findByRole('group', { name: 'Work' })
+  expect(within(work).getByText('41 events')).toBeTruthy()
+  expect(within(work).getByText('Updated 5 min ago')).toBeTruthy()
+  const file = screen.getByRole('group', { name: 'Calendar' })
+  expect(within(file).getByText('Not updated yet')).toBeTruthy()
+  expect(within(file).getByRole('alert').textContent).toBe('Could not update: The file is not a calendar')
+  expect(screen.queryByText('No calendars yet.')).toBeNull()
+})
+
+test('adding an address goes through Electron and the list follows', async () => {
+  const addCalendarUrl = vi.fn()
+  const { client } = await setupCalendars({}, { addCalendarUrl })
+  addCalendarUrl.mockImplementation(async () => {
+    client.setCalendars([WORK])
+    return { calendar: WORK }
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Add calendar URL' }))
+  const dialog = await findDialog('Add a calendar by address')
+  await userEvent.type(within(dialog).getByRole('textbox', { name: 'Address' }), 'webcal://calendar.example.com/a.ics')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+  expect(addCalendarUrl).toHaveBeenCalledWith('webcal://calendar.example.com/a.ics', undefined)
+  expect(await screen.findByRole('group', { name: 'Work' })).toBeTruthy()
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a calendar by address' })).toBeNull())
+})
+
+test('an address refused stays in the dialog with the reason', async () => {
+  const addCalendarUrl = vi.fn(async () => ({ error: 'Enter a web address: https, http or webcal' }))
+  await setupCalendars({}, { addCalendarUrl })
+  await userEvent.click(screen.getByRole('button', { name: 'Add calendar URL' }))
+  const dialog = await findDialog('Add a calendar by address')
+  await userEvent.type(within(dialog).getByRole('textbox', { name: 'Address' }), 'ftp://x')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+  expect(await within(dialog).findByText('Enter a web address: https, http or webcal')).toBeTruthy()
+})
+
+test('an empty address is not sent', async () => {
+  const addCalendarUrl = vi.fn()
+  await setupCalendars({}, { addCalendarUrl })
+  await userEvent.click(screen.getByRole('button', { name: 'Add calendar URL' }))
+  const dialog = await findDialog('Add a calendar by address')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+  expect(await within(dialog).findByText('Enter the address of the calendar')).toBeTruthy()
+  expect(addCalendarUrl).not.toHaveBeenCalled()
+})
+
+test('a file that is not a calendar is said in a toast', async () => {
+  const addCalendarFile = vi.fn(async () => ({ error: 'The file is not a calendar' }))
+  await setupCalendars({}, { addCalendarFile })
+  await userEvent.click(screen.getByRole('button', { name: 'Add .ics file' }))
+  expect(await screen.findByText('Could not add the calendar: The file is not a calendar')).toBeTruthy()
+})
+
+test('Refresh asks Electron for that calendar', async () => {
+  const refreshCalendars = vi.fn(async () => {})
+  await setupCalendars({ calendars: [WORK] }, { refreshCalendars })
+  const work = await screen.findByRole('group', { name: 'Work' })
+  await userEvent.click(within(work).getByRole('button', { name: 'Refresh' }))
+  expect(refreshCalendars).toHaveBeenCalledWith('c1')
+})
+
+test('rename through the backend', async () => {
+  const { client } = await setupCalendars({ calendars: [WORK] })
+  const work = await screen.findByRole('group', { name: 'Work' })
+  await userEvent.click(within(work).getByRole('button', { name: 'More for Work' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+  const dialog = await findDialog('Rename calendar')
+  const field = within(dialog).getByRole('textbox', { name: 'Name' })
+  await userEvent.clear(field)
+  await userEvent.type(field, 'Team{Enter}')
+  expect(await screen.findByRole('group', { name: 'Team' })).toBeTruthy()
+  expect((await client.listCalendars())[0].name).toBe('Team')
+})
+
+test('remove asks first, then goes through Electron', async () => {
+  const removeCalendar = vi.fn(async () => ({}))
+  await setupCalendars({ calendars: [WORK] }, { removeCalendar })
+  const work = await screen.findByRole('group', { name: 'Work' })
+  await userEvent.click(within(work).getByRole('button', { name: 'More for Work' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }))
+  const confirm = await screen.findByRole('alertdialog', { name: 'Remove Work?' })
+  expect(removeCalendar).not.toHaveBeenCalled()
+  await userEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+  await waitFor(() => expect(removeCalendar).toHaveBeenCalledWith('c1'))
+})
+
+test('a file calendar can take its file again', async () => {
+  const replaceCalendarFile = vi.fn(async () => ({ canceled: true as const }))
+  await setupCalendars({ calendars: [{ ...FILE, name: 'Conference', error: null }] }, { replaceCalendarFile })
+  const row = await screen.findByRole('group', { name: 'Conference' })
+  await userEvent.click(within(row).getByRole('button', { name: 'More for Conference' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Replace file' }))
+  expect(replaceCalendarFile).toHaveBeenCalledWith('c2')
+})

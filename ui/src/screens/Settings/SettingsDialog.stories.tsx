@@ -130,6 +130,19 @@ export const GpuDevelopmentBuild: Story = gpuStory({ blocked_reason: 'not_packag
 export const IntegrationsOff: Story = { args: { section: 'integrations' } }
 export const IntegrationsOn: Story = { args: { section: 'integrations' }, parameters: { api: { overrides: { getMcpEnabled: async () => true } } } }
 // The backend did not take the switch: it goes back, with a toast.
+// Calendars: one read a few minutes ago, one whose address failed, one from a file.
+export const IntegrationsCalendars: Story = {
+  args: { section: 'integrations' },
+  parameters: {
+    api: {
+      calendars: [
+        { id: 'c1', kind: 'url', name: 'Work', refreshed_at: new Date(Date.now() - 5 * 60_000).toISOString(), error: null, events: 41 },
+        { id: 'c2', kind: 'url', name: 'Family', refreshed_at: new Date(Date.now() - 3 * 3_600_000).toISOString(), error: 'Could not connect', events: 12 },
+        { id: 'c3', kind: 'file', name: 'Conference', refreshed_at: new Date(Date.now() - 60_000).toISOString(), error: null, events: 8 },
+      ],
+    },
+  },
+}
 export const IntegrationsSwitchFails: Story = {
   args: { section: 'integrations' },
   parameters: { api: { overrides: { setMcpEnabled: async () => { throw new Error('Backend error') } } } },

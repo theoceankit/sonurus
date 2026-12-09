@@ -138,6 +138,8 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     setHandleFormat: async format => (await send(http.PUT('/speakers/handle-format', { body: { format } }))).format,
     getMcpEnabled: async () => (await send(http.GET('/integrations/mcp'))).enabled,
     setMcpEnabled: async enabled => (await send(http.PUT('/integrations/mcp', { body: { enabled } }))).enabled,
+    listCalendars: () => send(http.GET('/calendars')),
+    renameCalendar: (calendar_id, name) => send(http.PATCH('/calendars/{calendar_id}', { params: { path: { calendar_id } }, body: { name } })),
     getSpeakerSample: (speaker_id, transcript_id) => send(http.GET('/speakers/{speaker_id}/sample', {
       params: { path: { speaker_id }, query: { transcript_id } },
     })),
