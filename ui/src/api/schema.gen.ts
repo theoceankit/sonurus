@@ -1018,6 +1018,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transcripts/{transcript_id}/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link Event
+         * @description Link the recording to a cached calendar event (GET /calendars/events),
+         *     in place of the one it had: Link to event and Change event. The recording
+         *     keeps a snapshot of the event; its title stays as it is.
+         */
+        put: operations["link_event_transcripts__transcript_id__event_put"];
+        post?: never;
+        /**
+         * Unlink Event
+         * @description Unlink the recording from its calendar event; nothing links it again on its own.
+         */
+        delete: operations["unlink_event_transcripts__transcript_id__event_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transcripts/{transcript_id}/highlights": {
         parameters: {
             query?: never;
@@ -2005,6 +2031,43 @@ export interface components {
             type: "snapshot";
         };
         /**
+         * RecordingEvent
+         * @description The calendar event a recording is linked to: a snapshot taken when it
+         *     was linked, which outlives the event, its calendar and the cache. Times in
+         *     UTC ISO 8601; calendar_name is the calendar's name then.
+         */
+        RecordingEvent: {
+            /** Attendees */
+            attendees: components["schemas"]["CalendarPerson"][];
+            /** Calendar Id */
+            calendar_id: string;
+            /** Calendar Name */
+            calendar_name: string;
+            /** End */
+            end: string;
+            organizer: components["schemas"]["CalendarPerson"] | null;
+            /** Start */
+            start: string;
+            /** Title */
+            title: string;
+            /** Uid */
+            uid: string;
+        };
+        /**
+         * RecordingEventRequest
+         * @description PUT /transcripts/{id}/event: a cached event (GET /calendars/events),
+         *     told by its calendar, uid and start (ISO 8601 with offset: the occurrence
+         *     of a recurring event).
+         */
+        RecordingEventRequest: {
+            /** Calendar Id */
+            calendar_id: string;
+            /** Start */
+            start: string;
+            /** Uid */
+            uid: string;
+        };
+        /**
          * RecordingFailedEvent
          * @description The recording stopped but could not be saved or queued.
          */
@@ -2539,6 +2602,8 @@ export interface components {
             duration: string;
             /** Ended At */
             ended_at?: string | null;
+            /** Event Title */
+            event_title?: string | null;
             /** Has Note */
             has_note: boolean;
             /** Has Speech */
@@ -2568,6 +2633,7 @@ export interface components {
             diarized: boolean;
             /** Ended At */
             ended_at: string | null;
+            event: components["schemas"]["RecordingEvent"] | null;
             /** Id */
             id: number;
             /** Language */
@@ -4774,6 +4840,91 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    link_event_transcripts__transcript_id__event_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingEvent"];
+                };
+            };
+            /** @description No such transcript */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The event is not among the cached events (any more) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlink_event_transcripts__transcript_id__event_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcript_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such transcript */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

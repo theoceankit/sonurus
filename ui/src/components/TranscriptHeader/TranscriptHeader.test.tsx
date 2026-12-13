@@ -185,3 +185,39 @@ test('in the queue: neither starts another job', async () => {
   await userEvent.click(item)
   expect(onTranscribeAgain).not.toHaveBeenCalled()
 })
+
+// ── The calendar event ──────────────────────────────────────────────────────
+
+const EVENT = {
+  calendar_id: 'work', calendar_name: 'Work', uid: 'sync', title: 'Weekly product sync',
+  start: new Date(2026, 9, 4, 2, 30).toISOString(), end: new Date(2026, 9, 4, 3).toISOString(),
+  organizer: null, attendees: [{ name: 'Anna', email: 'anna@example.com' }],
+}
+
+test('a linked recording shows its event by the date; a click opens it with Change event and Unlink', async () => {
+  const onChangeEvent = vi.fn()
+  const onUnlinkEvent = vi.fn()
+  setup({ event: EVENT, onLinkEvent: () => {}, onChangeEvent, onUnlinkEvent })
+  expect(screen.queryByRole('button', { name: 'Link to event' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Event: Weekly product sync' }))
+  const popover = await screen.findByRole('dialog', { name: 'Weekly product sync' })
+  expect(within(popover).getByText('Anna')).toBeTruthy()
+  fireEvent.click(within(popover).getByRole('button', { name: 'Change event' }))
+  expect(onChangeEvent).toHaveBeenCalledOnce()
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Weekly product sync' })).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Event: Weekly product sync' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Weekly product sync' })).getByRole('button', { name: 'Unlink' }))
+  expect(onUnlinkEvent).toHaveBeenCalledOnce()
+})
+
+test('a recording without an event offers Link to event', () => {
+  const onLinkEvent = vi.fn()
+  setup({ event: null, onLinkEvent })
+  fireEvent.click(screen.getByRole('button', { name: 'Link to event' }))
+  expect(onLinkEvent).toHaveBeenCalledOnce()
+})
+
+test('without the handlers, as for a new file in the queue, no event and no Link to event', () => {
+  setup()
+  expect(screen.queryByRole('button', { name: 'Link to event' })).toBeNull()
+})

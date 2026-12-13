@@ -22,6 +22,10 @@ export type AppEvent = Schemas['EventsConnectedEvent'] | NoteChangedEvent | Cale
 // gives one or the user names it.
 export type Calendar = Schemas['CalendarResponse']
 export type CalendarEvent = Schemas['CalendarEventResponse']
+// The calendar event a recording is linked to: a snapshot taken when it was linked.
+export type RecordingEvent = Schemas['RecordingEvent']
+// A cached event, as PUT /transcripts/{id}/event names it.
+export type RecordingEventKey = Schemas['RecordingEventRequest']
 // photo_url: what an img shows as the speaker's photo, added by the client from
 // photo; null without one.
 export type Speaker = Schemas['SpeakerResponse'] & { photo_url?: string | null }

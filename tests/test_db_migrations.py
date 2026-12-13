@@ -314,6 +314,30 @@ def test_a_new_database_has_the_recording_time(fresh):
         assert {"started_at", "ended_at"} <= _columns(fresh, table)
 
 
+# ── Step 8: the calendar event of a recording ───────────────────────────────
+
+def test_step_8_adds_the_event_of_a_recording_and_keeps_the_data(tmp_path, monkeypatch):
+    path = tmp_path / "v7.db"
+    monkeypatch.setattr(migrations, "LATEST", 7)
+    ensure_schema(str(path))
+    with _connect(path) as conn:
+        conn.execute("INSERT INTO transcriptions (audio_file, created_at, title) "
+                     "VALUES ('/rec/a.wav', '2026-12-01T10:00:00', 'a')")
+    monkeypatch.undo()
+
+    ensure_schema(str(path))
+    assert _version(path) >= 8
+    assert {"transcription_id", "calendar_id", "calendar_name", "uid", "start", "end", "title", "organizer",
+            "attendees"} == _columns(path, "recording_events")
+    with _connect(path) as conn:
+        assert conn.execute("SELECT title FROM transcriptions").fetchall() == [("a",)]
+        assert conn.execute("SELECT COUNT(*) FROM recording_events").fetchone() == (0,)
+
+
+def test_a_new_database_has_the_events_of_recordings(fresh):
+    assert "uid" in _columns(fresh, "recording_events")
+
+
 def test_every_version_has_its_step():
     assert sorted(migrations.STEPS) == list(range(1, LATEST + 1))
 

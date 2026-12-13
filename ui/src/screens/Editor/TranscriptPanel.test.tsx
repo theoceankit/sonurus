@@ -717,8 +717,8 @@ describe('highlights', () => {
 describe('keyboard', () => {
   const tabToList = async () => {
     await text(MARK_SECOND)
-    // Title, then Pin, Export and More are before the list in the page.
-    screen.getByRole('button', { name: 'Weekly product sync' }).focus()
+    // Pin, Export, More, the title and Link to event are before the list in the page.
+    screen.getByRole('button', { name: 'Link to event' }).focus()
     await userEvent.tab()
     return document.activeElement as HTMLElement
   }
@@ -730,7 +730,7 @@ describe('keyboard', () => {
     const first = await tabToList()
     expect(first).toBe(speakerButton('Anna Petrova'))
     await userEvent.tab({ shift: true })
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Weekly product sync' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Link to event' }))
   })
 
   test('arrows go over the rows and stop at the ends', async () => {

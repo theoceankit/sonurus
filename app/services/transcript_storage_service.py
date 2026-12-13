@@ -107,12 +107,15 @@ class TranscriptStorageService:
     # ── Write ─────────────────────────────────────────────────────────────────
 
     def save(self, transcript: Transcript, job_id: str | None = None,
-             started_at: str | None = None, ended_at: str | None = None) -> int:
+             started_at: str | None = None, ended_at: str | None = None, event: dict | None = None) -> int:
         """Insert transcript + segments, set transcript.db_id. Returns new id.
 
         started_at, ended_at: when a live recording started and was stopped
         (local ISO time with its offset); None for an import. The recording's
         date is its start where it has one (RECORDED_AT).
+
+        event: the snapshot of the calendar event the recording is of
+        (EventLinkService.snapshot_for), linked in the same transaction.
 
         job_id: the queued job that made the transcript leaves the queue in
         the same transaction (jobs live in this database file too), so a
@@ -128,6 +131,8 @@ class TranscriptStorageService:
             db_id = cursor.lastrowid
             self._insert_segments(conn, db_id, transcript)
             search_index.index_title(conn, db_id, transcript.title, transcript.audio_path)
+            if event is not None:
+                self._write_event(conn, db_id, event)
             if job_id is not None:
                 conn.execute("DELETE FROM transcription_jobs WHERE id = ?", (job_id,))
 
@@ -300,10 +305,51 @@ class TranscriptStorageService:
                 conn.execute("DELETE FROM segments WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM speaker_matches WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM notes WHERE transcription_id = ?", (db_id,))
+                conn.execute("DELETE FROM recording_events WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM transcriptions WHERE id = ?", (db_id,))
                 conn.execute("DELETE FROM search_titles WHERE rowid = ?", (db_id,))
                 search_index.index_note(conn, db_id, None)
         log.info(f"DELETE transcriptions ids={db_ids} and their segments")
+
+    # ── Calendar event ────────────────────────────────────────────────────────
+
+    _EVENT_COLUMNS = ("calendar_id", "calendar_name", "uid", "start", "end", "title", "organizer", "attendees")
+
+    @staticmethod
+    def _write_event(conn, db_id: int, event: dict) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO recording_events (transcription_id, calendar_id, calendar_name, uid, start, end,"
+            " title, organizer, attendees) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (db_id, event["calendar_id"], event["calendar_name"], event["uid"], event["start"], event["end"],
+             event["title"], json.dumps(event["organizer"]) if event["organizer"] else None,
+             json.dumps(event["attendees"])))
+
+    def get_event(self, db_id: int) -> dict | None:
+        """The snapshot of the calendar event the recording is linked to, or None."""
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {', '.join(self._EVENT_COLUMNS)} FROM recording_events WHERE transcription_id = ?",
+                (db_id,)).fetchone()
+        if row is None:
+            return None
+        event = dict(zip(self._EVENT_COLUMNS, row))
+        event["organizer"] = json.loads(event["organizer"]) if event["organizer"] else None
+        event["attendees"] = json.loads(event["attendees"])
+        return event
+
+    def set_event(self, db_id: int, event: dict) -> bool:
+        """Link the recording to event (a snapshot), in place of any event it
+        had. False if there is no such recording."""
+        with self._connect() as conn:
+            if conn.execute("SELECT 1 FROM transcriptions WHERE id = ?", (db_id,)).fetchone() is None:
+                return False
+            self._write_event(conn, db_id, event)
+        log.info(f"Transcription {db_id} linked to a calendar event")
+        return True
+
+    def remove_event(self, db_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM recording_events WHERE transcription_id = ?", (db_id,))
 
     # ── Notes ─────────────────────────────────────────────────────────────────
 
@@ -498,6 +544,7 @@ class TranscriptStorageService:
             conn.execute("DELETE FROM segments")
             conn.execute("DELETE FROM speaker_matches")
             conn.execute("DELETE FROM notes")
+            conn.execute("DELETE FROM recording_events")
             conn.execute("DELETE FROM transcriptions")
             search_index.clear(conn)
         log.info(f"DELETE all transcriptions ({count}) and their segments")
@@ -682,7 +729,8 @@ class TranscriptStorageService:
                           COUNT(s.id) > 0                     AS has_speech,
                           MAX(s.end)                         AS duration_sec,
                           GROUP_CONCAT(DISTINCT s.speaker_id) AS speaker_ids,
-                          EXISTS (SELECT 1 FROM notes n WHERE n.transcription_id = t.id) AS has_note
+                          EXISTS (SELECT 1 FROM notes n WHERE n.transcription_id = t.id) AS has_note,
+                          (SELECT e.title FROM recording_events e WHERE e.transcription_id = t.id) AS event_title
                    FROM transcriptions t
                    LEFT JOIN segments s ON s.transcription_id = t.id
                    GROUP BY t.id
@@ -696,7 +744,7 @@ class TranscriptStorageService:
         records = []
         for r in rows:
             (db_id, audio_file, title_db, created_at_str, status, opened, diarized, language, started_at,
-             ended_at, has_speech, duration_sec, speaker_ids_str, has_note) = r
+             ended_at, has_speech, duration_sec, speaker_ids_str, has_note, event_title) = r
 
             created = date.fromisoformat(created_at_str[:10]) if created_at_str else today
             if created == today:
@@ -722,6 +770,7 @@ class TranscriptStorageService:
                 "status":     status,
                 "opened":     bool(opened),
                 "has_note":   bool(has_note),
+                "event_title": event_title,
                 "diarized":   bool(diarized),
                 "has_speech": bool(has_speech),
                 "language":   language or "unknown",

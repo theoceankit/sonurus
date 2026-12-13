@@ -31,8 +31,7 @@ function bridgeWith(first: WindowIntent | null) {
   return { bridge, tell }
 }
 
-async function setup(first: WindowIntent | null, recording = false) {
-  const client: FixtureClient = createFixtureClient()
+async function setup(first: WindowIntent | null, recording = false, client: FixtureClient = createFixtureClient()) {
   if (recording) {
     await client.startRecording({ mic: true, mic_device: null, system: true, system_source: null, title: 'Standup', whisper_model: null, language: null })
   }
@@ -183,4 +182,29 @@ test('a missing alignment model with no job left for it opens nothing', async ()
   tell({ open: 'alignment-model', language: 'cs' })
   await new Promise(resolve => setTimeout(resolve, 50))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// The fixtures' now is 5 Oct 2026, 12:00.
+const meeting = (uid: string, from: number, to: number) => ({
+  calendar_id: 'work', uid, title: uid, start: new Date(2026, 9, 5, from).toISOString(), end: new Date(2026, 9, 5, to).toISOString(),
+  organizer: null, attendees: [],
+})
+const CALENDARS = [{ id: 'work', kind: 'url' as const, name: 'Work', refreshed_at: null, error: null, events: 3 }]
+
+test('a calendar event going on names the recording, before the app; of several the one started last', async () => {
+  const client = createFixtureClient({
+    calendars: CALENDARS,
+    calendarEvents: [meeting('All day planning', 9, 17), meeting('Design review', 11, 13), meeting('Later', 14, 15)],
+  })
+  await setup({ dialog: 'new-recording', app: 'Discord' }, false, client)
+  const dialog = await screen.findByRole('dialog', { name: 'New recording' })
+  await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Title' }).getAttribute('placeholder')).toBe('Design review'))
+})
+
+test('no event going on: the title of the app', async () => {
+  const client = createFixtureClient({ calendars: CALENDARS, calendarEvents: [meeting('Later', 14, 15)] })
+  await setup({ dialog: 'new-recording', app: 'Discord' }, false, client)
+  const dialog = await screen.findByRole('dialog', { name: 'New recording' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(within(dialog).getByRole('textbox', { name: 'Title' }).getAttribute('placeholder')).toMatch(/Discord call$/)
 })

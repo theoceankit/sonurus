@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 7
+LATEST = 8
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -474,6 +474,28 @@ def _step_7(conn) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_calendar_events_start ON calendar_events(start)")
 
 
+def _step_8(conn) -> None:
+    """The calendar event a recording is of (app/services/event_link_service.py):
+    a snapshot taken when it was linked, so it outlives the event, its
+    calendar and the cache. calendar_id has no foreign key, the calendar may be
+    removed; calendar_name is its name then. Times are UTC ISO 8601 as in
+    calendar_events, organizer JSON {name, email} or NULL, attendees JSON
+    [{name, email}]. One row per recording; Unlink deletes it."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS recording_events (
+            transcription_id INTEGER PRIMARY KEY REFERENCES transcriptions(id),
+            calendar_id      TEXT NOT NULL,
+            calendar_name    TEXT NOT NULL,
+            uid              TEXT NOT NULL,
+            start            TEXT NOT NULL,
+            end              TEXT NOT NULL,
+            title            TEXT NOT NULL,
+            organizer        TEXT,
+            attendees        TEXT NOT NULL
+        )
+    """)
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -487,4 +509,5 @@ STEPS = {
     5: _step_5,
     6: _step_6,
     7: _step_7,
+    8: _step_8,
 }

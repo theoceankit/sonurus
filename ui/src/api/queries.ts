@@ -4,7 +4,7 @@ import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
 import { useApi } from './ApiProvider'
 import { ApiError, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
-import type { HandleFormat, Highlight, HighlightPoint, Note, NoteDocument, QueueJob, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
+import type { HandleFormat, RecordingEventKey, Highlight, HighlightPoint, Note, NoteDocument, QueueJob, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
 import { withTextEvent } from './job-text'
 import { announceMentionChange } from './note-mentions'
 
@@ -28,6 +28,7 @@ export const queryKeys = {
   handleFormat: ['handleFormat'],
   mcpEnabled: ['mcpEnabled'],
   calendars: ['calendars'],
+  calendarEvents: (from: string, to: string) => ['calendars', 'events', from, to],
   // Not under the transcript: edits never change the audio.
   waveform: (id: number, { bars, start, end }: WaveformStretch) => ['waveform', id, bars, start, end],
   queue: ['queue'],
@@ -170,6 +171,38 @@ export function useCalendars() {
     }
   }), [api, queries])
   return useQuery({ queryKey: queryKeys.calendars, queryFn: () => api.listCalendars() })
+}
+
+// The cached events that overlap [from, to) (ISO 8601 with offset), read again when a
+// calendar changes. Off while enabled is false, as before a window opens.
+export function useCalendarEvents(from: string, to: string, enabled = true) {
+  const api = useApi()
+  const queries = useQueryClient()
+  useEffect(() => api.subscribeAppEvents(event => {
+    if (event.type === 'calendars_changed' || event.type === 'connected') {
+      void queries.invalidateQueries({ queryKey: queryKeys.calendars })
+    }
+  }), [api, queries])
+  return useQuery({ queryKey: queryKeys.calendarEvents(from, to), queryFn: () => api.listCalendarEvents(from, to), enabled })
+}
+
+// Link to event and Change event; the list and the recording are read again.
+export function useLinkEvent() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: ({ transcriptId, event }: { transcriptId: number; event: RecordingEventKey }) => api.linkEvent(transcriptId, event),
+    onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.transcripts }),
+  })
+}
+
+export function useUnlinkEvent() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: (transcriptId: number) => api.unlinkEvent(transcriptId),
+    onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.transcripts }),
+  })
 }
 
 export function useRenameCalendar() {

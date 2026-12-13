@@ -124,6 +124,11 @@ describe('titles', () => {
     expect(defaultTitle(new Date(2026, 10, 5, 9, 7))).toBe('5 Nov 09:07 Meeting')
   })
 
+  test('an event going on is the hint, before the app of a call', () => {
+    expect(defaultTitle(new Date(2026, 10, 5, 9, 7), 'Zoom', 'Weekly sync')).toBe('Weekly sync')
+    expect(defaultTitle(new Date(2026, 10, 5, 9, 7), 'Zoom', null)).toBe('5 Nov 09:07 Zoom call')
+  })
+
   test('a file renamed keeps its title; one not renamed is named after itself (null)', () => {
     const [a, b] = files('a.mp3', 'b.wav')
     expect(queueTitles([{ ...a, title: 'Weekly sync' }, b])).toEqual(['Weekly sync', null])

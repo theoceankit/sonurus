@@ -1,7 +1,9 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import { AvatarStack, type StackSpeaker } from '../AvatarStack/AvatarStack'
+import { Icon } from '../Icon/Icon'
 import { TitleField } from '../TitleField/TitleField'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './RecordingRow.module.css'
 
 interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title' | 'children'> {
@@ -9,6 +11,8 @@ interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title
   speakers?: StackSpeaker[]
   // Not opened yet.
   isNew?: boolean
+  // The title of the calendar event the recording is linked to: a mark after the title.
+  event?: string | null
   // The recording open in the editor.
   current?: boolean
   // Among the rows selected in the list; the open one is, unless the user took it out.
@@ -23,13 +27,18 @@ interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title
 
 const MAX_AVATARS = 3
 
-export function RecordingRow({ title, speakers = [], isNew, current, selected, menuOpen, renaming, onRenameDone, type = 'button', className, ...props }: RecordingRowProps) {
+export function RecordingRow({ title, speakers = [], isNew, event, current, selected, menuOpen, renaming, onRenameDone, type = 'button', className, ...props }: RecordingRowProps) {
   const content = (title: ReactNode) => (
     <>
       <span className={styles.status}>
         {isNew && <span role="img" aria-label="New" className={styles.dot} />}
       </span>
       {title}
+      {event && (
+        <Tooltip text={event}>
+          <span role="img" aria-label={`Event: ${event}`} className={styles.event}><Icon name="calendar-event" size={12} /></span>
+        </Tooltip>
+      )}
       {speakers.length > 0 && <AvatarStack speakers={speakers.slice(0, MAX_AVATARS)} size="small" className={styles.speakers} />}
     </>
   )

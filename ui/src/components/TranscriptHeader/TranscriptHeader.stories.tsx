@@ -71,3 +71,20 @@ export const NewFileInQueue: Story = {
     </>,
   },
 }
+
+const EVENT = {
+  calendar_id: 'work', calendar_name: 'Work', uid: 'sync', title: 'Weekly product sync',
+  start: new Date(2026, 9, 4, 2, 30).toISOString(), end: new Date(2026, 9, 4, 3, 15).toISOString(),
+  organizer: { name: 'Anna Kim', email: 'anna@example.com' },
+  attendees: [{ name: 'Anna Kim', email: 'anna@example.com' }, { name: 'Mark Novak', email: 'mark@example.com' }],
+}
+const eventHandlers = { onLinkEvent: () => {}, onChangeEvent: () => {}, onUnlinkEvent: () => {} }
+
+// A recording without a calendar event: Link to event by the date.
+export const LinkToEvent: Story = { args: { event: null, ...eventHandlers } }
+// A recording linked to a calendar event: its title by the date.
+export const WithEvent: Story = { args: { event: EVENT, ...eventHandlers } }
+// An event with a title too long for the row.
+export const WithLongEvent: Story = {
+  args: { event: { ...EVENT, title: 'Quarterly planning with the whole product team and the partners from the Acme account' }, ...eventHandlers },
+}

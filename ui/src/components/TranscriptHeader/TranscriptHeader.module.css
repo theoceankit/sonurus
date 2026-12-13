@@ -95,6 +95,30 @@
   gap: var(--space-4);
 }
 
+/* The calendar event by the date: pressed as the folder is, cut to fit. */
+.event {
+  composes: reset stateLayer focusRing from '../../styles/control.module.css';
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: min(100%, var(--size-event-title));
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  border-radius: var(--radius-sm);
+  user-select: none;
+}
+
+.event::before {
+  inset: calc(var(--space-half) * -1) calc(var(--space-1) * -1);
+}
+
+.eventTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sticky {
   display: flex;
   align-items: center;

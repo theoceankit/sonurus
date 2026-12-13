@@ -28,6 +28,16 @@ def get_storage_service() -> TranscriptStorageService:
     return TranscriptStorageService(db_path=config.DB_PATH)
 
 
+from fastapi import Depends
+
+
+def get_event_link_service(storage: TranscriptStorageService = Depends(get_storage_service),
+                           calendars=Depends(get_calendar_service)):
+    """Over the API's own storage and calendars, so overrides of either reach it."""
+    from app.services.event_link_service import EventLinkService
+    return EventLinkService(storage=storage, calendars=calendars)
+
+
 from app.services.audio_capture_service import AudioCaptureService
 
 

@@ -500,6 +500,7 @@ Returns all transcripts for the sidebar, newest recording first.
     "status": "draft",
     "opened": false,
     "has_note": false,
+    "event_title": null,
     "speakers": ["385dbc1d-ec85-4486-9b91-f80b7dfdf1ca"],
     "diarized": true,
     "has_speech": true,
@@ -509,7 +510,7 @@ Returns all transcripts for the sidebar, newest recording first.
 ]
 ```
 
-`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
+`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `event_title` is the title of the calendar event the recording is linked to, `null` without one (`event` in `GET /transcripts/{id}`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
 
 ### `GET /transcripts/{id}`
 
@@ -525,6 +526,7 @@ Full transcript with segments.
   "diarized": true,
   "started_at": null,
   "ended_at": null,
+  "event": null,
   "segments": [
     {
       "start": 0.0, "end": 4.2, "text": "Good morning everyone.",
@@ -536,7 +538,7 @@ Full transcript with segments.
 }
 ```
 
-`started_at` and `ended_at` are as in `GET /transcripts`. `speaker_resolved` is the segment's speaker, matched or corrected by the user, always a UUID4 string (a diarization speaker with too little speech for a voice profile still gets its own UUID). Display names are resolved separately via `GET /speakers`.
+`started_at` and `ended_at` are as in `GET /transcripts`. `event` is the calendar event the recording is linked to, as `PUT /transcripts/{id}/event` returns it, or `null`. `speaker_resolved` is the segment's speaker, matched or corrected by the user, always a UUID4 string (a diarization speaker with too little speech for a voice profile still gets its own UUID). Display names are resolved separately via `GET /speakers`.
 
 `unassigned: true` marks a segment whose speaker was deleted (`DELETE /speakers/{id}`): `speaker_resolved` is `null` and its effective speaker is the pseudo-id `UNASSIGNED`, not `speaker_raw`. Assigning a speaker to it (single or bulk) clears the flag.
 
@@ -600,6 +602,29 @@ Undo of a confirmation: the speaker is a possible match again if their similarit
 ```
 
 Renames the transcript. `title` is trimmed and must be 1–200 characters (`422` otherwise). Only transcript metadata changes — segments, speakers and the audio file are untouched. Returns `204`, or `404` for an unknown id. A transcript without a title is listed under its audio file name (`GET /transcripts`).
+
+### `PUT /transcripts/{id}/event`
+
+```json
+{ "calendar_id": "8f0c…", "uid": "standup@example.com", "start": "2026-12-09T09:30:00+00:00" }
+```
+
+Links the recording to a cached calendar event (`GET /calendars/events`), in place of the one it had: Link to event and Change event in the editor. `start` tells the occurrence of a recurring event; any offset does. The recording keeps a snapshot of the event and its title stays as it is ([EventLinkService](../services/EventLinkService.md)). Returns the snapshot:
+
+```json
+{
+  "calendar_id": "8f0c…", "calendar_name": "Work", "uid": "standup@example.com", "title": "Standup",
+  "start": "2026-12-09T09:30:00+00:00", "end": "2026-12-09T10:00:00+00:00",
+  "organizer": { "name": "Ann", "email": "ann@example.com" },
+  "attendees": [{ "name": "Ann", "email": "ann@example.com" }, { "name": null, "email": "bob@example.com" }]
+}
+```
+
+`404` for an unknown id, `409` when the event is not among the cached events (a refresh dropped it or its calendar was removed), `422` for a `start` without its offset.
+
+### `DELETE /transcripts/{id}/event`
+
+Unlinks the recording from its calendar event. Nothing links it again on its own: only a new live recording is linked, when its transcript is first saved. Returns `204`, also for a recording without an event, or `404` for an unknown id.
 
 ### `POST /transcripts/{id}/opened`
 

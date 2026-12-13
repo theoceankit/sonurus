@@ -146,7 +146,7 @@ After any write, `search_segments`, `search_titles` and `search_notes` hold exac
 
 ## I8 — A queued job and its transcript never exist together
 
-A transcription job is deleted from `transcription_jobs` in the same transaction that saves its transcript (`TranscriptStorageService.save(transcript, job_id)`). A job over a finished recording (transcribe it again, identify its speakers) is deleted in the same transaction that replaces that recording's segments (`TranscriptStorageService.replace(db_id, transcript, job_id)`). Nothing after the save fails the job: the speaker commit and the API's memory reload only log their errors.
+A transcription job is deleted from `transcription_jobs` in the same transaction that saves its transcript (`TranscriptStorageService.save(transcript, job_id)`). A job over a finished recording (transcribe it again, identify its speakers) is deleted in the same transaction that replaces that recording's segments (`TranscriptStorageService.replace(db_id, transcript, job_id)`). Nothing after the save fails the job: the speaker commit and the API's memory reload only log their errors. The calendar event of a live recording is looked up before the save and written in its transaction; a failed lookup saves the recording without one.
 
 **Why:** The queue runs again every job still in it at the next start, and offers Retry on a failed one. A job that outlived its saved transcript — a backend stopped while finishing, a failure after the save — would save the same recording a second time.
 

@@ -101,6 +101,7 @@ export const weeklySync = (segments: Segment[] = weeklySyncSegments): Transcript
   diarized: true,
   started_at: null,
   ended_at: null,
+  event: null,
   status: 'done',
   title: 'Weekly product sync',
   segments,
@@ -127,6 +128,7 @@ export const designReview = (): Transcript => ({
   diarized: true,
   started_at: null,
   ended_at: null,
+  event: null,
   status: 'done',
   title: 'Design review',
   segments: designReviewSegments,
@@ -295,6 +297,7 @@ export const PLANNING_CALL: Transcript = {
   diarized: true,
   started_at: null,
   ended_at: null,
+  event: null,
   status: 'done',
   title: 'Planning call',
   segments: [

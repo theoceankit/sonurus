@@ -1,6 +1,6 @@
 import type {
   TextFragment,
-  AudioSource, Calendar, DataResetSummary, GpuStatus, JobWaveform, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
+  AudioSource, Calendar, CalendarEvent, DataResetSummary, GpuStatus, JobWaveform, HandleFormat, Highlight, HighlightAdded, HighlightPoint, LiveRecording, MicWatch, ModelInfo, ModelsFolder, Note, NoteDocument, NoteSaved, RecordingEvent, RecordingEventKey, AppEvent, QueueJob, QueueJobUpdate, QueueSnapshot, QueueStartMode, QueueUpdate, RecordingLevels, RecordingSourceChange, RecordingSourceKind, RecordingStart, RefusalCode, Speaker, SpeakerCandidates, SpeakerDeleteSummary, SpeakerMergeSummary, SpeakerSample, SpeakerTranscript, SpeakerCreate, SpeakerUpdate, SearchResponse, Transcript, TranscriptListItem,
 } from './types'
 import type { GpuDownloadEvent, GpuRestartAnswer } from './gpu-events'
 import type { ModelDownloadEvent } from './model-download-events'
@@ -121,6 +121,13 @@ export interface ApiClient {
   listCalendars(): Promise<Calendar[]>
   // 422 for a blank name.
   renameCalendar(id: string, name: string): Promise<Calendar>
+  // The cached events of every calendar that overlap [from, to), in order of start;
+  // ISO 8601 times with their offset.
+  listCalendarEvents(from: string, to: string): Promise<CalendarEvent[]>
+  // Link to event and Change event: the recording keeps a snapshot of the cached event.
+  // 409 when the cache no longer has it.
+  linkEvent(transcriptId: number, event: RecordingEventKey): Promise<RecordingEvent>
+  unlinkEvent(transcriptId: number): Promise<void>
   getSpeakerSample(speakerId: string, transcriptId?: number): Promise<SpeakerSample>
   // The recordings the speaker talks in, newest first.
   listSpeakerTranscripts(speakerId: string): Promise<SpeakerTranscript[]>

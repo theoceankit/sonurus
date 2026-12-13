@@ -1,7 +1,7 @@
 import type { GpuDownloadEvent } from '../gpu-events'
 import { fixtureSearch } from './search'
 import { ApiError, type ApiClient, type SpeakerAssignment, type SpeakerUndo } from '../client'
-import { effectiveSpeaker, UNASSIGNED, type AudioSource, type Calendar, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type TextFragment, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
+import { effectiveSpeaker, UNASSIGNED, type AudioSource, type Calendar, type CalendarEvent, type RecordingEvent, type GpuStatus, type LiveRecording, type MicWatch, type RecordingLevels, type RecordingSourceChange, type RecordingSourceKind, type RecordingStart, type TextFragment, type HandleFormat, type ModelInfo, type QueueJob, type QueueSnapshot, type QueueUpdate, type Segment, type NoteDocument, type NoteWriter, type AppEvent, type Speaker, type SpeakerCandidates, type Transcript, type Highlight, type HighlightPoint } from '../types'
 import { BOARDS, type FixtureBoard, type FixtureData } from './boards'
 import { FIXTURE_GPU, FIXTURE_NOW, GONE_AUDIO_IDS, PLANNING_CALL, queueSnapshot, WEEKLY_SYNC_ID } from './data'
 import { weeklySyncNote } from './notes'
@@ -51,6 +51,8 @@ export type FixtureOptions = {
   highlights?: Record<number, Highlight[]>
   // The calendars the user added, none by default.
   calendars?: Calendar[]
+  // The cached events of those calendars, none by default.
+  calendarEvents?: CalendarEvent[]
 }
 
 export type FixtureClient = ApiClient & {
@@ -64,6 +66,8 @@ export type FixtureClient = ApiClient & {
   writeNoteElsewhere(transcriptId: number, content: NoteDocument | null, options?: { writer?: NoteWriter; unheard?: boolean }): number | null
   // The calendars as Electron or a background refresh leave them, with calendars_changed.
   setCalendars(calendars: Calendar[]): void
+  // The cached events as a refresh leaves them, with calendars_changed.
+  setCalendarEvents(events: CalendarEvent[]): void
 }
 
 const EDITOR_WRITER: NoteWriter = { kind: 'editor', name: null }
@@ -134,9 +138,17 @@ const readAsDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 export function createFixtureClient({
   scenario = 'default', board = 'review', noAudio = false, noModels = false, installedModels, brokenInstall = false,
   downloadStepMs = 400, downloadFails = false, gpu: gpuStatus = {}, captureSources = FIXTURE_CAPTURE_SOURCES, micInputs = FIXTURE_MIC_INPUTS, micWatch = { available: true, names: true }, overrides = {},
-  highlights: givenHighlights = {}, calendars: givenCalendars = [],
+  highlights: givenHighlights = {}, calendars: givenCalendars = [], calendarEvents: givenEvents = [],
 }: FixtureOptions = {}): FixtureClient {
   let calendars = structuredClone(givenCalendars)
+  let calendarEvents = structuredClone(givenEvents)
+  const instant = (iso: string) => new Date(iso).getTime()
+  // As the backend: the event a recording is linked to, its title in the list.
+  const setEvent = (id: number, event: RecordingEvent | null) => {
+    transcript(id).event = event
+    const item = listItem(id)
+    if (item) item.event_title = event?.title ?? null
+  }
   const audioUrls = new Map<number, string>()
   const models = fixtureModels(noModels ? [] : installedModels, { brokenInstall })
   // The first download makes the models folder; deleting the models leaves it.
@@ -722,6 +734,18 @@ export function createFixtureClient({
       const duration = PLANNING_CALL.segments.at(-1)?.end ?? 60
       return { levels: fixtureLevels(PLANNING_CALL.segments, { bars, start: 0, end: duration }), duration }
     }),
+    listCalendarEvents: (from, to) => answer(() => calendarEvents
+      .filter(e => instant(e.start) < instant(to) && instant(e.end) > instant(from))
+      .sort((a, b) => instant(a.start) - instant(b.start))),
+    linkEvent: (id, key) => answer(() => {
+      transcript(id)
+      const found = calendarEvents.find(e => e.calendar_id === key.calendar_id && e.uid === key.uid && instant(e.start) === instant(key.start))
+      if (!found) throw new ApiError(409, 'The event is not in the calendars any more')
+      const event: RecordingEvent = { ...structuredClone(found), calendar_name: calendars.find(c => c.id === found.calendar_id)?.name || 'Calendar' }
+      setEvent(id, event)
+      return structuredClone(event)
+    }),
+    unlinkEvent: id => answer(() => { setEvent(id, null) }),
     updateTranscriptTitle: (id, title) => answer(() => {
       transcript(id).title = title
       const item = listItem(id)
@@ -895,6 +919,7 @@ export function createFixtureClient({
       mcpEnabled = false
       setUseGpu(true)
       calendars = calendars.map(c => ({ ...c, events: 0, refreshed_at: null, error: null }))
+      calendarEvents = []
       if (calendars.length) tellApp({ type: 'calendars_changed' })
       return summary
     }),
@@ -1114,6 +1139,10 @@ export function createFixtureClient({
   return {
     ...client,
     ...overrides,
+    setCalendarEvents: next => {
+      calendarEvents = structuredClone(next)
+      tellApp({ type: 'calendars_changed' })
+    },
     setCalendars: next => {
       calendars = structuredClone(next)
       tellApp({ type: 'calendars_changed' })

@@ -64,7 +64,19 @@ class _Levels(threading.Thread):
             discard_levels(audio_path)
 
 
-def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_saved, device=None):
+def _events_of(db_path: str):
+    """event_for() of a database: the snapshot of the calendar event a live
+    recording overlaps most (EventLinkService.snapshot_for)."""
+    def event_for(started_at, ended_at):
+        from app.services.calendar_service import CalendarService
+        from app.services.event_link_service import EventLinkService
+        links = EventLinkService(TranscriptStorageService(db_path=db_path),
+                                 CalendarService(db_path=db_path, files_dir=config.CALENDARS_DIR))
+        return links.snapshot_for(started_at, ended_at)
+    return event_for
+
+
+def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_saved, device=None, event_for=None):
     """Return run_job(job, on_progress, cancel_event) -> transcript id for
     TranscriptionQueue. on_progress(step) gets each step (job_steps); it may
     also have share(), text() (see TranscriptionController.analyse) and
@@ -73,9 +85,23 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
     API reloads its cached speaker memory); a failure there is only logged.
     device() is asked when each job starts ("cuda" or "cpu"; the user may
     change it between jobs, never for a running one); without it, the device
-    PyTorch found."""
+    PyTorch found. event_for(started_at, ended_at) gives the calendar event a
+    new live recording is linked to as it is saved (None: none); by default
+    the one of the cached events of memory_db_path's database that it
+    overlaps most. A failure there saves the recording without a link."""
     if device is None:
         device = lambda: config.DEVICE
+    if event_for is None:
+        event_for = _events_of(memory_db_path)
+
+    def event_of(job: dict) -> dict | None:
+        if not job.get("started_at"):
+            return None
+        try:
+            return event_for(job.get("started_at"), job.get("ended_at"))
+        except Exception as exc:
+            log.error(f"Looking up the calendar event of job {job['id']} failed: {exc}")
+            return None
 
     def run_job(job: dict, on_progress, cancel_event) -> int:
         kind = job.get("kind", "transcribe")
@@ -149,9 +175,10 @@ def make_job_runner(storage: TranscriptStorageService, memory_db_path: str, on_s
         if transcript_id is None:
             # The job leaves the queue in the same transaction: a backend that
             # stops from here on does not run it again.
-            # A live recording keeps when it was made; an import has neither.
+            # A live recording keeps when it was made, and the calendar event
+            # it was made in; an import has neither.
             job_storage.save(transcript, job_id=job["id"],
-                             started_at=job.get("started_at"), ended_at=job.get("ended_at"))
+                             started_at=job.get("started_at"), ended_at=job.get("ended_at"), event=event_of(job))
             old_speakers = None
         else:
             # The new version replaces the old one's segments; its title, note

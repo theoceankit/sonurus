@@ -30,6 +30,7 @@ import type { RecordingToDelete } from './DeleteRecordingDialog'
 import { selectionQuotes } from './quotes'
 import { createMarksStore, paragraphMarks, selectionWords } from './highlight-selection'
 import { useKeepRowInPlace } from './useKeepRowInPlace'
+import { useRecordingEvent } from './useRecordingEvent'
 import { useAudioExport, useTranscriptExport } from './useTranscriptExport'
 import { exportChoices, exportSettingsPatch } from './export-settings'
 import { useSpeakerChange } from './useSpeakerChange'
@@ -197,6 +198,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const blocks = useMemo(() => listBlocks(turns, transcript.diarized), [turns, transcript.diarized])
   const times = useMemo(() => talkTimes(segments), [segments])
   const title = recordingTitle(transcript, listed?.title)
+  const recordingEvent = useRecordingEvent(transcriptId, transcript.event ?? null, listed)
   const deleteRecording = () => onDelete?.({ id: transcriptId, title })
   const copyTranscript = turns.length > 0 ? () => void copyToClipboard(transcriptText(title, turns, transcript.diarized)) : undefined
   const saveTranscript = useTranscriptExport(transcript, title, turns, speakers)
@@ -352,6 +354,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
               onDelete={deleteRecording}
               onCopy={copyTranscript}
               exporting={exporting}
+              {...recordingEvent.header}
               {...queueActions}
               onRename={typed => {
                 const next = titleToSave(typed, title)
@@ -404,6 +407,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
       </div>
       {stuck && !side && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} exporting={exporting} {...queueActions} className={styles.sticky} />}
       <TranscribeAgain recordings={[{ id: transcriptId, title }]} open={againOpen} onClose={() => setAgainOpen(false)} />
+      {recordingEvent.modal}
       {jobControls.dialogs}
       <ScrollBar area={area} />
       {bottom && <ScrollFade edge="bottom" />}

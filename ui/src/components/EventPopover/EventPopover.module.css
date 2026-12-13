@@ -1,0 +1,56 @@
+.popover {
+  composes: presence popup from '../../styles/motion.module.css';
+  z-index: var(--z-popover);
+  width: var(--size-highlight-card);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-md);
+  outline: var(--border-width-default) solid var(--color-border-default);
+  outline-offset: calc(var(--border-width-default) * -1);
+}
+
+.title {
+  color: var(--color-text-primary);
+  font: var(--font-body-strong);
+  overflow-wrap: anywhere;
+}
+
+.meta,
+.label {
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: var(--size-event-people);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font: var(--font-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
