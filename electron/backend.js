@@ -93,6 +93,10 @@ class BackendRefusedError extends Error {}
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+// How often /health is asked while the backend starts: the window waits at most
+// this long after the backend is up. A refused connection costs next to nothing.
+const READY_POLL_MS = 50
+
 // stderr: { text, ended } of the child, filled by spawnBackend.
 async function waitForReady(child, stderr, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs
@@ -107,7 +111,7 @@ async function waitForReady(child, stderr, timeoutMs = 60000) {
     }
     // Only our own backend counts: another one may have taken the port meanwhile.
     if (servesDataDir(await checkHealth(), dataDir, platform)) return
-    await sleep(600)
+    await sleep(READY_POLL_MS)
   }
   throw new Error('Backend did not respond within 60 seconds')
 }
