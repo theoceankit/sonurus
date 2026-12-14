@@ -176,7 +176,7 @@ test('a card opens in place of the list and goes back to it', async () => {
   const handle = within(dialog).getByRole('textbox', { name: 'Handle' }) as HTMLInputElement
   expect(handle.value).toBe('lena.kovacs')
   expect(handle.getAttribute('data-not-implemented')).toBeNull()
-  expect(within(dialog).queryByRole('textbox', { name: 'Email' })).toBeNull()
+  expect(within(dialog).getByRole('textbox', { name: 'Email' })).toBeTruthy()
   await userEvent.click(back)
   expect(within(dialog).getByRole('searchbox', { name: 'Search speakers' })).toBeTruthy()
 })
@@ -620,4 +620,68 @@ test('a photo chosen in New speaker goes with the new speaker', async () => {
   await userEvent.click(within(window).getByRole('button', { name: 'Create speaker' }))
   await within(dialog).findByRole('button', { name: 'Back to speakers' })
   await waitFor(async () => expect((await client.listSpeakers()).find(speaker => speaker.name === 'Dana')?.photo).toBeTruthy())
+})
+
+const emailField = (dialog: HTMLElement) => within(dialog).getByRole('textbox', { name: 'Email' }) as HTMLInputElement
+
+test('a card lists the emails of the speaker; Enter adds one and Save sends the list', async () => {
+  const { client, dialog } = await setup()
+  const update = vi.spyOn(client, 'updateSpeaker')
+  await openCard(dialog, /Lena Kovacs/)
+  expect(within(dialog).getByText('lena.kovacs@example.com')).toBeTruthy()
+  await userEvent.type(emailField(dialog), ' Lena@Home.example {Enter}')
+  expect(emailField(dialog).value).toBe('')
+  expect(within(dialog).getByText('lena@home.example')).toBeTruthy()
+  expect(update).not.toHaveBeenCalled()
+  await userEvent.click(saveButton(dialog))
+  await waitFor(() => expect(update).toHaveBeenCalledWith(SPEAKER_IDS.lena, { emails: ['lena.kovacs@example.com', 'lena@home.example'] }))
+  await waitFor(() => expect(saveButton(dialog).disabled).toBe(true))
+  expect(within(dialog).getByText('lena@home.example')).toBeTruthy()
+})
+
+test('an email is removed from the card, and Cancel brings it back', async () => {
+  const { client, dialog } = await setup()
+  await openCard(dialog, /Lena Kovacs/)
+  await userEvent.click(labelButton(dialog, 'Remove lena.kovacs@example.com'))
+  expect(within(dialog).queryByText('lena.kovacs@example.com')).toBeNull()
+  await userEvent.click(cancelButton(dialog))
+  expect(within(dialog).getByText('lena.kovacs@example.com')).toBeTruthy()
+  const update = vi.spyOn(client, 'updateSpeaker')
+  await userEvent.click(labelButton(dialog, 'Remove lena.kovacs@example.com'))
+  await userEvent.click(saveButton(dialog))
+  await waitFor(() => expect(update).toHaveBeenCalledWith(SPEAKER_IDS.lena, { emails: [] }))
+})
+
+test('an email typed and not added yet is saved too', async () => {
+  const { client, dialog } = await setup()
+  const update = vi.spyOn(client, 'updateSpeaker')
+  await openCard(dialog, /Mark Ellis/)
+  await userEvent.type(emailField(dialog), 'mark@example.com')
+  expect(saveButton(dialog).disabled).toBe(false)
+  await userEvent.click(saveButton(dialog))
+  await waitFor(() => expect(update).toHaveBeenCalledWith(SPEAKER_IDS.mark, { emails: ['mark@example.com'] }))
+})
+
+test('an email of another speaker or not an email is said under the field and not added', async () => {
+  const { client, dialog } = await setup()
+  const update = vi.spyOn(client, 'updateSpeaker')
+  await openCard(dialog, /Mark Ellis/)
+  await userEvent.type(emailField(dialog), 'Lena.Kovacs@example.com')
+  expect(within(dialog).getByText('lena.kovacs@example.com is used by Lena Kovacs.')).toBeTruthy()
+  expect(saveButton(dialog).disabled).toBe(true)
+  await userEvent.clear(emailField(dialog))
+  await userEvent.type(emailField(dialog), 'mark{Enter}')
+  expect(within(dialog).getByText('Enter an email address such as name@example.com.')).toBeTruthy()
+  expect(emailField(dialog).value).toBe('mark')
+  expect(saveButton(dialog).disabled).toBe(true)
+  expect(update).not.toHaveBeenCalled()
+})
+
+test('a speaker without a name has no email until they get one', async () => {
+  const { dialog } = await setup()
+  await openCard(dialog, /Unnamed speaker/)
+  expect(emailField(dialog).readOnly).toBe(true)
+  expect(within(dialog).getByText('Add a name first: an email belongs to a named speaker.')).toBeTruthy()
+  await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Tom Hardy')
+  expect(emailField(dialog).readOnly).toBe(false)
 })

@@ -1,4 +1,5 @@
 import type { QueueSnapshot, Speaker, SpeakerUpdate } from '../../api/types'
+import { normalizeEmail } from './emails'
 import { normalizeHandle } from './handles'
 
 export type SpeakersCategory = 'all' | 'named' | 'unnamed'
@@ -106,18 +107,22 @@ export function formatLastSeen(iso: string): string {
   return `${date.getDate()} ${date.toLocaleDateString('en-US', { month: 'short' })} ${date.getFullYear()}`
 }
 
-// What the card holds until Save: the name and handle as edited, of one speaker. The
-// colour is not here: the Avatar window keeps it at once. handle is null until the handle field is typed in: the card then shows the
-// handle the backend gives, which follows the name unless it was set by hand.
+// What the card holds until Save: the name, handle and emails as edited, of one speaker.
+// The colour is not here: the Avatar window keeps it at once. handle is null until the
+// handle field is typed in: the card then shows the handle the backend gives, which
+// follows the name unless it was set by hand. emails is null until one is added or
+// removed; email is what the email field holds, not added yet.
 export interface SpeakerDraft {
   id: string
   name: string
   handle: string | null
+  emails: string[] | null
+  email: string
 }
 
-type Saved = Pick<Speaker, 'id' | 'name' | 'handle' | 'handle_manual'>
+type Saved = Pick<Speaker, 'id' | 'name' | 'handle' | 'handle_manual' | 'emails'>
 
-export const speakerDraft = (speaker: Saved): SpeakerDraft => ({ id: speaker.id, name: speaker.name ?? '', handle: null })
+export const speakerDraft = (speaker: Saved): SpeakerDraft => ({ id: speaker.id, name: speaker.name ?? '', handle: null, emails: null, email: '' })
 
 // What Save sends for the handle, or undefined: one typed that differs from the saved
 // one, or '' to go back to the one made from the name when it was set by hand.
@@ -128,9 +133,23 @@ function handleChange(draft: SpeakerDraft, saved: Saved): string | undefined {
   return handle !== saved.handle ? handle : undefined
 }
 
+// The emails as Save would leave them: the list as edited and the one typed, if any.
+export function draftEmails(draft: SpeakerDraft, saved: Saved): string[] {
+  const emails = draft.emails ?? saved.emails
+  const typed = normalizeEmail(draft.email)
+  return typed && !emails.includes(typed) ? [...emails, typed].sort() : emails
+}
+
+// What Save sends for the emails, or undefined when they are the ones saved.
+function emailsChange(draft: SpeakerDraft, saved: Saved): string[] | undefined {
+  const emails = draftEmails(draft, saved)
+  const same = emails.length === saved.emails.length && emails.every(email => saved.emails.includes(email))
+  return same ? undefined : emails
+}
+
 // Anything edited, a blank name too: Cancel and the question on leaving cover it.
 export const draftDirty = (draft: SpeakerDraft, saved: Saved) =>
-  draft.name.trim() !== (saved.name ?? '') || handleChange(draft, saved) !== undefined
+  draft.name.trim() !== (saved.name ?? '') || handleChange(draft, saved) !== undefined || emailsChange(draft, saved) !== undefined
 
 // What Save sends, or null when there is nothing it can send. A blank name is not
 // saved: a speaker keeps the name they had.
@@ -141,5 +160,7 @@ export function draftChanges(draft: SpeakerDraft, saved: Saved): SpeakerUpdate |
   if (name && name !== saved.name) update.name = name
   const handle = handleChange(draft, saved)
   if (handle !== undefined) update.handle = handle
+  const emails = emailsChange(draft, saved)
+  if (emails !== undefined) update.emails = emails
   return Object.keys(update).length ? update : null
 }

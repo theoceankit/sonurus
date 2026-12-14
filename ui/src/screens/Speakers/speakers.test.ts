@@ -3,6 +3,7 @@ import {
   categoryCounts, deleteBlockReason, deleteSpeakerPrompt, draftChanges, mergeSpeakerPrompt, draftDirty, duplicateNameIds, filterSpeakers, formatLastSeen,
   speakerAfter, speakerDisplayName, speakerDraft, speakerUsage,
 } from './speakers'
+import { emailProblem, normalizeEmail } from './emails'
 
 const ROWS = [
   { id: 'a', name: 'Alice Smith', handle: 'alice.smith' },
@@ -138,16 +139,16 @@ test('formatLastSeen', () => {
 })
 
 describe('speaker drafts', () => {
-  const lena = { id: 'lena', name: 'Lena Kovacs', color_index: 3, handle: 'lena.kovacs', handle_manual: false }
+  const lena = { id: 'lena', name: 'Lena Kovacs', color_index: 3, handle: 'lena.kovacs', handle_manual: false, emails: ['lena@example.com'] }
 
   test('a fresh draft is the speaker as saved, with nothing to save', () => {
     const draft = speakerDraft(lena)
-    expect(draft).toEqual({ id: 'lena', name: 'Lena Kovacs', handle: null })
+    expect(draft).toEqual({ id: 'lena', name: 'Lena Kovacs', handle: null, emails: null, email: '' })
     expect(draftChanges(draft, lena)).toBeNull()
   })
 
   test('a speaker without a name starts with an empty one', () => {
-    expect(speakerDraft({ id: 'x', name: null, handle: null, handle_manual: false }).name).toBe('')
+    expect(speakerDraft({ id: 'x', name: null, handle: null, handle_manual: false, emails: [] }).name).toBe('')
   })
 
   test('the changes are what differs, the name trimmed', () => {
@@ -165,7 +166,7 @@ describe('speaker drafts', () => {
   })
 
   test('a speaker who had no name and still has none has nothing to save', () => {
-    const unnamed = { id: 'x', name: null, color_index: 0, handle: null, handle_manual: false }
+    const unnamed = { id: 'x', name: null, color_index: 0, handle: null, handle_manual: false, emails: [] }
     expect(draftDirty(speakerDraft(unnamed), unnamed)).toBe(false)
     expect(draftDirty({ ...speakerDraft(unnamed), name: ' ' }, unnamed)).toBe(false)
   })
@@ -185,5 +186,34 @@ describe('speaker drafts', () => {
     // Already made from the name: nothing to do.
     expect(draftChanges({ ...speakerDraft(lena), handle: '' }, lena)).toBeNull()
     expect(draftDirty({ ...speakerDraft(lena), handle: '' }, lena)).toBe(false)
+  })
+
+  test('the emails go whole, with one typed and not added yet', () => {
+    expect(draftChanges({ ...speakerDraft(lena), emails: ['lena@example.com', 'l@k.io'] }, lena)).toEqual({ emails: ['lena@example.com', 'l@k.io'] })
+    expect(draftChanges({ ...speakerDraft(lena), email: ' L@K.io ' }, lena)).toEqual({ emails: ['l@k.io', 'lena@example.com'] })
+    expect(draftChanges({ ...speakerDraft(lena), emails: [] }, lena)).toEqual({ emails: [] })
+    expect(draftDirty({ ...speakerDraft(lena), email: 'l' }, lena)).toBe(true)
+  })
+
+  test('the same emails as saved, in another order or case, are nothing to save', () => {
+    const draft = { ...speakerDraft(lena), emails: [], email: 'LENA@example.com' }
+    expect(draftChanges(draft, lena)).toBeNull()
+    expect(draftDirty(draft, lena)).toBe(false)
+  })
+})
+
+describe('emailProblem', () => {
+  const others = [{ name: 'Anna', emails: ['anna@example.com'] }]
+
+  test('an address of another speaker, or none, says why', () => {
+    expect(emailProblem(' ANNA@example.com ', others)).toBe('anna@example.com is used by Anna.')
+    expect(emailProblem('anna', others)).toBe('Enter an email address such as name@example.com.')
+    expect(emailProblem('a b@x.io', others)).toBe('Enter an email address such as name@example.com.')
+    expect(emailProblem('a@b@x.io', others)).toBe('Enter an email address such as name@example.com.')
+  })
+
+  test('a good one is fine', () => {
+    expect(emailProblem('mark@example.com', others)).toBeUndefined()
+    expect(normalizeEmail(' Mark@Example.COM ')).toBe('mark@example.com')
   })
 })
