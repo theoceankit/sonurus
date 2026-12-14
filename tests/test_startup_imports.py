@@ -58,3 +58,14 @@ def test_with_mcp_switched_on_only_mcp_is_loaded(tmp_path):
     started = _start(tmp_path, mcp_enabled=True)
     assert started["loaded"] == ["mcp"]
     assert started["mcp_status"] == 200
+
+
+def test_the_device_is_worked_out_in_the_background_after_start_up(monkeypatch):
+    import app.config as config
+    from app.api.main import DEVICE_WARMUP_DELAY_S, warm_up_device
+    monkeypatch.delitem(vars(config), "DEVICE", raising=False)
+    monkeypatch.setattr(config, "_device", lambda: "cpu")
+    warm_up_device(0.0).join(5)
+    assert vars(config)["DEVICE"] == "cpu"
+    # Late enough that the window's first requests do not wait for torch.
+    assert DEVICE_WARMUP_DELAY_S >= 1.0

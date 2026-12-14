@@ -57,6 +57,10 @@ Used when the backend is started manually (`uvicorn ...`) or set by `electron/ba
 | `SONORUS_MIC_WATCH` | `1` | `0`: the backend does not watch which other apps hold a microphone, and no notification suggests a recording when a call starts ([MicActivityService](../services/MicActivityService.md)). The tests set it. |
 | `DB_PATH` | `$SONORUS_DATA_DIR/speaker_memory.db` | Override the SQLite database path. |
 
+### The device
+
+`config.DEVICE` is `cuda` when PyTorch can use a GPU, otherwise `cpu`; `config.WHISPER_COMPUTE_TYPE_CUDA` is `int8_float16`, or `float16` on a GPU older than Turing. Both are worked out on first read (a module `__getattr__` in `app/config.py`), not when `app.config` is imported: finding them imports PyTorch, which takes most of a second, and the backend opens without it (see [Pipeline Process → The API process loads no ML libraries](../services/PipelineProcess.md#the-api-process-loads-no-ml-libraries)). The backend reads `DEVICE` in a background thread 2 s after it starts (`DEVICE_WARMUP_DELAY_S` in `app/api/main.py`), so Settings → GPU does not wait for PyTorch. Tests replace it with `monkeypatch.setattr(config, "DEVICE", …)` as any other setting.
+
 The backend also sets `PYANNOTE_METRICS_ENABLED`, `OTEL_SDK_DISABLED`, `HF_HUB_DISABLE_TELEMETRY` and `DO_NOT_TRACK` itself, overriding any value you set — third-party telemetry stays off (see [Privacy](../privacy.md)).
 
 ### SONORUS_DATA_DIR

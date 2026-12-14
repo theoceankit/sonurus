@@ -1,5 +1,6 @@
 import os
 import sys
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -49,6 +50,25 @@ def open_database() -> None:
         raise
 
 
+# How long after start-up the backend works out config.DEVICE (importing torch,
+# under a second) in the background: by then the window has its first data, and
+# Settings → GPU, which reads it, does not wait for torch.
+DEVICE_WARMUP_DELAY_S = 2.0
+
+
+def warm_up_device(delay_s: float = DEVICE_WARMUP_DELAY_S) -> threading.Timer:
+    def read():
+        try:
+            config.DEVICE
+        except Exception as exc:  # the first real reader reports it again
+            log.warning(f"Finding the device failed: {exc}")
+    timer = threading.Timer(delay_s, read)
+    timer.daemon = True
+    timer.name = "device-warmup"
+    timer.start()
+    return timer
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     open_database()
@@ -74,8 +94,10 @@ async def lifespan(app: FastAPI):
         mic_activity.start()
     if config.LIFELINE == "stdin":
         watch_lifeline(sys.stdin.buffer)
+    device_warmup = warm_up_device()
     async with mcp_endpoint.running():
         yield
+    device_warmup.cancel()
     mic_activity.stop()
     # A recording still running when the backend goes down is not saved: its
     # capture processes and temp files are let go.

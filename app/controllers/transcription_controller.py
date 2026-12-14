@@ -1,16 +1,22 @@
-from app.services.transcription_service import TranscriptionService
-from app.services.embedding_service import EmbeddingService
+from typing import TYPE_CHECKING
+
 from app.services.speaker_memory_service import SpeakerMemoryService
 from app.services.transcript_builder import TranscriptBuilder
 from app.models.transcript import Transcript
 from app.services import job_steps
 
+if TYPE_CHECKING:
+    # Types only: build_transcript runs in the API process, which does not
+    # load whisperx or pyannote (the services come from service_factory).
+    from app.services.embedding_service import EmbeddingService
+    from app.services.transcription_service import TranscriptionService
+
 
 class TranscriptionController:
     def __init__(
         self,
-        transcription_service: TranscriptionService,
-        embedding_service: EmbeddingService,
+        transcription_service: "TranscriptionService",
+        embedding_service: "EmbeddingService",
         memory_service: SpeakerMemoryService,
     ):
         self.transcription_service = transcription_service
