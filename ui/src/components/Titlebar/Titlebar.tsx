@@ -24,6 +24,8 @@ interface TitlebarProps {
   status?: ReactNode
   // The search field in the middle, with what it opens.
   search?: ReactNode
+  // Every tool off, as while the app starts and nothing it opens could work yet.
+  disabled?: boolean
   className?: string
 }
 
@@ -69,27 +71,29 @@ function ShowInspector({ shown, onOpen }: { shown: boolean; onOpen?: () => void 
 
 // The strip the window is dragged by. The system's window buttons stand over it,
 // on either side: env(titlebar-area-*) in the styles keeps the controls clear of them.
-export function Titlebar({ sidebarOpen = true, onToggleSidebar, canGoBack = false, canGoForward = false, onBack, onForward, inspectorOpen = true, onOpenInspector, onNewTranscription, onOpenSettings, onOpenSpeakers, status, search, className }: TitlebarProps) {
+export function Titlebar({ sidebarOpen = true, onToggleSidebar, canGoBack = false, canGoForward = false, onBack, onForward, inspectorOpen = true, onOpenInspector, onNewTranscription, onOpenSettings, onOpenSpeakers, status, search, disabled = false, className }: TitlebarProps) {
+  // aria-disabled, as Back and Forward: the buttons stay in the tab order and keep their tooltips.
+  const off = (handler?: () => void) => (disabled ? { 'aria-disabled': true as const } : { onClick: handler })
   return (
     <header className={cx(styles.titlebar, className)}>
       <div className={styles.brand}>
         <TooltipGroup>
           <span className={styles.nav}>
-            <Tool icon="sidebar-toggle" label="Toggle sidebar" aria-expanded={sidebarOpen} onClick={onToggleSidebar} />
-            <Tool icon="arrow-left" label="Back" aria-disabled={!canGoBack || undefined} onClick={canGoBack ? onBack : undefined} />
-            <Tool icon="arrow-right" label="Forward" aria-disabled={!canGoForward || undefined} onClick={canGoForward ? onForward : undefined} />
+            <Tool icon="sidebar-toggle" label="Toggle sidebar" aria-expanded={sidebarOpen} {...off(onToggleSidebar)} />
+            <Tool icon="arrow-left" label="Back" aria-disabled={disabled || !canGoBack || undefined} onClick={canGoBack && !disabled ? onBack : undefined} />
+            <Tool icon="arrow-right" label="Forward" aria-disabled={disabled || !canGoForward || undefined} onClick={canGoForward && !disabled ? onForward : undefined} />
           </span>
         </TooltipGroup>
         <span className={styles.spacer} />
-        <Tool icon="add" label="New recording" onClick={onNewTranscription} />
+        <Tool icon="add" label="New recording" {...off(onNewTranscription)} />
       </div>
       <div className={styles.search}>{search}</div>
       <div className={styles.actions}>
         {status}
         <TooltipGroup>
           <span className={styles.nav}>
-            <Tool icon="speakers" label="Speakers" onClick={onOpenSpeakers} />
-            <Tool icon="settings" label="Settings" onClick={onOpenSettings} />
+            <Tool icon="speakers" label="Speakers" {...off(onOpenSpeakers)} />
+            <Tool icon="settings" label="Settings" {...off(onOpenSettings)} />
             <ShowInspector shown={!inspectorOpen} onOpen={onOpenInspector} />
           </span>
         </TooltipGroup>

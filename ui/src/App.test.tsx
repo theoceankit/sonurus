@@ -5,6 +5,7 @@ import { ApiProvider } from './api/ApiProvider'
 import { QUEUE_JOB, queueSnapshot } from './api/fixtures/data'
 import { EVENT_SCRIPTS } from './api/fixtures/event-scripts'
 import { createFixtureClient } from './api/fixtures/fixture-client'
+import { createMockElectronAPI } from './platform/electron-api-mock'
 import { App } from './App'
 import { OverlayProvider } from './OverlayProvider'
 import { toasts } from './test-queries'
@@ -100,4 +101,59 @@ test('a job picked in the queue takes the centre; a recording picked in the list
   await within(centre).findByRole('heading', { name: 'Old call' })
   act(() => { client.playEvents({ steps: [{ afterMs: 0, event: queueSnapshot() }] }) })
   await waitFor(() => expect(within(centre).queryByRole('heading', { name: 'Old call' })).toBeNull())
+})
+
+// Every call the screens make of the API, counted: none may reach the backend before
+// the main process says it answers.
+function countingClient() {
+  const client = createFixtureClient()
+  const calls: string[] = []
+  const counted = new Proxy(client, {
+    get(target, key, receiver) {
+      const value = Reflect.get(target, key, receiver)
+      if (typeof value !== 'function') return value
+      return (...args: unknown[]) => {
+        calls.push(String(key))
+        return value.apply(target, args)
+      }
+    },
+  })
+  return { client: counted, calls }
+}
+
+test('while the backend starts: the frame and Starting…, no request and no toast; then the data', async () => {
+  let ready!: () => void
+  const backendReady = new Promise<void>(resolve => { ready = resolve })
+  window.electronAPI = createMockElectronAPI({ whenBackendReady: () => backendReady })
+  try {
+    const { client, calls } = countingClient()
+    render(<ApiProvider client={client}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
+    expect(await screen.findByText('Starting…')).toBeTruthy()
+    expect(screen.getByRole('banner')).toBeTruthy()
+    expect(screen.getByRole('complementary', { name: 'Recordings' })).toBeTruthy()
+    expect(screen.queryByRole('search')).toBeNull()
+    expect(screen.queryByPlaceholderText(/Search/)).toBeNull()
+    // Long enough for a screen to have asked, had one been there.
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(calls).toEqual([])
+    expect(screen.queryByText('Backend is not responding')).toBeNull()
+
+    act(() => ready())
+    await screen.findByRole('region', { name: 'This week' })
+    expect(screen.queryByText('Starting…')).toBeNull()
+    expect(calls.length).toBeGreaterThan(0)
+    expect(screen.queryByText('Backend is not responding')).toBeNull()
+  } finally {
+    delete (window as Partial<Window>).electronAPI
+  }
+})
+
+test('with a bridge that is ready at once, the screens come without waiting on anything else', async () => {
+  window.electronAPI = createMockElectronAPI()
+  try {
+    render(<ApiProvider client={createFixtureClient()}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
+    await screen.findByRole('region', { name: 'This week' })
+  } finally {
+    delete (window as Partial<Window>).electronAPI
+  }
 })

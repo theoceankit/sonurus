@@ -87,6 +87,8 @@ A speaker's `color_index` counts from 0. `speakerColor()` in `ui/src/styles/spea
 
 ## Connection to the backend
 
+Before any of this, the app waits for the backend to start. In Electron the window opens while it starts ([Starting the app](overview.md#starting-the-app)), and `App` shows `StartingScreen` until `useBackendReady()` (`ui/src/platform/backend-ready.ts`) says the main process heard it answer: no screen, query or socket exists yet, so no request goes out and nothing counts as a lost connection. Once it is ready the screens mount, and their first connection opens at once. Without Electron (the browser, Storybook, tests with the stand-in bridge) it is ready from the first render; a test can hold it with its own `whenBackendReady`.
+
 The WebSocket is also how the app knows the backend is there. `useBackendConnected()` is false from the moment the connection drops until it opens again, and a first attempt that fails counts as a drop.
 
 - While it is down, `App` shows a toast that stays. What is on the screen stays too, and an action fails with its own toast.

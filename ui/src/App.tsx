@@ -11,6 +11,8 @@ import { SettingsProvider } from './screens/Settings/SettingsProvider'
 import { useGpu } from './settings/gpu'
 import { useDefaultModelSync } from './transcribe/default-model-sync'
 import { useBeforeCloseBridge } from './platform/before-close'
+import { useBackendReady } from './platform/backend-ready'
+import { StartingScreen } from './screens/Home/StartingScreen'
 
 // What is on the screen stays, so this is the only sign that it may be out of date.
 // Not while the app restarts the backend itself to apply GPU acceleration.
@@ -52,6 +54,10 @@ function Screens() {
 }
 
 export function App() {
+  // Nothing below reaches the backend before it answers: until then the window shows
+  // that the app is starting, not that the backend is lost.
+  const ready = useBackendReady()
+  if (!ready) return <StartingScreen />
   // Recording above Settings: Delete all data waits for a recording to stop.
   return <RecordingProvider><SettingsProvider><Screens /></SettingsProvider></RecordingProvider>
 }

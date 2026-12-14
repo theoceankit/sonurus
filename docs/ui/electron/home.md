@@ -4,7 +4,11 @@ sidebar_position: 8
 
 # Home
 
-What the UI shows before the user picks anything, and how files get in: which recording is open when the app starts and after the open one is deleted, closing it with Escape, going back and forward through the recordings opened, the centre without recordings, and how a new transcription starts: New recording, which records live, and Import files, which takes files chosen or dragged over the window.
+What the UI shows before the user picks anything, and how files get in: the window while the app starts, which recording is open when the app starts and after the open one is deleted, closing it with Escape, going back and forward through the recordings opened, the centre without recordings, and how a new transcription starts: New recording, which records live, and Import files, which takes files chosen or dragged over the window.
+
+## While the app starts
+
+The window opens before the backend has started ([Starting the app](overview.md#starting-the-app)). Until it answers, `StartingScreen` (`ui/src/screens/Home/StartingScreen.tsx`) stands in for the editor: the title bar without search or queue, its tools off (`Titlebar disabled`), an empty sidebar of the editor's width, and Starting… in the centre, in the text of the [empty state](#without-recordings). It reaches nothing of the backend, so no toast says the backend is not responding. Once the backend answers, the editor takes its place and loads as at any start: the recording opened last, or the empty state.
 
 ## Which recording is open
 

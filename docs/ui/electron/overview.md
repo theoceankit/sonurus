@@ -104,6 +104,17 @@ A right click on a row, or the Menu key or Shift+F10 on a focused one, opens its
 
 ---
 
+## Starting the app
+
+`electron/startup.js` puts the start in order, once Electron is ready (`main.js` gives it what it needs):
+
+1. The window is made at once, before the backend and the GPU pack's check, so the frame of the app is on the screen within a moment. The page shows the [starting screen](home.md#while-the-app-starts) and makes no request to the backend.
+2. `startBackend()` runs beside it (below); on Windows the colour of the taskbar is read meanwhile.
+3. Once the backend answers, the promise behind `whenBackendReady()` resolves and the page loads its data: the recording opened last, or the empty state. Only then does main start what needs the backend itself: its queue events, the tray and the calendars.
+4. A backend that does not start (it exits, the database refuses, another app's backend holds the port, 60 s pass) shows the same dialog as ever, `Sonorus — backend error` with the reason, and the app quits with its window. One that fails because the user quit meanwhile shows nothing.
+
+The page waits for the signal rather than for port 8000 itself: a backend that answers there may be one main refuses to use (`backend-identity.js`), and the page must not show its data. Until the backend answers, closing the window asks the page nothing ([`onWindowClosing`](#ipc-bridge)): nothing on it can wait to be saved. The tray, the second start of the app and the Dock show the window as at any other time.
+
 ## Backend lifecycle
 
 `electron/backend.js` manages the server process:
@@ -114,7 +125,7 @@ A right click on a row, or the Menu key or Shift+F10 on a focused one, opens its
    `SONORUS_DATA_DIR`, `SONORUS_VERSION`, `SONORUS_LIFELINE=stdin` (see [How the backend ends](#how-the-backend-ends)), and without `LOG_FILE`, even one inherited from the
    environment: its log reaches `sonorus.log` through its stderr (see [The app log](#the-app-log)); packaged
    builds also put the bundled `ffmpeg` first on `PATH`.
-3. `waitForReady()` — polls `/health` up to 60s, logs `[backend] ready in N ms`, then `main.js` opens the window.
+3. `waitForReady()` — polls `/health` up to 60s and logs `[backend] ready in N ms`; the window, open since the start, then loads its data ([Starting the app](#starting-the-app)).
 4. `stopBackend()` — on `will-quit`, stops the backend this app started and waits until it has ended (see below).
 
 ### How the backend ends
@@ -163,6 +174,7 @@ Closing the window does not quit Sonorus: the window is destroyed and the app ke
 ```
 electron/
   main.js              — BrowserWindow, IPC handlers, backend lifecycle orchestration
+  startup.js           — The order of the start: the window first, the backend beside it, the rest once it answers
   backend.js           — Backend process spawn, health check, restart
   backend-identity.js  — Dev and packaged data dirs; whether a running backend may be reused
   log.js               — The app log, sonorus.log: lines of the main process, the backend's stderr, rotation
@@ -214,6 +226,7 @@ ui/
 
 | Method | Description |
 |---|---|
+| `whenBackendReady()` | Resolves once the backend the app started answers (`backend-ready`, [Starting the app](#starting-the-app)); never while it fails to start. The page reaches the backend only after it (`ui/src/platform/backend-ready.ts`) |
 | `openFiles()` | Native file-open dialog (audio/video filter, several files); resolves to the picked paths, `[]` when cancelled. Opens in the folder of the last picked file, also after a restart (`dialog-folder.js`, `dialog-state.json` in `userData`; a missing folder → the OS decides). Electron 43+ no longer leaves this to the OS |
 | `getFilePath(file)` | Resolve a dropped `File` object to a filesystem path |
 | `readSettings()` | Read `settings.json` from `app.getPath('userData')` |
@@ -227,7 +240,7 @@ ui/
 | `showModelsFolder()` | Open the models folder in the file manager (Settings → Models). Takes no path: main asks the backend (`GET /models/folder`, `models-folder.js`) and opens that folder with `shell.openPath`, so the window cannot open anything else. Main opens only an absolute path to an existing folder named `.models`: `shell.openPath` runs a file with its default application, so not even what answers on the port can have it open anything else. Resolves to `''` once opened, else why not: the backend does not answer, the folder does not exist yet, the path is not a models folder, or the error of `shell.openPath` |
 | `openLink(address)` | Ctrl/⌘+click on a link of a note: opens it with `shell.openExternal`, only `http`, `https` and `mailto` (`links.js`); resolves to `false` for anything else. See [Notes](notes.md#the-editor) |
 | `openThirdPartyComponents()` | Third-party components in Settings: opens the documentation page of the authors and licences of what the app ships with `shell.openExternal`; its address is `THIRD_PARTY_COMPONENTS_URL` in `links.js`, never in the UI. See [Settings](settings.md#opening) |
-| `onWindowClosing(callback)` | Before the window is closed to the tray or the app quits, main sends `window-closing` and waits, up to 1.5 s, until the callback's promise settles (`window-closing.js`): the page saves what still waits, such as a note. Returns what stops listening. See [Notes](notes.md#saving) |
+| `onWindowClosing(callback)` | Before the window is closed to the tray or the app quits, main sends `window-closing` and waits, up to 1.5 s, until the callback's promise settles (`window-closing.js`): the page saves what still waits, such as a note. Not before the backend first answered: there is nothing to save then. Returns what stops listening. See [Notes](notes.md#saving) |
 | `setWindowDimmed(dimmed, startedAt)` | Dim or undim the strip of the window buttons with a modal's scrim (see [Window and Editor shell](#window-and-editor-shell)) |
 | `getPlatform()` | Returns `process.platform` (`'win32'`, `'darwin'`, `'linux'`) |
 | `getAppVersion()` | Returns `app.getVersion()` — the `version` field of `package.json` |

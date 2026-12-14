@@ -90,6 +90,9 @@ export type CalendarResult =
   | { canceled: true; calendar?: undefined; error?: undefined }
 
 export type ElectronAPI = {
+  // Resolves once the backend the app started answers; until then the page shows that
+  // the app is starting and makes no request to it (ui/src/platform/backend-ready.ts).
+  whenBackendReady: () => Promise<void>
   getPlatform: () => Promise<string>
   getAppVersion: () => Promise<string>
   // Whether the system shows a tray to keep the app in when its window closes.
