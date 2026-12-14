@@ -64,20 +64,21 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
           ...(target.colorIndex != null ? { color_index: target.colorIndex } : {}),
           ...(target.handle != null ? { speaker_handle: target.handle } : {}),
         }
-    const { speaker_id: speakerId } = await send(http.POST('/transcripts/{transcript_id}/speaker-assignments', {
+    const { speaker_id: speakerId, email_added: emailAdded } = await send(http.POST('/transcripts/{transcript_id}/speaker-assignments', {
       ...transcript(transcriptId),
-      body: { segment_starts: [...segmentStarts], ...speaker },
+      body: { segment_starts: [...segmentStarts], ...speaker, ...(target.email ? { speaker_email: target.email } : {}) },
     }))
-    return { speakerId }
+    return { speakerId, emailAdded }
   }
 
-  const undoSpeakerAssignment = ({ transcriptId, segmentStarts, speakerId, createdSpeakerId }: SpeakerUndo) =>
+  const undoSpeakerAssignment = ({ transcriptId, segmentStarts, speakerId, createdSpeakerId, addedEmail }: SpeakerUndo) =>
     send(http.POST('/transcripts/{transcript_id}/speaker-assignments/undo', {
       ...transcript(transcriptId),
       body: {
         segment_starts: [...segmentStarts],
         speaker_id: speakerId,
         ...(createdSpeakerId ? { created_speaker_id: createdSpeakerId } : {}),
+        ...(addedEmail ? { added_email: addedEmail } : {}),
       },
     }))
 

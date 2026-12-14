@@ -5,7 +5,8 @@ from fastapi.responses import FileResponse
 
 from app.services.commit_service import CommitService
 from app.services.speaker_memory_service import (
-    HandleNeedsName, HandleTaken, InvalidHandle, PhotoNeedsName, SpeakerMemoryService, PALETTE_SIZE,
+    EmailNeedsName, EmailTaken, HandleNeedsName, HandleTaken, InvalidEmail, InvalidHandle, PhotoNeedsName,
+    SpeakerMemoryService, PALETTE_SIZE,
 )
 from app.services.speaker_photos import MAX_PHOTO_BYTES, MEDIA_TYPES, PHOTO_TYPES, photo_path
 from app.services.transcript_storage_service import TranscriptStorageService
@@ -22,7 +23,8 @@ from app.api.schemas import (
 router = APIRouter(prefix="/speakers", tags=["speakers"])
 
 
-def _speaker_response(spk_id, memory, stats) -> SpeakerResponse:
+def _speaker_response(spk_id, memory, stats, emails=None) -> SpeakerResponse:
+    """emails: every speaker's addresses read once, for a list; else read for this one."""
     return SpeakerResponse(
         id=spk_id,
         name=memory.get_name(spk_id),
@@ -30,6 +32,7 @@ def _speaker_response(spk_id, memory, stats) -> SpeakerResponse:
         handle_manual=memory.is_handle_manual(spk_id),
         color_index=memory.get_color_index(spk_id) or 0,
         photo=memory.get_photo(spk_id),
+        emails=emails.get(spk_id, []) if emails is not None else memory.get_emails(spk_id),
         **stats.get(spk_id, {}),
     )
 
@@ -46,6 +49,19 @@ def handle_refusal(exc: ValueError, memory: SpeakerMemoryService) -> Refusal:
 
 
 HANDLE_ERRORS = (InvalidHandle, HandleTaken, HandleNeedsName)
+
+
+def email_refusal(exc: ValueError, memory: SpeakerMemoryService) -> Refusal:
+    """The refusal for an email error of SpeakerMemoryService."""
+    if isinstance(exc, EmailTaken):
+        owner = memory.get_name(exc.owner_id)
+        return Refusal("email_taken", f"{exc.email} is used by {owner or 'another speaker'}.", 409)
+    if isinstance(exc, EmailNeedsName):
+        return Refusal("email_needs_name", "Give the speaker a name first.")
+    return Refusal("email_invalid", "Enter an email address such as name@example.com.")
+
+
+EMAIL_ERRORS = (InvalidEmail, EmailTaken, EmailNeedsName)
 
 
 def _require_idle(queue, recording) -> None:
@@ -74,7 +90,8 @@ def list_speakers(
     Named speakers first (by name), then unnamed ones (most recently seen first).
     Speakers that tie keep one order: the most recently seen first, then by id."""
     stats = storage.speaker_stats()
-    rows = [_speaker_response(spk_id, memory, stats) for spk_id in memory.speaker_ids() | set(stats)]
+    emails = memory.emails_by_speaker()
+    rows = [_speaker_response(spk_id, memory, stats, emails) for spk_id in memory.speaker_ids() | set(stats)]
     # Stable sorts, last key first.
     rows.sort(key=lambda r: r.id)
     rows.sort(key=lambda r: r.last_seen, reverse=True)
@@ -136,14 +153,20 @@ def update_speaker(
     memory: SpeakerMemoryService = Depends(get_memory_service),
     storage: TranscriptStorageService = Depends(get_storage_service),
 ):
-    if body.name is None and body.color_index is None and body.handle is None:
-        raise HTTPException(status_code=400, detail="Provide name, color_index and/or handle")
+    if body.name is None and body.color_index is None and body.handle is None and body.emails is None:
+        raise HTTPException(status_code=400, detail="Provide name, color_index, handle and/or emails")
     if body.color_index is not None and not 0 <= body.color_index < PALETTE_SIZE:
         raise HTTPException(status_code=400, detail=f"color_index must be in 0..{PALETTE_SIZE - 1}")
     stats = storage.speaker_stats()
     _require_speaker(speaker_id, memory, stats)
     # "" (or spaces) is the handle made from the name.
     handle = body.handle if body.handle is None or body.handle.strip() else ""
+    emails = None
+    if body.emails is not None:
+        try:
+            emails = memory.check_emails(speaker_id, body.emails, named=bool(body.name or memory.get_name(speaker_id)))
+        except EMAIL_ERRORS as exc:
+            raise email_refusal(exc, memory)
     try:
         # Checked before anything is written, so a refused handle changes nothing.
         if handle:
@@ -162,6 +185,11 @@ def update_speaker(
             memory.set_handle(speaker_id, handle or None)
     except HANDLE_ERRORS as exc:
         raise handle_refusal(exc, memory)
+    if emails is not None:
+        try:
+            memory.set_emails(speaker_id, emails)
+        except EMAIL_ERRORS as exc:  # taken meanwhile
+            raise email_refusal(exc, memory)
     if body.color_index is not None:
         memory.set_color(speaker_id, body.color_index)
     return _speaker_response(speaker_id, memory, stats)

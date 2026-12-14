@@ -146,13 +146,16 @@ class SpeakerResponse(ResponseModel):
     """A speaker in the Speakers section. name is None for unnamed speakers, and
     so is handle: only a named speaker has one. handle_manual: set by hand, so it
     stays when the name changes. photo: the file name of the speaker's photo
-    (GET /speakers/{id}/photo), new with every upload; only a named speaker has one."""
+    (GET /speakers/{id}/photo), new with every upload; only a named speaker has one.
+    emails: the speaker's email addresses, lower case and sorted; only a named
+    speaker has any."""
     id: str
     name: str | None
     handle: str | None = None
     handle_manual: bool = False
     color_index: int
     photo: str | None = None
+    emails: list[str] = []
     segments: int = 0
     transcripts: int = 0
     duration_sec: float = 0.0
@@ -160,11 +163,13 @@ class SpeakerResponse(ResponseModel):
 
 
 class SpeakerUpdateRequest(BaseModel):
-    """At least one of name / color_index / handle. handle: one set by hand (a
-    leading @ and the case do not matter), or "" for the one made from the name."""
+    """At least one of name / color_index / handle / emails. handle: one set by
+    hand (a leading @ and the case do not matter), or "" for the one made from
+    the name. emails: every address the speaker has, replacing the list."""
     name: str | None = Field(default=None, min_length=1, max_length=128)
     color_index: int | None = None
     handle: str | None = Field(default=None, max_length=64)
+    emails: list[str] | None = Field(default=None, max_length=50)
 
     @field_validator('name', mode='before')
     @classmethod
@@ -264,6 +269,7 @@ RefusalCode = Literal[
     "whisper_model_missing", "whisper_model_unknown", "diarization_model_missing", "alignment_model_missing", "language_not_supported",
     "audio_not_found", "audio_not_readable", "audio_copy_failed", "job_running",
     "handle_invalid", "handle_taken", "handle_needs_name", "photo_needs_name", "merge_into_self",
+    "email_invalid", "email_taken", "email_needs_name",
     "transcript_not_diarized", "note_version_conflict",
     "transcript_busy", "transcript_already_diarized", "transcript_without_language", "job_settings_fixed",
 ]
@@ -647,11 +653,13 @@ class SpeakerAssignmentRequest(BaseModel):
     """The segments that change, all together, by their start, and exactly one of:
     an existing speaker_id, or speaker_name to create a new speaker. color_index
     sets the new speaker's palette color and speaker_handle its handle instead of
-    the one made from the name (both only with speaker_name)."""
+    the one made from the name (both only with speaker_name). speaker_email: an
+    address the speaker gets too, such as an invitee's of the recording's event."""
     speaker_id: str | None = None
     speaker_name: str | None = Field(default=None, min_length=1, max_length=128)
     color_index: int | None = None
     speaker_handle: str | None = Field(default=None, max_length=64)
+    speaker_email: str | None = Field(default=None, max_length=320)
 
     @field_validator('speaker_name', mode='before')
     @classmethod
@@ -662,16 +670,20 @@ class SpeakerAssignmentRequest(BaseModel):
 
 
 class SpeakerAssignmentResponse(ResponseModel):
+    """email_added: speaker_email was given to the speaker now (not theirs before)."""
     speaker_id: str
+    email_added: bool = False
 
 
 class SpeakerAssignmentUndoRequest(BaseModel):
     """speaker_id is who the segments had: a voice removed by the assignment is not
     in memory any more, or UNASSIGNED. created_speaker_id is the speaker the
-    assignment made, if it did."""
+    assignment made, if it did. added_email is the address the assignment gave,
+    taken back from whoever got the segments."""
     segment_starts: list[float] = Field(min_length=1)
     speaker_id: str
     created_speaker_id: str | None = None
+    added_email: str | None = Field(default=None, max_length=320)
 
 
 class SegmentTextRequest(BaseModel):

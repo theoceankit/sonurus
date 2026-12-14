@@ -747,11 +747,13 @@ Gives the listed segments one speaker, all or none. The UI uses it for a turn, a
 { "segment_starts": [12.5, 18.0], "speaker_name": "Carol", "color_index": 2, "speaker_handle": "carol.k" }
 ```
 
-Exactly one of `speaker_id` (a UUID4 of a known speaker — one with a voice profile or a display name) or `speaker_name` (1–128 chars, trimmed) must be provided, otherwise `400`. Optional `color_index` (`0`–`4`) sets the new speaker's palette color; it is only accepted together with `speaker_name` and inside the palette, otherwise `400`. Without it a color is assigned automatically. Optional `speaker_handle` gives the new speaker a handle set by hand, by the rules of `PATCH /speakers/{id}`; it too is only accepted with `speaker_name`, otherwise `400`, and without it the speaker gets the handle made from the name. A taken or invalid handle is refused (`409` `handle_taken`, `400` `handle_invalid`) before anything changes. An empty list is `422`. An unknown transcript or a start with no segment is `404`, and then nothing changes and no speaker is created. Returns `200`:
+Exactly one of `speaker_id` (a UUID4 of a known speaker — one with a voice profile or a display name) or `speaker_name` (1–128 chars, trimmed) must be provided, otherwise `400`. Optional `color_index` (`0`–`4`) sets the new speaker's palette color; it is only accepted together with `speaker_name` and inside the palette, otherwise `400`. Without it a color is assigned automatically. Optional `speaker_handle` gives the new speaker a handle set by hand, by the rules of `PATCH /speakers/{id}`; it too is only accepted with `speaker_name`, otherwise `400`, and without it the speaker gets the handle made from the name. A taken or invalid handle is refused (`409` `handle_taken`, `400` `handle_invalid`) before anything changes. Optional `speaker_email` gives the speaker, existing or new, an email address too, such as that of an invitee of the recording's event; it is refused as in [Speaker emails](#speaker-emails) before anything changes, and an existing speaker without a name cannot get one (`email_needs_name`). An empty list is `422`. An unknown transcript or a start with no segment is `404`, and then nothing changes and no speaker is created. Returns `200`:
 
 ```json
-{ "speaker_id": "385dbc1d-ec85-4486-9b91-f80b7dfdf1ca" }
+{ "speaker_id": "385dbc1d-ec85-4486-9b91-f80b7dfdf1ca", "email_added": false }
 ```
+
+`email_added` is `true` when `speaker_email` was given to the speaker now, `false` without one or when the speaker had it already.
 
 The segments change in one transaction, and their flag `unassigned` clears. Then `commit_speaker` recomputes the new speaker and `release_speaker` each previous one: a named speaker left with no voice to compute from loses the profile (the given-away voice) but keeps the name, an unnamed one with no segments left is removed.
 
@@ -769,6 +771,7 @@ Puts segments back under the speaker they had before an assignment. A reverse as
 
 - `speaker_id`: who had the segments, a UUID4 or `"UNASSIGNED"`, otherwise `400`. It need not be in memory, since the assignment may have removed the voice.
 - `created_speaker_id`: optional, the speaker the assignment made.
+- `added_email`: optional, the `speaker_email` the assignment gave (`email_added`). It is taken from whoever holds it among the speakers who had the segments after the assignment, never from `speaker_id`.
 - A start with no segment is skipped: it was deleted since the assignment.
 - A transcript with `diarized: false` had no assignment to undo: `409 transcript_not_diarized`, and nothing changes.
 
@@ -894,6 +897,7 @@ Returns **every** speaker: those with a voice profile (`speaker_embeddings`), a 
     "handle_manual": false,
     "color_index": 2,
     "photo": "3f2a9c0e5b7d4e1f8a6b2c9d0e1f2a3b.jpg",
+    "emails": ["alice@example.com"],
     "segments": 14,
     "transcripts": 3,
     "duration_sec": 312.4,
@@ -907,6 +911,8 @@ Returns **every** speaker: those with a voice profile (`speaker_embeddings`), a 
 `handle` is the speaker's unique handle (`@` is not part of it), `null` for an unnamed speaker: every speaker with a name has one and only they do. `handle_manual` is `true` for a handle set by hand, which stays when the name changes; otherwise the handle follows the name. See [Speaker handles](#speaker-handles).
 
 `photo` is the file name of the speaker's photo, `null` without one; only a named speaker has a photo. It changes with every upload, so `GET /speakers/{id}/photo?v=<photo>` is a new address for a new photo. See [Speaker photos](#speaker-photos).
+
+`emails` are the speaker's email addresses, sorted, `[]` without any; only a named speaker has them. See [Speaker emails](#speaker-emails).
 
 `segments`, `transcripts`, `duration_sec` (sum of segment lengths) and `last_seen` (`created_at` of the newest recording, as in `GET /transcripts`) count segments whose `speaker_id` is this speaker; unassigned segments are not counted. The editor keeps only the named rows (`buildKnownMap`, `namedSpeakers` in `utils.js`).
 
@@ -926,7 +932,7 @@ Returns `201` with the new `GET /speakers` row: no segments, no recordings, an e
 
 ### `PATCH /speakers/{id}`
 
-Changes the display name, color and/or handle. At least one field is required.
+Changes the display name, color, handle and/or emails. At least one field is required.
 
 ```json
 { "name": "Alice Ivanova", "color_index": 3, "handle": "alice.i" }
@@ -942,7 +948,9 @@ Changes the display name, color and/or handle. At least one field is required.
 | Another speaker has it, in any case | `409` | `handle_taken` | `"@alice is taken by Alice Smith."` |
 | The speaker has no name and gets none | `400` | `handle_needs_name` | `"Give the speaker a name first."` |
 
-Works for any speaker listed by `GET /speakers`, including one that only has segments (naming it makes it recognized and gives it a handle). A `name`, new or the same, then has `CommitService.commit_speaker()` recompute the speaker's voice profile from their segments with embeddings, as an assignment in the editor does: a voice no job recognized has segments but no profile, and without one the next recording would not recognize the speaker. A speaker with no such segments gets no profile. `color_index` and `handle` alone never touch the profile. Returns `200` with the updated `GET /speakers` row, `400` for an empty body, `404` for an unknown id.
+- `emails` — the speaker's addresses, the whole list in place of the one kept, at most 50; `[]` removes them all. Refused as in [Speaker emails](#speaker-emails), before anything changes, the name included.
+
+Works for any speaker listed by `GET /speakers`, including one that only has segments (naming it makes it recognized and gives it a handle). A `name`, new or the same, then has `CommitService.commit_speaker()` recompute the speaker's voice profile from their segments with embeddings, as an assignment in the editor does: a voice no job recognized has segments but no profile, and without one the next recording would not recognize the speaker. A speaker with no such segments gets no profile. `color_index`, `handle` and `emails` alone never touch the profile. Returns `200` with the updated `GET /speakers` row, `400` for an empty body, `404` for an unknown id.
 
 ### Speaker handles
 
@@ -961,6 +969,20 @@ The handle a speaker named `name` gets now, numbered if taken: `{"handle": "ivan
 #### `GET /speakers/handle-format` and `PUT /speakers/handle-format`
 
 `{"format": "first.last"}` — the handle format, kept in `_meta` (`handle_format`). `PUT` takes the same body; another value is `422`. Delete all data keeps it, as it is a preference.
+
+### Speaker emails
+
+A speaker may have email addresses, to be known among the invitees of a calendar event (`app/services/speaker_memory_service.py`, table `speaker_emails`). They are metadata: recognition never reads them.
+
+- **Format**: kept trimmed and in lower case, at most 254 characters, with one `@` and something on both sides, no spaces.
+- **One owner**: an address belongs to one speaker, whatever the case.
+- **Who has them**: named speakers only. Removing a speaker removes their addresses, a merge moves them to the speaker who stays, and Delete all data clears them.
+
+| Condition | Status | `code` | `detail` |
+|---|---|---|---|
+| Not an address | `400` | `email_invalid` | `"Enter an email address such as name@example.com."` |
+| Another speaker has it | `409` | `email_taken` | `"alice@example.com is used by Alice Smith."` |
+| The speaker has no name and gets none | `400` | `email_needs_name` | `"Give the speaker a name first."` |
 
 ### Speaker photos
 
@@ -999,7 +1021,7 @@ Returns the number of segments and transcripts that became unassigned, `404` for
 
 Merges the speaker into another who turned out to be the same person, through `CommitService.merge_speaker()`. Body: `{ "into_id": "<speaker id>" }`, the speaker who stays.
 
-Every segment of the merged speaker, in every recording, goes to `into_id`, and so do its possible matches (one per recording: the higher score, confirmed if either was) and its mentions in notes. `into_id` keeps their name, handle, colour and photo; one without a name takes the merged speaker's, handle and photo included. The merged speaker is then removed, its handle freed and, when `into_id` had a name, its photo file deleted. `into_id`'s voice profile is recomputed from all their segments. There is no undo.
+Every segment of the merged speaker, in every recording, goes to `into_id`, and so do its possible matches (one per recording: the higher score, confirmed if either was) and its mentions in notes. `into_id` keeps their name, handle, colour and photo, and gets the merged speaker's emails; one without a name takes the merged speaker's, handle and photo included. The merged speaker is then removed, its handle freed and, when `into_id` had a name, its photo file deleted. `into_id`'s voice profile is recomputed from all their segments. There is no undo.
 
 ```json
 { "speaker": { "id": "…", "name": "Mark Ellis", "handle": "mark.ellis", "segments": 52, "transcripts": 10, "…": "…" }, "segments": 12, "transcripts": 3 }

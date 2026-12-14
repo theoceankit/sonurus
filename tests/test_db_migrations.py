@@ -338,6 +338,31 @@ def test_a_new_database_has_the_events_of_recordings(fresh):
     assert "uid" in _columns(fresh, "recording_events")
 
 
+# ── Step 9: the email addresses of speakers ─────────────────────────────────
+
+def test_step_9_adds_the_emails_of_speakers_and_keeps_the_data(tmp_path, monkeypatch):
+    path = tmp_path / "v8.db"
+    monkeypatch.setattr(migrations, "LATEST", 8)
+    ensure_schema(str(path))
+    with _connect(path) as conn:
+        conn.execute("INSERT INTO speaker_names (speaker_id, label, name) VALUES ('s1', 'display', 'Anna')")
+    monkeypatch.undo()
+
+    ensure_schema(str(path))
+    assert _version(path) >= 9
+    assert {"email", "speaker_id"} == _columns(path, "speaker_emails")
+    with _connect(path) as conn:
+        assert conn.execute("SELECT name FROM speaker_names").fetchall() == [("Anna",)]
+        assert conn.execute("SELECT COUNT(*) FROM speaker_emails").fetchone() == (0,)
+
+
+def test_an_email_belongs_to_one_speaker_whatever_its_case(fresh):
+    with _connect(fresh) as conn:
+        conn.execute("INSERT INTO speaker_emails (email, speaker_id) VALUES ('anna@example.com', 's1')")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO speaker_emails (email, speaker_id) VALUES ('ANNA@example.com', 's2')")
+
+
 def test_every_version_has_its_step():
     assert sorted(migrations.STEPS) == list(range(1, LATEST + 1))
 

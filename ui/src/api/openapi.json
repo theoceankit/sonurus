@@ -1989,6 +1989,9 @@
               "handle_needs_name",
               "photo_needs_name",
               "merge_into_self",
+              "email_invalid",
+              "email_taken",
+              "email_needs_name",
               "transcript_not_diarized",
               "note_version_conflict",
               "transcript_busy",
@@ -2348,7 +2351,7 @@
         "type": "object"
       },
       "SpeakerAssignmentRequest": {
-        "description": "The segments that change, all together, by their start, and exactly one of:\nan existing speaker_id, or speaker_name to create a new speaker. color_index\nsets the new speaker's palette color and speaker_handle its handle instead of\nthe one made from the name (both only with speaker_name).",
+        "description": "The segments that change, all together, by their start, and exactly one of:\nan existing speaker_id, or speaker_name to create a new speaker. color_index\nsets the new speaker's palette color and speaker_handle its handle instead of\nthe one made from the name (both only with speaker_name). speaker_email: an\naddress the speaker gets too, such as an invitee's of the recording's event.",
         "properties": {
           "color_index": {
             "anyOf": [
@@ -2368,6 +2371,18 @@
             "minItems": 1,
             "title": "Segment Starts",
             "type": "array"
+          },
+          "speaker_email": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker Email"
           },
           "speaker_handle": {
             "anyOf": [
@@ -2413,21 +2428,40 @@
         "type": "object"
       },
       "SpeakerAssignmentResponse": {
+        "description": "email_added: speaker_email was given to the speaker now (not theirs before).",
         "properties": {
+          "email_added": {
+            "default": false,
+            "title": "Email Added",
+            "type": "boolean"
+          },
           "speaker_id": {
             "title": "Speaker Id",
             "type": "string"
           }
         },
         "required": [
-          "speaker_id"
+          "speaker_id",
+          "email_added"
         ],
         "title": "SpeakerAssignmentResponse",
         "type": "object"
       },
       "SpeakerAssignmentUndoRequest": {
-        "description": "speaker_id is who the segments had: a voice removed by the assignment is not\nin memory any more, or UNASSIGNED. created_speaker_id is the speaker the\nassignment made, if it did.",
+        "description": "speaker_id is who the segments had: a voice removed by the assignment is not\nin memory any more, or UNASSIGNED. created_speaker_id is the speaker the\nassignment made, if it did. added_email is the address the assignment gave,\ntaken back from whoever got the segments.",
         "properties": {
+          "added_email": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added Email"
+          },
           "created_speaker_id": {
             "anyOf": [
               {
@@ -2583,7 +2617,7 @@
         "type": "object"
       },
       "SpeakerResponse": {
-        "description": "A speaker in the Speakers section. name is None for unnamed speakers, and\nso is handle: only a named speaker has one. handle_manual: set by hand, so it\nstays when the name changes. photo: the file name of the speaker's photo\n(GET /speakers/{id}/photo), new with every upload; only a named speaker has one.",
+        "description": "A speaker in the Speakers section. name is None for unnamed speakers, and\nso is handle: only a named speaker has one. handle_manual: set by hand, so it\nstays when the name changes. photo: the file name of the speaker's photo\n(GET /speakers/{id}/photo), new with every upload; only a named speaker has one.\nemails: the speaker's email addresses, lower case and sorted; only a named\nspeaker has any.",
         "properties": {
           "color_index": {
             "title": "Color Index",
@@ -2593,6 +2627,14 @@
             "default": 0.0,
             "title": "Duration Sec",
             "type": "number"
+          },
+          "emails": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Emails",
+            "type": "array"
           },
           "handle": {
             "anyOf": [
@@ -2659,6 +2701,7 @@
           "handle_manual",
           "color_index",
           "photo",
+          "emails",
           "segments",
           "transcripts",
           "duration_sec",
@@ -2739,7 +2782,7 @@
         "type": "object"
       },
       "SpeakerUpdateRequest": {
-        "description": "At least one of name / color_index / handle. handle: one set by hand (a\nleading @ and the case do not matter), or \"\" for the one made from the name.",
+        "description": "At least one of name / color_index / handle / emails. handle: one set by\nhand (a leading @ and the case do not matter), or \"\" for the one made from\nthe name. emails: every address the speaker has, replacing the list.",
         "properties": {
           "color_index": {
             "anyOf": [
@@ -2751,6 +2794,21 @@
               }
             ],
             "title": "Color Index"
+          },
+          "emails": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emails"
           },
           "handle": {
             "anyOf": [

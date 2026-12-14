@@ -93,6 +93,7 @@ A speaker is not a dataclass: it is a UUID4 with rows in the speaker memory tabl
 | Palette colour | `speaker_meta.color_index` | every speaker |
 | Handle | `speaker_meta.handle`, `handle_manual` | named speakers |
 | Photo | `speaker_meta.photo`, the file in `$SONORUS_DATA_DIR/speaker_photos/` | named speakers, optional |
+| Email addresses | `speaker_emails` (`email` lower case, the key, the case not counting; `speaker_id`) | named speakers, optional, any number; an address belongs to one speaker |
 
 ---
 
@@ -167,6 +168,7 @@ Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`
 - **Step 6.** The columns `started_at` and `ended_at` of `transcriptions` and of `transcription_jobs`: when a live recording started (its first track) and was stopped, as local time with its UTC offset (`2026-12-09T15:30:00+01:00`). The job gets them when the recording is queued, so they outlive a restart before it runs, and its transcript keeps them; Transcribe again and Identify speakers leave them. NULL for an import and for every recording made before this step. `transcriptions.created_at` stays the time the transcript was saved; the date of a recording is `COALESCE(started_at, created_at)` (`RECORDED_AT` in `transcript_storage_service.py`), which every list, date filter and order by date goes by.
 - **Step 7.** The tables `calendars` and `calendar_events` ([Calendar](#calendar)).
 - **Step 8.** The table `recording_events`: the calendar event a recording is linked to ([Calendar](#calendar)).
+- **Step 9.** The table `speaker_emails`: the email addresses of speakers ([Speaker](#speaker)).
 - **Refused databases.** The backend does not start on a database it cannot bring up, and leaves the file as it was: one of a newer version of Sonorus (`user_version` above `LATEST`), or one older than 0.2.0 or with counters that do not fit together. It writes `SONORUS_DB_REFUSED newer` or `SONORUS_DB_REFUSED unsupported` to stderr, and the app says why in its start-up dialog instead of a generic backend error ([Electron](ui/electron/overview.md)).
 
 `_meta` keeps values that are not the schema: `embedding_model` (the model that computed the voices; another one resets them, see [SpeakerMemoryService](services/SpeakerMemoryService.md)), `voice_averaging` (how the stored profiles were averaged; another way recomputes them at start-up, see [CommitService](services/CommitService.md) → `recompute_outdated_profiles()`) and `handle_format`.

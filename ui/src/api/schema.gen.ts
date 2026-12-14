@@ -2185,7 +2185,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed";
+            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed";
             /** Detail */
             detail: string;
         };
@@ -2318,13 +2318,16 @@ export interface components {
          * @description The segments that change, all together, by their start, and exactly one of:
          *     an existing speaker_id, or speaker_name to create a new speaker. color_index
          *     sets the new speaker's palette color and speaker_handle its handle instead of
-         *     the one made from the name (both only with speaker_name).
+         *     the one made from the name (both only with speaker_name). speaker_email: an
+         *     address the speaker gets too, such as an invitee's of the recording's event.
          */
         SpeakerAssignmentRequest: {
             /** Color Index */
             color_index?: number | null;
             /** Segment Starts */
             segment_starts: number[];
+            /** Speaker Email */
+            speaker_email?: string | null;
             /** Speaker Handle */
             speaker_handle?: string | null;
             /** Speaker Id */
@@ -2332,8 +2335,16 @@ export interface components {
             /** Speaker Name */
             speaker_name?: string | null;
         };
-        /** SpeakerAssignmentResponse */
+        /**
+         * SpeakerAssignmentResponse
+         * @description email_added: speaker_email was given to the speaker now (not theirs before).
+         */
         SpeakerAssignmentResponse: {
+            /**
+             * Email Added
+             * @default false
+             */
+            email_added: boolean;
             /** Speaker Id */
             speaker_id: string;
         };
@@ -2341,9 +2352,12 @@ export interface components {
          * SpeakerAssignmentUndoRequest
          * @description speaker_id is who the segments had: a voice removed by the assignment is not
          *     in memory any more, or UNASSIGNED. created_speaker_id is the speaker the
-         *     assignment made, if it did.
+         *     assignment made, if it did. added_email is the address the assignment gave,
+         *     taken back from whoever got the segments.
          */
         SpeakerAssignmentUndoRequest: {
+            /** Added Email */
+            added_email?: string | null;
             /** Created Speaker Id */
             created_speaker_id?: string | null;
             /** Segment Starts */
@@ -2413,6 +2427,8 @@ export interface components {
          *     so is handle: only a named speaker has one. handle_manual: set by hand, so it
          *     stays when the name changes. photo: the file name of the speaker's photo
          *     (GET /speakers/{id}/photo), new with every upload; only a named speaker has one.
+         *     emails: the speaker's email addresses, lower case and sorted; only a named
+         *     speaker has any.
          */
         SpeakerResponse: {
             /** Color Index */
@@ -2422,6 +2438,11 @@ export interface components {
              * @default 0
              */
             duration_sec: number;
+            /**
+             * Emails
+             * @default []
+             */
+            emails: string[];
             /** Handle */
             handle: string | null;
             /**
@@ -2481,12 +2502,15 @@ export interface components {
         };
         /**
          * SpeakerUpdateRequest
-         * @description At least one of name / color_index / handle. handle: one set by hand (a
-         *     leading @ and the case do not matter), or "" for the one made from the name.
+         * @description At least one of name / color_index / handle / emails. handle: one set by
+         *     hand (a leading @ and the case do not matter), or "" for the one made from
+         *     the name. emails: every address the speaker has, replacing the list.
          */
         SpeakerUpdateRequest: {
             /** Color Index */
             color_index?: number | null;
+            /** Emails */
+            emails?: string[] | null;
             /** Handle */
             handle?: string | null;
             /** Name */

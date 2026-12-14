@@ -22,8 +22,8 @@ function setup(respond: (request: Request) => Response = () => new Response(null
 
 describe('assignSpeaker', () => {
   test('sends the segments and an existing speaker, and answers the id', async () => {
-    const { client, sent } = setup(() => json({ speaker_id: 'b' }))
-    await expect(client.assignSpeaker({ transcriptId: 7, segmentStarts: [0, 1.5], target: { id: 'b' } })).resolves.toEqual({ speakerId: 'b' })
+    const { client, sent } = setup(() => json({ speaker_id: 'b', email_added: false }))
+    await expect(client.assignSpeaker({ transcriptId: 7, segmentStarts: [0, 1.5], target: { id: 'b' } })).resolves.toEqual({ speakerId: 'b', emailAdded: false })
     expect(sent).toEqual([{
       url: 'http://localhost:8000/transcripts/7/speaker-assignments',
       method: 'POST',
@@ -32,11 +32,33 @@ describe('assignSpeaker', () => {
   })
 
   test('a new speaker keeps colour 0, and has no colour when none was chosen', async () => {
-    const { client, sent } = setup(() => json({ speaker_id: 'n' }))
-    await expect(client.assignSpeaker({ transcriptId: 7, segmentStarts: [0], target: { name: 'Dana', colorIndex: 0 } })).resolves.toEqual({ speakerId: 'n' })
+    const { client, sent } = setup(() => json({ speaker_id: 'n', email_added: false }))
+    await expect(client.assignSpeaker({ transcriptId: 7, segmentStarts: [0], target: { name: 'Dana', colorIndex: 0 } })).resolves.toEqual({ speakerId: 'n', emailAdded: false })
     await client.assignSpeaker({ transcriptId: 7, segmentStarts: [0], target: { name: 'Dana' } })
     expect(sent[0].body).toEqual({ segment_starts: [0], speaker_name: 'Dana', color_index: 0 })
     expect(sent[1].body).toEqual({ segment_starts: [0], speaker_name: 'Dana' })
+  })
+})
+
+describe('speaker emails', () => {
+  test('an assignment may give the speaker an email, and says whether it did', async () => {
+    const { client, sent } = setup(() => json({ speaker_id: 'b', email_added: true }))
+    await expect(client.assignSpeaker({ transcriptId: 7, segmentStarts: [0], target: { id: 'b', email: 'b@example.com' } }))
+      .resolves.toEqual({ speakerId: 'b', emailAdded: true })
+    await client.assignSpeaker({ transcriptId: 7, segmentStarts: [0], target: { name: 'Dana', email: 'dana@example.com' } })
+    expect(sent[0].body).toEqual({ segment_starts: [0], speaker_id: 'b', speaker_email: 'b@example.com' })
+    expect(sent[1].body).toEqual({ segment_starts: [0], speaker_name: 'Dana', speaker_email: 'dana@example.com' })
+  })
+
+  test('Undo takes the email back', async () => {
+    const { client, sent } = setup(() => new Response(null, { status: 204 }))
+    await client.undoSpeakerAssignment({ transcriptId: 7, segmentStarts: [0], speakerId: 'a', addedEmail: 'b@example.com' })
+    expect(sent[0].body).toEqual({ segment_starts: [0], speaker_id: 'a', added_email: 'b@example.com' })
+  })
+
+  test('a refused email carries its code', async () => {
+    const { client } = setup(() => json({ detail: 'x@y.z is used by Y.', code: 'email_taken' }, 409))
+    await expect(client.updateSpeaker('a', { emails: ['x@y.z'] })).rejects.toMatchObject({ status: 409, code: 'email_taken' })
   })
 })
 
@@ -78,7 +100,7 @@ describe('speaker handles', () => {
   })
 
   test('creates a speaker by name', async () => {
-    const speaker = { id: 'n', name: 'Dana', handle: 'dana', handle_manual: false, color_index: 2, photo: null, segments: 0, transcripts: 0, duration_sec: 0, last_seen: '' }
+    const speaker = { id: 'n', name: 'Dana', handle: 'dana', handle_manual: false, color_index: 2, photo: null, emails: [], segments: 0, transcripts: 0, duration_sec: 0, last_seen: '' }
     const { client, sent } = setup(() => json(speaker, 201))
     expect(await client.createSpeaker({ name: 'Dana', handle: 'dana', color_index: 2 })).toMatchObject({ id: 'n', photo_url: null })
     expect(sent).toEqual([{ url: 'http://localhost:8000/speakers', method: 'POST', body: { name: 'Dana', handle: 'dana', color_index: 2 } }])
