@@ -99,13 +99,24 @@ export function ContextMenu({ children, content, onOpenChange, onCloseAutoFocus,
   )
 }
 
+// A closed menu stays in the page while it plays its way out, and its items still get
+// the pointer: one that shrinks out from under a pointer that did not move gets a
+// leave, on which Radix gives the focus to the menu, and one that comes under it a
+// move, on which Radix focuses the item. Either takes the focus from where the chosen
+// item put it, such as the field of Rename, which takes that for done. Prevented, the
+// event does not reach Radix's own handler.
+const onWayOut = (own?: (event: PointerEvent<HTMLButtonElement>) => void) => (event: PointerEvent<HTMLElement>) => {
+  own?.(event as PointerEvent<HTMLButtonElement>)
+  if (event.currentTarget.closest('[role="menu"]')?.getAttribute('data-state') === 'closed') event.preventDefault()
+}
+
 type MenuActionProps = MenuItemProps & { onSelect?: () => void }
 
 // A row that does something; selecting it closes the menu.
-export function MenuAction({ onSelect, disabled, ...props }: MenuActionProps) {
+export function MenuAction({ onSelect, disabled, onPointerMove, onPointerLeave, ...props }: MenuActionProps) {
   const RadixMenu = useParts()
   return (
-    <RadixMenu.Item asChild disabled={disabled} onSelect={onSelect}>
+    <RadixMenu.Item asChild disabled={disabled} onSelect={onSelect} onPointerMove={onWayOut(onPointerMove)} onPointerLeave={onWayOut(onPointerLeave)}>
       <MenuItem disabled={disabled} {...props as MenuItemProps} />
     </RadixMenu.Item>
   )
@@ -133,11 +144,11 @@ export function MenuOptions({ value, onValueChange, children }: MenuOptionsProps
 
 type MenuOptionProps = Omit<MenuItemProps, 'selected' | 'current' | 'value'> & { value: string }
 
-export function MenuOption({ value, disabled, ...props }: MenuOptionProps) {
+export function MenuOption({ value, disabled, onPointerMove, onPointerLeave, ...props }: MenuOptionProps) {
   const chosen = useContext(OptionsValue)
   const RadixMenu = useParts()
   return (
-    <RadixMenu.RadioItem asChild value={value} disabled={disabled}>
+    <RadixMenu.RadioItem asChild value={value} disabled={disabled} onPointerMove={onWayOut(onPointerMove)} onPointerLeave={onWayOut(onPointerLeave)}>
       <MenuItem disabled={disabled} selected={chosen === value} {...props} />
     </RadixMenu.RadioItem>
   )

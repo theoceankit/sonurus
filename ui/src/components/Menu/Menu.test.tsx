@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { notImplementedProps, NOT_IMPLEMENTED_TOAST } from '../../not-implemented'
@@ -193,4 +194,73 @@ test('a marked item of a context menu only shows the toast', async () => {
   await userEvent.click(item('Bookmark'))
   expect(onSelect).not.toHaveBeenCalled()
   expect(screen.getByRole('menu')).toBeTruthy()
+})
+
+// ── A menu on its way out ─────────────────────────────────────────────────────
+
+// Radix keeps a closed menu until its way out has played, and an item that comes out
+// from under a pointer that did not move gets pointer events all the same. Played
+// here: the menu animates, so it stays in the page closed until the end of the
+// animation, which jsdom never plays.
+function animatingMenus() {
+  const real = window.getComputedStyle
+  return vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+    const style = real(element, pseudo)
+    if (!element.matches('[role="menu"]')) return style
+    Object.defineProperty(style, 'animationName', { get: () => element.getAttribute('data-state') === 'closed' ? 'exit' : 'enter' })
+    return style
+  })
+}
+
+// Rename puts a field in the target's place, as the list of recordings does.
+function Renaming({ kind }: { kind: 'menu' | 'context' }) {
+  const [renaming, setRenaming] = useState(false)
+  const items = <>
+    <MenuAction onSelect={() => setRenaming(true)}>Rename</MenuAction>
+    <MenuAction>Copy</MenuAction>
+  </>
+  const keepFocus = (event: Event) => { if (document.activeElement !== document.body) event.preventDefault() }
+  return (
+    <OverlayProvider>
+      {renaming && <input aria-label="Title" ref={field => field?.focus()} />}
+      {kind === 'menu'
+        ? <Menu trigger={<Button>Open</Button>} onCloseAutoFocus={keepFocus}>{items}</Menu>
+        : <ContextMenu content={items} onCloseAutoFocus={keepFocus}><Button>Target</Button></ContextMenu>}
+    </OverlayProvider>
+  )
+}
+
+for (const kind of ['menu', 'context'] as const) {
+  test(`a ${kind === 'menu' ? 'menu' : 'context menu'} on its way out leaves the focus where its item put it`, async () => {
+    const computed = animatingMenus()
+    try {
+      render(<Renaming kind={kind} />)
+      if (kind === 'menu') await userEvent.click(trigger())
+      else fireEvent.contextMenu(target())
+      const menu = screen.getByRole('menu')
+      const rename = item('Rename')
+      fireEvent.pointerMove(rename, { pointerType: 'mouse' })
+      expect(document.activeElement).toBe(rename)
+      fireEvent.click(rename)
+      const field = screen.getByRole('textbox', { name: 'Title' })
+      expect(menu.getAttribute('data-state')).toBe('closed')
+      expect(document.activeElement).toBe(field)
+      // The menu shrinks out from under the pointer, and the pointer moves on.
+      fireEvent.pointerLeave(rename, { pointerType: 'mouse' })
+      expect(document.activeElement).toBe(field)
+      fireEvent.pointerMove(item('Copy'), { pointerType: 'mouse' })
+      expect(document.activeElement).toBe(field)
+    } finally {
+      computed.mockRestore()
+    }
+  })
+}
+
+test('an open menu still follows the pointer: the item under it has the focus, and the menu once it leaves', async () => {
+  actions()
+  await userEvent.click(trigger())
+  fireEvent.pointerMove(item('Copy'), { pointerType: 'mouse' })
+  expect(document.activeElement).toBe(item('Copy'))
+  fireEvent.pointerLeave(item('Copy'), { pointerType: 'mouse' })
+  expect(document.activeElement).toBe(screen.getByRole('menu'))
 })

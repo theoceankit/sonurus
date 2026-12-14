@@ -292,6 +292,8 @@ Rows are `MenuItem`. A menu is not modal: a modal one locks the scroll and shift
 
 Radix focuses the item under the pointer, and Chromium takes that focus for a keyboard one when nothing had focus before. So `Menu` remembers the last input in `data-input`, and the ring shows only after a key.
 
+A closed menu stays in the page while it plays its way out, and an item that moves out from under a still pointer, or under it, still gets pointer events, on which Radix would focus the menu or the item. On the way out the items pass these on to Radix no more, so focus stays where the chosen item put it, such as in the field of Rename.
+
 `ContextMenu` is the same menu at the pointer, opened by the `contextmenu` event of its target (`content` holds the items, the target is its child): a right click, the Menu key or Shift+F10, where Chromium places it at the focused element and the first item takes the focus. The items above work in both: each takes the Radix parts of the menu it is in. `disabled` keeps the target and its menu mounted and opens nothing, so the browser's own menu shows instead, as in a text field put in the target's place. Built on `@radix-ui/react-context-menu`.
 
 ### Export sheet
