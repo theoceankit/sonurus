@@ -140,3 +140,14 @@ test('the working controls are not marked', () => {
   expect(screen.getByRole('button', { name: 'New recording' }).getAttribute('data-not-implemented')).toBeNull()
   expect(screen.getByRole('button', { name: 'Speakers' }).getAttribute('data-not-implemented')).toBeNull()
 })
+
+test('disabled: every tool is off and calls nothing', async () => {
+  const handlers = { onToggleSidebar: vi.fn(), onNewTranscription: vi.fn(), onOpenSettings: vi.fn(), onOpenSpeakers: vi.fn(), onBack: vi.fn() }
+  setup({ disabled: true, canGoBack: true, ...handlers })
+  for (const name of ['Toggle sidebar', 'Back', 'Forward', 'New recording', 'Speakers', 'Settings']) {
+    const button = screen.getByRole('button', { name })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    await userEvent.click(button)
+  }
+  for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled()
+})

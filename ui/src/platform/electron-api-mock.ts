@@ -1,3 +1,4 @@
+import { markBackendReady } from './backend-ready'
 import type { ElectronAPI, ElectronSettings } from './electron-api'
 import { DEFAULT_SETTINGS } from './settings'
 
@@ -8,7 +9,7 @@ export type MockElectronAPI = ElectronAPI & { clipboard: () => string }
 export function createMockElectronAPI(changes: Partial<ElectronAPI> = {}): MockElectronAPI {
   let settings: ElectronSettings = structuredClone(DEFAULT_SETTINGS)
   let clipboard = ''
-  return {
+  const api: MockElectronAPI = {
     whenBackendReady: async () => {},
     getPlatform: async () => 'linux',
     getAppVersion: async () => '0.0.0-storybook',
@@ -41,4 +42,7 @@ export function createMockElectronAPI(changes: Partial<ElectronAPI> = {}): MockE
     clipboard: () => clipboard,
     ...changes,
   }
+  // Ready at once, from the first render, unless a test makes it wait.
+  if (!changes.whenBackendReady) markBackendReady(api)
+  return api
 }

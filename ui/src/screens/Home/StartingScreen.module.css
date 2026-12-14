@@ -1,0 +1,37 @@
+/* The same places as the editor's (EditorScreen.module.css), so its panels come in
+   where these stand. */
+.screen {
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-sunken);
+}
+
+.panels {
+  flex: 1;
+  min-height: 0;
+}
+
+.sidebar {
+  display: flex;
+  flex: none;
+  width: var(--size-panel-side);
+  min-height: 0;
+}
+
+.centre {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  background: var(--color-bg-window);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-panel);
+}
+
+/* As the empty state's text (EmptyState.module.css). */
+.message {
+  margin: 0;
+  color: var(--color-text-primary);
+  font: var(--font-body-lg);
+}

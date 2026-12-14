@@ -24,6 +24,8 @@ export const CanGoBack: Story = { args: { canGoBack: true }, decorators: frame()
 export const CanGoBackAndForward: Story = { args: { canGoBack: true, canGoForward: true }, decorators: frame() }
 export const SidebarClosed: Story = { args: { sidebarOpen: false }, decorators: frame() }
 export const InspectorClosed: Story = { args: { inspectorOpen: false }, decorators: frame() }
+// While the app starts: no search, and every tool off until the backend answers.
+export const Disabled: Story = { args: { disabled: true, search: undefined }, decorators: frame() }
 
 // The window buttons are the system's, so here their place is only reserved.
 export const WindowButtonsLeft: Story = { decorators: frame(styles.buttonsLeft) }
