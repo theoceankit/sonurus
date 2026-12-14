@@ -439,7 +439,6 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
         title: item.title,
         speakers: stackSpeakers(item.speakers, known),
         isNew: !item.opened,
-        event: item.event_title,
       })),
     }))
   }, [api, transcripts.data, speakers.data, pinnedIds, queuedIds])

@@ -272,8 +272,3 @@ test('with only the open recording selected, Shift starts from the open row on a
   await user.keyboard('{/Shift}')
   expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
 })
-
-test('a recording linked to a calendar event has its mark in the row', () => {
-  render(<OverlayProvider><Sidebar sections={[{ title: 'This week', recordings: [{ ...recording(1, 'Design review'), event: 'Design review weekly' }, recording(2, 'Call with Mark')] }]} /></OverlayProvider>)
-  expect(screen.getAllByRole('img', { name: /^Event:/ }).map(mark => mark.getAttribute('aria-label'))).toEqual(['Event: Design review weekly'])
-})

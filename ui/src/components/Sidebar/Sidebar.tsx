@@ -18,8 +18,6 @@ export interface SidebarRecording {
   title: string
   speakers: StackSpeaker[]
   isNew: boolean
-  // The title of the calendar event the recording is linked to.
-  event?: string | null
 }
 
 export interface SidebarSection {
@@ -126,7 +124,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   }
 
   const recordingRow = (recording: SidebarRecording) => {
-    const { id, title, speakers, isNew, event } = recording
+    const { id, title, speakers, isNew } = recording
     const targets = selected.includes(id) && selected.length > 1
       ? recordings.filter(other => selected.includes(other.id))
       : [recording]
@@ -139,7 +137,6 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
         title={title}
         speakers={speakers}
         isNew={isNew}
-        event={event}
         current={id === currentId}
         selected={selected.includes(id)}
         menuOpen={menuOf === id}

@@ -57,12 +57,6 @@
   flex: none;
 }
 
-.event {
-  flex: none;
-  display: flex;
-  color: var(--color-text-secondary);
-}
-
 /* A menu of the row is open: the row stays as under the pointer. */
 .menuOpen::before {
   background: var(--color-fill-hover);
