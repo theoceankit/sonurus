@@ -258,11 +258,13 @@ test('main.js colours the tray by the taskbar, not by a theme of nativeTheme', (
   assert.doesNotMatch(main(), /shouldUseDarkColorsForSystemIntegratedUI/)
 })
 
+// The start waits for the taskbar before onReady (tests/electron/startup.test.js).
 test('main.js reads the taskbar before it makes the tray', () => {
-  const ready = main().slice(main().indexOf('app.whenReady()'))
-  const read = ready.indexOf('await watchTaskbar()')
-  assert.ok(read > 0, 'the taskbar is not read at start-up')
-  assert.ok(read < ready.indexOf('createTray()'), 'the tray would start in a guessed colour')
+  const start = main().slice(main().indexOf('createStartup({'))
+  const block = start.slice(0, start.indexOf('\n})'))
+  assert.match(block, /watchTaskbar: \(\) => watchTaskbar\(\)/, 'the taskbar is not read at start-up')
+  const ready = block.slice(block.indexOf('onReady:'))
+  assert.match(ready, /createTray\(\)/, 'the tray would start in a guessed colour')
 })
 
 test('main.js hears a change of the Windows mode alone, with the window closed too', () => {

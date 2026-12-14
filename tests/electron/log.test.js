@@ -291,7 +291,7 @@ test('main.js points the log at userData and rotates it before the backend start
   const configured = main.indexOf('configureLog(')
   const userDataSet = main.indexOf("app.setPath('userData'")
   const rotated = main.indexOf('rotateLog(')
-  const started = main.indexOf('await startBackend(')
+  const started = main.indexOf('await startup.run(')
   assert.ok(configured > userDataSet, 'configureLog after the userData path is set')
   assert.ok(rotated > main.indexOf('if (!singleInstance) return'), 'only the first instance rotates')
   assert.ok(rotated > 0 && rotated < started, 'rotated before the backend starts')

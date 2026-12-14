@@ -1,8 +1,10 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 // What the page may ask of the main process (docs/ui/electron/overview.md → IPC bridge).
-// The backend's REST and WebSocket API needs no bridge: the page reaches it directly.
+// The backend's REST and WebSocket API needs no bridge: the page reaches it directly,
+// once whenBackendReady() has resolved.
 contextBridge.exposeInMainWorld('electronAPI', {
+  whenBackendReady: () => ipcRenderer.invoke('backend-ready'),
   getPlatform:     () => ipcRenderer.invoke('get-platform'),
   getAppVersion:   () => ipcRenderer.invoke('get-app-version'),
   getTrayAvailable: () => ipcRenderer.invoke('get-tray-available'),

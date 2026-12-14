@@ -9,6 +9,7 @@ export function createMockElectronAPI(changes: Partial<ElectronAPI> = {}): MockE
   let settings: ElectronSettings = structuredClone(DEFAULT_SETTINGS)
   let clipboard = ''
   return {
+    whenBackendReady: async () => {},
     getPlatform: async () => 'linux',
     getAppVersion: async () => '0.0.0-storybook',
     getTrayAvailable: async () => true,

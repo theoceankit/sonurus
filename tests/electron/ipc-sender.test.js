@@ -217,6 +217,8 @@ test('main registers nothing on ipcMain except through the guard', () => {
 test('the answer to window-closing counts only from the page', () => {
   const main = fs.readFileSync(path.join(ELECTRON_DIR, 'main.js'), 'utf8')
   const asks = main.match(/askWindowToFinish\([^\n]*/g).filter(line => !line.includes("require('./window-closing')"))
-  assert.ok(asks.length >= 2)
+  assert.ok(asks.length >= 1)
   for (const ask of asks) assert.match(ask, /fromPage/, ask)
+  // The close of the window and the quit both ask through it.
+  assert.ok((main.match(/finishWindow\(/g) ?? []).length >= 2)
 })

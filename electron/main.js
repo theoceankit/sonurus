@@ -20,6 +20,7 @@ const { fromPage, guardIpc } = require('./ipc-sender')
 const { windowChrome, themeSource, overlayDimmer } = require('./window-chrome')
 const { configureLog, log, rotateLog } = require('./log')
 const { createCalendars, MAX_FEED_BYTES } = require('./calendars')
+const { createStartup } = require('./startup')
 
 // Dev mode keeps its data apart from the packaged app (electron/backend-identity.js).
 // Must run before the app is ready: settings, the backend's data dir and logs follow it.
@@ -72,7 +73,7 @@ let hasTray = Promise.resolve(false)
 // Set once the app may quit: the question was asked, or there was nothing to ask.
 let quitConfirmed = false
 let quitAsked = false
-// Set once the backend is up and the first window made: before that, nothing opens one.
+// Set once the first window is made: before that, nothing opens one.
 let started = false
 // The backend's queue events, heard here for the notifications of a call.
 let backendEvents = null
@@ -90,6 +91,42 @@ const entry = uiEntry({
 })
 const fromUi = win => event => fromPage(event, win, entry)
 const ipc = guardIpc(ipcMain, { fromPage: event => fromPage(event, mainWin, entry), log })
+
+// The window first, the backend beside it (electron/startup.js). What needs the backend
+// waits for it to answer: the page through backend-ready, and here onReady.
+const startup = createStartup({
+  platform: process.platform,
+  createWindow: () => {
+    started = true
+    createWindow()
+  },
+  watchTaskbar: () => watchTaskbar(),
+  startBackend: () => startBackend(),
+  onReady: async () => {
+    backendEvents = watchBackendEvents({ url: 'ws://127.0.0.1:8000/ws/queue',
+      onEvent: onBackendEvent,
+      onSnapshot: onQueueSnapshot,
+      onDisconnect: () => setTrayRecording('unknown'),
+    })
+    if (await hasTray) createTray()
+    void calendars.start()
+  },
+  isRefusal: err => err instanceof BackendRefusedError,
+  showError: (title, text) => dialog.showErrorBox(title, text),
+  quitNow: () => quitNow(),
+  quitting: () => quitConfirmed,
+  logPath: getLogPath(),
+})
+
+// The page reaches the backend only once this resolves: until then it shows that the
+// app is starting, and never reads a backend on port 8000 that main would refuse.
+ipc.handle('backend-ready', () => startup.ready)
+
+// Before the window goes, the page saves what waits. Before the backend answered it
+// has shown nothing that could wait, and has no one listening yet.
+const finishWindow = win => (startup.isReady()
+  ? askWindowToFinish(win, { ipc: ipcMain, fromPage: fromUi(win) })
+  : Promise.resolve())
 
 function createWindow() {
   if (entry.file && !fs.existsSync(entry.file)) {
@@ -129,7 +166,7 @@ function createWindow() {
     // Held while the tray check settles; then destroyed for the tray, or quit as asked.
     event.preventDefault()
     // The page saves what waits first: a note typed a moment ago.
-    void askWindowToFinish(win, { ipc: ipcMain, fromPage: fromUi(win) }).then(() => hasTray).then(available => {
+    void finishWindow(win).then(() => hasTray).then(available => {
       if (closeAction({ closeToTray: savedSettings().closeToTray, trayAvailable: available }) === 'quit') {
         void requestQuit()
         return
@@ -376,29 +413,7 @@ app.whenReady().then(async () => {
   // A new log once it grew too big; only here, so a second instance leaves it alone.
   rotateLog(getLogPath())
 
-  // Before the tray, so that it starts in the colour of the taskbar.
-  if (process.platform === 'win32') await watchTaskbar()
-
-  // Start the backend first so index.html loads with a ready API.
-  try {
-    await startBackend()
-  } catch (err) {
-    dialog.showErrorBox('Sonorus — backend error', err instanceof BackendRefusedError
-      ? err.message
-      : `Failed to start the backend:\n${err.message}\n\nCheck ${getLogPath()} for details.`)
-    quitNow()
-    return
-  }
-
-  createWindow()
-  started = true
-  backendEvents = watchBackendEvents({ url: 'ws://127.0.0.1:8000/ws/queue',
-    onEvent: onBackendEvent,
-    onSnapshot: onQueueSnapshot,
-    onDisconnect: () => setTrayRecording('unknown'),
-  })
-  if (await hasTray) createTray()
-  void calendars.start()
+  await startup.run()
 })
 
 // A transcription finished or failed (electron/job-notices.js); a call may have started
@@ -584,7 +599,7 @@ async function requestQuit() {
       sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     })
     if (!go) return
-    await askWindowToFinish(mainWin, { ipc: ipcMain, fromPage: fromUi(mainWin) })
+    await finishWindow(mainWin)
     quitNow()
   } finally {
     quitAsked = false

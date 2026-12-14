@@ -22,7 +22,7 @@ test('the session has no spell checker languages, so no dictionary is downloaded
   assert.match(main, /session\.defaultSession\.setSpellCheckerLanguages\(\[\]\)/)
   const ready = main.slice(main.indexOf('app.whenReady().then('))
   // Before anything else runs on ready: the window and the backend start later.
-  assert.ok(ready.indexOf('setSpellCheckerLanguages([])') < ready.indexOf('startBackend('))
+  assert.ok(ready.indexOf('setSpellCheckerLanguages([])') < ready.indexOf('startup.run('))
 })
 
 // Not fetched by the app: Third-party components in Settings hands this page to the
