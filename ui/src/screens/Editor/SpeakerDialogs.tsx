@@ -5,6 +5,7 @@ import { effectiveSpeaker } from '../../api/types'
 import { ChooseSpeakerModal } from '../../components/ChooseSpeakerModal/ChooseSpeakerModal'
 import { NewSpeakerModal } from '../../components/NewSpeakerModal/NewSpeakerModal'
 import { toast } from '../../components/Toast/toast-store'
+import { emailToAttach, inviteeRowId, inviteesOf, isInviteeRow, matchInvitees } from './invitees'
 import { hasSpeakerNamed, leastUsedColorIndex } from './new-speaker'
 import { chooseSpeakerList, preselectedSpeaker } from './speaker-search'
 import { handleProblem } from '../Speakers/handles'
@@ -32,9 +33,11 @@ export function SpeakerDialogs({ request, open = true, onClose, onExited }: Spea
   const speakers = useSpeakers().data ?? []
   const transcript = useTranscript(transcriptId).data
   const candidates = useSpeakerCandidates(transcriptId).data?.[speakerId]?.candidates ?? []
-  const [view, setView] = useState<{ name: 'choose'; query: string } | { name: 'new'; speakerName: string }>(
+  // New speaker may be for an invitee with no name: their email goes with the speaker.
+  const [view, setView] = useState<{ name: 'choose'; query: string } | { name: 'new'; speakerName: string; email?: string }>(
     start === 'choose' ? { name: 'choose', query: '' } : { name: 'new', speakerName: '' },
   )
+  const invitees = matchInvitees(inviteesOf(transcript?.event), speakers)
   const [busy, setBusy] = useState(false)
   // The name as typed in New speaker, for the handle it brings.
   const [typedName, setTypedName] = useState<string | null>(null)
@@ -53,7 +56,7 @@ export function SpeakerDialogs({ request, open = true, onClose, onExited }: Spea
         onNameChange={setTypedName}
         checkHandle={handle => handleProblem(handle, speakers)}
         onCreate={async (name, colorIndex, handle, photo) => {
-          await onAssign({ name, colorIndex, ...(handle ? { handle } : {}), ...(photo ? { photo } : {}) })
+          await onAssign({ name, colorIndex, ...(handle ? { handle } : {}), ...(photo ? { photo } : {}), ...(view.email ? { email: view.email } : {}) })
           onClose()
         }}
         onBack={() => {
@@ -72,21 +75,38 @@ export function SpeakerDialogs({ request, open = true, onClose, onExited }: Spea
   }
 
   const recordingSpeakers = transcript?.segments.map(effectiveSpeaker) ?? []
+  const assign = async (target: SpeakerTarget) => {
+    setBusy(true)
+    try {
+      await onAssign(target)
+      onClose()
+    } catch (error) {
+      setBusy(false)
+      toast({ message: `Failed to assign the speaker: ${(error as Error).message}`, type: 'error' })
+    }
+  }
   return (
     <ChooseSpeakerModal
-      list={(query, category) => chooseSpeakerList({ speakers, candidates, recordingSpeakers, query, category })}
+      list={(query, category) => ({
+        ...chooseSpeakerList({ speakers, candidates, recordingSpeakers, invitees, query, category }),
+        ...(category === 'invited' ? { empty: transcript?.event ? 'No one is listed as invited to this event.' : 'Link this recording to an event to see who was invited.' } : {}),
+      })}
       initialQuery={view.query}
       initialSelectedId={preselectedSpeaker(preselected, candidates)}
       busy={busy}
-      onAssign={async id => {
-        setBusy(true)
-        try {
-          await onAssign({ id })
-          onClose()
-        } catch (error) {
-          setBusy(false)
-          toast({ message: `Failed to assign the speaker: ${(error as Error).message}`, type: 'error' })
+      onAssign={id => {
+        const invitee = isInviteeRow(id) ? invitees.map(match => match.invitee).find(found => inviteeRowId(found) === id) : undefined
+        if (invitee && !invitee.name) {
+          // Only an email: the name is for the user to give.
+          setSwapped(true)
+          setTypedName(null)
+          setView({ name: 'new', speakerName: '', email: invitee.email! })
+          return
         }
+        if (invitee) return void assign({ name: invitee.name!, colorIndex: leastUsedColorIndex(speakers), ...(invitee.email ? { email: invitee.email } : {}) })
+        // A speaker known to be invited by the name only takes the invitee's email.
+        const email = emailToAttach(invitees, id)
+        void assign({ id, ...(email ? { email } : {}) })
       }}
       onNewSpeaker={name => {
         setSwapped(true)

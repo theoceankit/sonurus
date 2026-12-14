@@ -23,7 +23,7 @@ export function useSpeakerChange() {
   // the panel that showed it, so Undo works from another recording too.
   const change = async ({ transcriptId, fromSpeakerId, segmentStarts, target: wanted }: SpeakerChange, onUndone?: () => void) => {
     const { photo, ...target } = { photo: undefined, ...wanted }
-    const { speakerId } = await assign({ transcriptId, segmentStarts, target })
+    const { speakerId, emailAdded } = await assign({ transcriptId, segmentStarts, target })
     // The speaker is there whatever happens to the photo: a failed one is only said.
     if (photo) {
       setPhoto({ speakerId, photo }).catch((error: Error) => {
@@ -31,7 +31,11 @@ export function useSpeakerChange() {
       })
     }
     const name = 'id' in target ? speakers?.find(speaker => speaker.id === target.id)?.name : target.name
-    const created = 'name' in target ? { createdSpeakerId: speakerId } : {}
+    const created = {
+      ...('name' in target ? { createdSpeakerId: speakerId } : {}),
+      // An invitee's address the speaker got goes back with Undo too.
+      ...(emailAdded && target.email ? { addedEmail: target.email } : {}),
+    }
     // Closed by a merge of the speaker the segments would go back to (or of the one
     // made here), who is gone then.
     let forget = () => {}

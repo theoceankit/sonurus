@@ -31,6 +31,9 @@ export const Matrix: Story = {
         { label: 'Same name, time', render: () => <Candidate speaker={MARK} usage="8 recordings" time="41:20" badge="same name" /> },
         { label: 'Handle', render: () => <Candidate speaker={MARK} handle="mark.ellis" usage="8 recordings" time="41:20" /> },
         { label: 'Handle, same name', render: () => <Candidate speaker={MARK} handle="mark.ellis2" usage="2 recordings" time="10:20" badge="same name" /> },
+        { label: 'Invited', render: () => <Candidate speaker={MARK} score={0.82} suggested invited="email" /> },
+        { label: 'Maybe invited', render: () => <Candidate speaker={MARK} handle="mark.ellis" usage="8 recordings" invited="name" /> },
+        { label: 'Invitee', render: () => <Candidate speaker={{ name: 'Zoe Hart', color: 6 }} email="zoe@example.com" /> },
         { label: 'Unnamed', render: () => <Candidate speaker={{ kind: 'unknown', name: 'Unnamed speaker' }} usage="1 recording" time="5:10" /> },
         { label: 'Add new', render: () => <Candidate kind="add">Add a new speaker</Candidate> },
         { label: 'More', render: () => <Candidate kind="add" icon="more">More speakers</Candidate> },
@@ -54,3 +57,7 @@ export const Unnamed: Story = { args: { speaker: { kind: 'unknown', name: 'Unnam
 export const AddNew: Story = { args: { kind: 'add', children: 'Add a new speaker' } }
 export const More: Story = { args: { kind: 'add', icon: 'more', children: 'More speakers' } }
 export const LongName: Story = { args: { speaker: { name: 'Alexandra Konstantinopolskaya-Vandenberghe of the Very Long Name', color: 3 }, score: 0.82, suggested: true } }
+export const Invited: Story = { args: { speaker: MARK, score: 0.82, suggested: true, invited: 'email' } }
+export const MaybeInvited: Story = { args: { speaker: MARK, score: 0.41, invited: 'name' } }
+export const InvitedSameName: Story = { args: { speaker: MARK, handle: 'mark.ellis2', usage: '2 recordings', badge: 'same name', invited: 'name' } }
+export const Invitee: Story = { args: { speaker: { name: 'Zoe Hart', color: 6 }, email: 'zoe@example.com' } }

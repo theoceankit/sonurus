@@ -46,16 +46,16 @@ describe('sections', () => {
 
 describe('counts', () => {
   test('per category', () => {
-    expect(list().counts).toEqual({ all: 13, best: 3, recording: 2 })
+    expect(list().counts).toEqual({ all: 13, best: 3, invited: 0, recording: 2 })
   })
 
   test('follow the search', () => {
-    expect(list({ query: 'li' }).counts).toEqual({ all: 2, best: 1, recording: 1 })
+    expect(list({ query: 'li' }).counts).toEqual({ all: 2, best: 1, invited: 0, recording: 1 })
   })
 
   test('no results are zeros everywhere', () => {
     const result = list({ query: 'Zoe' })
-    expect(result.counts).toEqual({ all: 0, best: 0, recording: 0 })
+    expect(result.counts).toEqual({ all: 0, best: 0, invited: 0, recording: 0 })
     expect(result.sections).toEqual([])
   })
 })
@@ -102,5 +102,52 @@ describe('preselectedSpeaker', () => {
 
   test('otherwise nobody', () => {
     expect(preselectedSpeaker(null, [{ ...candidates[0], suggested: false }])).toBe(null)
+  })
+})
+
+describe('invited to this meeting', () => {
+  const zoe = { name: 'Zoe Hart', email: 'zoe@example.com' }
+  const invitees = [
+    { invitee: { name: 'Anna P', email: 'anna@example.com' }, speakers: [{ id: anna, by: 'email' as const }] },
+    { invitee: { name: 'Mark Ellis', email: 'mark@example.com' }, speakers: [{ id: mark, by: 'name' as const }] },
+    { invitee: zoe, speakers: [] },
+    { invitee: { name: null, email: 'ghost@example.com' }, speakers: [] },
+  ]
+  const invited = (changes = {}) => list({ invitees, category: 'invited', ...changes })
+
+  test('the invited speakers, then the invitees who are no speaker yet', () => {
+    const { sections } = invited()
+    expect(sections.map(section => section.title)).toEqual(['Invited speakers', 'Not a speaker yet'])
+    expect(sections[0].rows.map(row => [row.id, row.invited])).toEqual([[anna, 'email'], [mark, 'name']])
+    expect(sections[1].rows).toEqual([
+      expect.objectContaining({ id: 'invitee:zoe@example.com', name: 'Zoe Hart', email: 'zoe@example.com', invitee: zoe }),
+      expect.objectContaining({ id: 'invitee:ghost@example.com', name: 'ghost@example.com', email: null }),
+    ])
+  })
+
+  test('counted with the other categories', () => {
+    expect(list({ invitees }).counts).toEqual({ all: 13, best: 3, invited: 4, recording: 2 })
+    expect(list().counts.invited).toBe(0)
+  })
+
+  test('a search looks at the names and emails of invitees too', () => {
+    expect(invited({ query: 'zoe@' }).sections.flatMap(section => section.rows).map(row => row.name)).toEqual(['Zoe Hart'])
+    expect(invited({ query: 'ellis' }).sections.flatMap(section => section.rows).map(row => row.name)).toEqual(['Mark Ellis'])
+  })
+
+  test('an invited speaker is marked in every category', () => {
+    const rows = list({ invitees }).sections.flatMap(section => section.rows)
+    expect(rows.find(row => row.id === anna)?.invited).toBe('email')
+    expect(rows.find(row => row.id === mark)?.invited).toBe('name')
+    expect(rows.find(row => row.id === lena)?.invited).toBeUndefined()
+  })
+
+  test('an unnamed speaker is never offered', () => {
+    const matches = [{ invitee: zoe, speakers: [{ id: unknown1, by: 'name' as const }] }]
+    expect(invited({ invitees: matches }).sections).toEqual([])
+  })
+
+  test('no event: nothing here', () => {
+    expect(invited({ invitees: [] }).sections).toEqual([])
   })
 })

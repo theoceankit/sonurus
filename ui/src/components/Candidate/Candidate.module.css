@@ -65,9 +65,13 @@
   text-overflow: ellipsis;
 }
 
-/* The name keeps only its width, so a badge sits right after it and the rest goes to the end. */
+/* The name keeps only its width, so a badge sits right after it and the rest goes to the end.
+   Of two badges, the last one pushes. */
 .badge {
   flex: none;
+}
+
+.badge:not(:has(+ .badge)) {
   margin-inline-end: auto;
 }
 

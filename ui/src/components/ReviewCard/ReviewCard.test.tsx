@@ -95,3 +95,10 @@ test('the clip keeps the heights of its waveform', () => {
   const bars = [...screen.getByText('0:04').previousElementSibling!.children] as HTMLElement[]
   expect(bars.map(bar => bar.style.height)).toEqual(['25%', '100%'])
 })
+
+test('an invited candidate is marked, by email as a fact and by name as a hint', () => {
+  card({ candidates: [{ ...CANDIDATES[0], invited: 'name' }, { ...CANDIDATES[1], invited: 'email' }] })
+  expect(screen.getByRole('button', { name: /Mark Ellis/ }).textContent).toContain('Maybe invited')
+  expect(screen.getByRole('button', { name: /Lena Kovacs/ }).textContent).toContain('Invited')
+  expect(screen.getByRole('button', { name: /Lena Kovacs/ }).textContent).not.toContain('Maybe')
+})

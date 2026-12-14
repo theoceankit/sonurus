@@ -18,7 +18,7 @@ const list = (query: string, category: ChooseSpeakerCategory) => {
   const best = BEST.filter(match)
   const others = OTHERS.filter(match)
   return {
-    counts: { all: best.length + others.length, best: best.length, recording: 0 },
+    counts: { all: best.length + others.length, best: best.length, invited: 0, recording: 0 },
     sections: [
       { title: 'Best voice matches', rows: best },
       ...(category === 'all' ? [{ title: 'Other speakers', rows: others }] : []),
@@ -72,13 +72,53 @@ test('a category narrows the list', async () => {
   expect(screen.getByRole('button', { name: /Best voice matches/ }).getAttribute('aria-current')).toBe('true')
 })
 
-test.each(['Invited to this meeting', 'Recently added'])('%s is not there yet', async name => {
+test('Recently added is not there yet', async () => {
   setup()
-  const item = screen.getByRole('button', { name })
+  const item = screen.getByRole('button', { name: 'Recently added' })
   expect(item.getAttribute('aria-disabled')).toBe('true')
   await userEvent.click(item)
   expect(await screen.findByText('Not available yet')).toBeTruthy()
   expect(screen.getByRole('button', { name: /All speakers/ }).getAttribute('aria-current')).toBe('true')
+})
+
+const INVITED: ChooseSpeakerRow[] = [
+  { id: 'anna', name: 'Anna Petrova', colorIndex: 4, invited: 'email' },
+  { id: 'mark', name: 'Mark Ellis', colorIndex: 0, invited: 'name' },
+]
+const NEW_INVITEE: ChooseSpeakerRow = { id: 'invitee:zoe@example.com', name: 'Zoe Hart', email: 'zoe@example.com', colorIndex: 5 }
+
+const invitedList = (empty?: string) => (_query: string, category: ChooseSpeakerCategory) => ({
+  counts: { all: 2, best: 0, invited: empty ? 0 : 3, recording: 0 },
+  sections: category === 'invited'
+    ? (empty ? [] : [{ title: 'Invited speakers', rows: INVITED }, { title: 'Not a speaker yet', rows: [NEW_INVITEE] }])
+    : [{ title: 'Other speakers', rows: INVITED }],
+  ...(empty ? { empty } : {}),
+})
+
+test('invited to this meeting: its own category with a count', async () => {
+  const { onAssign } = setup({ list: invitedList() })
+  const item = screen.getByRole('button', { name: /Invited to this meeting/ })
+  expect(item.getAttribute('aria-disabled')).toBeNull()
+  expect(within(item).getByText('3')).toBeTruthy()
+  await userEvent.click(item)
+  expect(item.getAttribute('aria-current')).toBe('true')
+  expect(within(screen.getByRole('group', { name: 'Not a speaker yet' })).getByText('Zoe Hart')).toBeTruthy()
+  await userEvent.dblClick(screen.getByRole('option', { name: /Zoe Hart/ }))
+  expect(onAssign).toHaveBeenCalledWith('invitee:zoe@example.com')
+})
+
+test('an invited speaker is marked, an invitee without a speaker shows their email', async () => {
+  setup({ list: invitedList() })
+  expect(within(screen.getByRole('option', { name: /Anna Petrova/ })).getByText('Invited')).toBeTruthy()
+  expect(within(screen.getByRole('option', { name: /Mark Ellis/ })).getByText('Maybe invited')).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: /Invited to this meeting/ }))
+  expect(within(screen.getByRole('option', { name: /Zoe Hart/ })).getByText('zoe@example.com')).toBeTruthy()
+})
+
+test('a category with nothing in it says why', async () => {
+  setup({ list: invitedList('Link this recording to an event to see who was invited.') })
+  await userEvent.click(screen.getByRole('button', { name: /Invited to this meeting/ }))
+  expect(screen.getByText('Link this recording to an event to see who was invited.')).toBeTruthy()
 })
 
 test('arrows move the selection, Enter assigns', async () => {

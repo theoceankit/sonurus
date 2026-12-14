@@ -12,7 +12,6 @@ import { toast } from './components/Toast/toast-store'
 // one of the two is removed).
 
 export const NOT_IMPLEMENTED = [
-  'choose-speaker.invited',
   'choose-speaker.recently-added',
   'settings.app-language',
   'settings.call-start-prompts',

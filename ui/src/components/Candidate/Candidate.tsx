@@ -13,15 +13,17 @@ type Common = Omit<ComponentPropsWithRef<'button'>, 'children'> & {
 
 export type CandidateProps = Common & (
   // badge tells apart speakers with the same name; handle, under the name, says who
-  // exactly; time is how long they talk, after usage.
-  | { kind?: 'speaker'; speaker: LabelledSpeaker; handle?: string | null; score?: number; suggested?: boolean; usage?: string; time?: string; badge?: string; selected?: boolean; children?: never; icon?: never }
-  | { kind: 'add'; children: ReactNode; icon?: IconName; speaker?: never; handle?: never; score?: never; suggested?: never; usage?: never; time?: never; badge?: never; selected?: never }
+  // exactly; time is how long they talk, after usage. invited: invited to the meeting,
+  // known by the email or, a hint only, by the name. email: under the name in place of
+  // a handle, for an invitee who is no speaker yet.
+  | { kind?: 'speaker'; speaker: LabelledSpeaker; handle?: string | null; email?: string | null; score?: number; suggested?: boolean; usage?: string; time?: string; badge?: string; invited?: 'email' | 'name'; selected?: boolean; children?: never; icon?: never }
+  | { kind: 'add'; children: ReactNode; icon?: IconName; speaker?: never; handle?: never; email?: never; score?: never; suggested?: never; usage?: never; time?: never; badge?: never; invited?: never; selected?: never }
 )
 
 const percent = (score: number) => `${Math.round(score * 100)}%`
 
 // One answer to who this is: the card lists a few of them, the search all.
-export function Candidate({ kind = 'speaker', speaker, handle, score, suggested, usage, time, badge, selected, active, icon = 'add', children, type = 'button', className, ...props }: CandidateProps) {
+export function Candidate({ kind = 'speaker', speaker, handle, email, score, suggested, usage, time, badge, invited, selected, active, icon = 'add', children, type = 'button', className, ...props }: CandidateProps) {
   const classes = cx(styles.candidate, selected && styles.selected, active && styles.active, className)
   if (kind === 'add') {
     return (
@@ -31,21 +33,28 @@ export function Candidate({ kind = 'speaker', speaker, handle, score, suggested,
       </button>
     )
   }
+  const below = handle ? `@${handle}` : email
+  const badges = (
+    <>
+      {badge && <Badge className={styles.badge}>{badge}</Badge>}
+      {invited && <Badge tone={invited === 'email' ? 'accent' : 'neutral'} className={styles.badge}>{invited === 'email' ? 'Invited' : 'Maybe invited'}</Badge>}
+    </>
+  )
   return (
     <button type={type} className={classes} {...props}>
       <Avatar {...avatarOf(speaker!)} size="small" />
-      {handle ? (
+      {below ? (
         <span className={styles.who}>
           <span className={styles.nameLine}>
             <span className={cx(styles.name, selected && styles.strong)}>{speaker!.name}</span>
-            {badge && <Badge className={styles.badge}>{badge}</Badge>}
+            {badges}
           </span>
-          <span className={styles.handle}>@{handle}</span>
+          <span className={styles.handle}>{below}</span>
         </span>
       ) : (
         <>
           <span className={cx(styles.name, selected && styles.strong)}>{speaker!.name}</span>
-          {badge && <Badge className={styles.badge}>{badge}</Badge>}
+          {badges}
         </>
       )}
       {suggested && <span role="img" aria-label="Suggested" className={styles.mark}><Icon name="sparkle" size={14} /></span>}

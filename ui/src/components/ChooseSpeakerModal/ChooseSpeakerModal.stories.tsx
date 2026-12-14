@@ -20,7 +20,7 @@ const list = (query: string): ChooseSpeakerList => {
   const best = BEST.filter(match).map(withHandle)
   const others = OTHERS.filter(match).map(withHandle)
   return {
-    counts: { all: best.length + others.length, best: best.length, recording: others.length && 2 },
+    counts: { all: best.length + others.length, best: best.length, invited: 0, recording: others.length && 2 },
     sections: [{ title: 'Best voice matches', rows: best }, { title: 'Other speakers', rows: others }].filter(section => section.rows.length),
   }
 }
@@ -37,7 +37,38 @@ export const Default: Story = { args: { initialSelectedId: 'mark' } }
 export const NothingSelected: Story = {}
 export const Searching: Story = { args: { initialQuery: 'Ol', initialSelectedId: 'oliver' } }
 export const NoResults: Story = { args: { initialQuery: 'Zoe' } }
-export const NoSpeakers: Story = { args: { list: () => ({ counts: { all: 0, best: 0, recording: 0 }, sections: [] }) } }
+export const NoSpeakers: Story = { args: { list: () => ({ counts: { all: 0, best: 0, invited: 0, recording: 0 }, sections: [] }) } }
+
+const INVITED: ChooseSpeakerRow[] = [
+  { id: 'anna', name: 'Anna Petrova', handle: 'anna.petrova', colorIndex: 4, usage: '8 recordings', invited: 'email' },
+  { id: 'mark', name: 'Mark Ellis', handle: 'mark.ellis', colorIndex: 0, usage: '8 recordings', invited: 'name' },
+]
+const INVITEES: ChooseSpeakerRow[] = [
+  { id: 'invitee:zoe@example.com', name: 'Zoe Hart', email: 'zoe@example.com', colorIndex: 5 },
+  { id: 'invitee:ghost@example.com', name: 'ghost@example.com', colorIndex: 5 },
+]
+
+const invitedList = (_query: string, category: string): ChooseSpeakerList => ({
+  counts: { all: 13, best: 3, invited: 4, recording: 2 },
+  sections: category === 'invited'
+    ? [{ title: 'Invited speakers', rows: INVITED }, { title: 'Not a speaker yet', rows: INVITEES }]
+    : [{ title: 'Other speakers', rows: INVITED }],
+})
+
+// Invited to this meeting, the category open: who is a speaker already, then who is not.
+export const Invited: Story = { args: { list: invitedList, initialCategory: 'invited' } }
+
+// The recording has no event: the category says how to get one.
+export const InvitedNoEvent: Story = {
+  args: {
+    initialCategory: 'invited',
+    list: (_query, category) => ({
+      counts: { all: 13, best: 3, invited: 0, recording: 2 },
+      sections: category === 'invited' ? [] : [{ title: 'Other speakers', rows: INVITED }],
+      empty: 'Link this recording to an event to see who was invited.',
+    }),
+  },
+}
 export const WithPhotos: Story = {
   args: {
     initialSelectedId: 'mark',

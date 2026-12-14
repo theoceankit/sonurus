@@ -41,3 +41,17 @@ test('a speaker of the Speakers section: a badge after the name, then recordings
   const texts = [...screen.getByRole('button').querySelectorAll('span')].map(span => span.textContent).filter(Boolean)
   expect(texts.slice(-3)).toEqual(['same name', '8 recordings', '41:20'])
 })
+
+test('an invited speaker: Invited after the name, Maybe invited for a name that only matches', () => {
+  const { rerender } = render(<Candidate speaker={MARK} score={0.5} invited="email" />)
+  expect(screen.getByText('Invited')).toBeTruthy()
+  rerender(<Candidate speaker={MARK} score={0.5} invited="name" />)
+  expect(screen.getByText('Maybe invited')).toBeTruthy()
+  expect(screen.queryByText('Invited')).toBeNull()
+})
+
+test('an invitee who is no speaker yet: the email under the name', () => {
+  render(<Candidate speaker={MARK} email="mark@example.com" />)
+  expect(screen.getByText('mark@example.com')).toBeTruthy()
+  expect(screen.queryByText(/^@/)).toBeNull()
+})

@@ -43,6 +43,8 @@ export const Playing: Story = { args: { clip: { ...CLIP, playing: true, progress
 export const NoAudio: Story = { args: { clip: { ...CLIP, disabled: true } } }
 export const NoClip: Story = { args: { clip: null } }
 export const NoCandidates: Story = { args: { candidates: [] } }
+// Invited to the meeting: Mark by the name only, Lena by the email.
+export const Invited: Story = { args: { candidates: CANDIDATES.map((candidate, i) => ({ ...candidate, invited: i === 0 ? 'name' as const : i === 1 ? 'email' as const : undefined })) } }
 export const WithPhotos: Story = { args: { candidates: CANDIDATES.map((candidate, i) => (i === 0 ? { ...candidate, photo: portrait } : candidate)) } }
 export const LongClip: Story = {
   args: {

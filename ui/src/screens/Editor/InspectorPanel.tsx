@@ -11,6 +11,7 @@ import { Collapse } from '../../components/Collapse/Collapse'
 import { Inspector, type InspectorReview } from '../../components/Inspector/Inspector'
 import { Reveal } from '../../components/Reveal/Reveal'
 import { ReviewCard } from '../../components/ReviewCard/ReviewCard'
+import { invitedMarks, inviteesOf, matchInvitees } from './invitees'
 import { SpeakerRow, type SpeakerRowProps } from '../../components/SpeakerRow/SpeakerRow'
 import { TalkTime } from '../../components/TalkTime/TalkTime'
 import { toast } from '../../components/Toast/toast-store'
@@ -151,6 +152,8 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
   const clipState = useClipState(clip)
 
   const rows = useMemo(() => speakerRows(segments, speakers), [segments, speakers])
+  // Who was invited to the event of the recording; the voices keep their order.
+  const invited = useMemo(() => invitedMarks(matchInvitees(inviteesOf(transcript.event), speakers)), [transcript.event, speakers])
   // A possible match stays one until it is confirmed: the backend keeps that.
   const pending = useMemo(() => {
     const matches = Object.keys(candidates).filter(id => candidates[id].possible_match)
@@ -293,6 +296,7 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
                 photo: speakers.find(speaker => speaker.id === candidate.speaker_id)?.photo_url,
                 score: candidate.score,
                 suggested: candidate.suggested,
+                invited: invited.get(candidate.speaker_id),
               }))}
               selectedId={selectedId}
               busy={busy || confirming}
