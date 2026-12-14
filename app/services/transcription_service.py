@@ -4,7 +4,8 @@ import whisperx
 import torch
 from pathlib import Path
 
-from app.config import MODELS_DIR, WHISPER_MODEL, WHISPER_BATCH_SIZE, WHISPER_COMPUTE_TYPE_CUDA, WHISPER_COMPUTE_TYPE_CPU
+import app.config as config
+from app.config import MODELS_DIR, WHISPER_MODEL, WHISPER_BATCH_SIZE, WHISPER_COMPUTE_TYPE_CPU
 from app.diarization_model import diarization_model_dir
 # The two errors are imported from here by the queue and the pipeline child.
 from app.services.model_service import (  # noqa: F401
@@ -29,7 +30,7 @@ class TranscriptionService:
             return
 
         log.info(f"Loading WhisperX model (device={device})...")
-        compute_type = WHISPER_COMPUTE_TYPE_CUDA if device == "cuda" else WHISPER_COMPUTE_TYPE_CPU
+        compute_type = config.WHISPER_COMPUTE_TYPE_CUDA if device == "cuda" else WHISPER_COMPUTE_TYPE_CPU
         try:
             self.model = whisperx.load_model(
                 model_name,

@@ -1,5 +1,5 @@
 import os
-import torch
+import threading
 from pathlib import Path
 
 # Reduces CUDA memory fragmentation — must be set before any CUDA allocation.
@@ -35,23 +35,10 @@ MIC_WATCH = os.environ.get("SONORUS_MIC_WATCH", "1") != "0"
 # EOF, i.e. when the app is gone (app/lifeline.py). Unset when started by hand.
 LIFELINE = os.environ.get("SONORUS_LIFELINE")
 
-# Device
-DEVICE: str = "cuda" if torch.cuda.is_available() else "cpu"
-
 # TranscriptionService
 WHISPER_MODEL = "large-v3"
 WHISPER_BATCH_SIZE = 2  # lower batch = less activation memory during transcription
 WHISPER_COMPUTE_TYPE_CPU = "int8"
-
-# int8_float16 requires Turing (CC >= 7.5); fall back to float16 on older GPUs
-WHISPER_COMPUTE_TYPE_CUDA = "int8_float16"
-if DEVICE == "cuda":
-    try:
-        _cc = torch.cuda.get_device_capability()
-        if _cc < (7, 5):
-            WHISPER_COMPUTE_TYPE_CUDA = "float16"
-    except Exception:
-        pass
 
 # Language auto-detection (app/services/language_detection.py): windows of
 # speech found by VAD; more windows only when the first one is not confident.
@@ -96,3 +83,45 @@ POSSIBLE_MATCH_CEILING = 0.7
 
 # Database
 DB_PATH = os.getenv("DB_PATH", str(DATA_DIR / "speaker_memory.db"))
+
+
+# Device: "cuda" when PyTorch can use a GPU, else "cpu". DEVICE and
+# WHISPER_COMPUTE_TYPE_CUDA are worked out on first read (module __getattr__),
+# not at import: importing torch takes most of a second, and the API process
+# would otherwise load it as it starts (docs/environment/configuration.md).
+# The backend reads DEVICE in the background soon after it starts
+# (app/api/main.py), so Settings → GPU does not wait for it.
+def _device() -> str:
+    import torch
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def _whisper_compute_type_cuda() -> str:
+    # int8_float16 requires Turing (CC >= 7.5); fall back to float16 on older GPUs
+    if __getattr__("DEVICE") == "cuda":
+        try:
+            import torch
+            if torch.cuda.get_device_capability() < (7, 5):
+                return "float16"
+        except Exception:
+            pass
+    return "int8_float16"
+
+
+# Name → the function that works it out, looked up when read.
+_LAZY = {"DEVICE": "_device", "WHISPER_COMPUTE_TYPE_CUDA": "_whisper_compute_type_cuda"}
+# Reentrant: WHISPER_COMPUTE_TYPE_CUDA reads DEVICE.
+_lazy_lock = threading.RLock()
+
+
+def __getattr__(name: str):
+    work_out = _LAZY.get(name)
+    if work_out is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    # One thread works it out; another reading meanwhile waits for it. Once
+    # set, the module attribute answers without coming here again (and a
+    # test's monkeypatch.setattr replaces it as any other).
+    with _lazy_lock:
+        if name not in globals():
+            globals()[name] = globals()[work_out]()
+    return globals()[name]

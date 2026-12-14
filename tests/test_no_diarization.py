@@ -138,8 +138,8 @@ def test_require_job_models_skips_only_the_diarization_model():
 # ── The pipeline ─────────────────────────────────────────────────────────────
 
 def test_the_controller_is_made_without_the_embedding_model(tmp_path):
-    with patch.object(service_factory, "TranscriptionService"), \
-         patch.object(service_factory, "EmbeddingService") as embedding:
+    with patch("app.services.transcription_service.TranscriptionService"), \
+         patch("app.services.embedding_service.EmbeddingService") as embedding:
         controller, _ = service_factory.create_controller(db_path=str(tmp_path / "m.db"), diarize=False)
     embedding.assert_not_called()
     assert controller.embedding_service is None

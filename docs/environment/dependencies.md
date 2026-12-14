@@ -59,7 +59,7 @@ The same attribution is on the [Third-party components](../third-party-component
 |---|---|---|
 | `numpy` | 2.4.4 | Embedding operations, audio arrays |
 | `scipy` | 1.17.1 | Supporting computations |
-| `scikit-learn` | 1.8.0 | Cosine similarity for speaker matching |
+| `scikit-learn` | 1.8.0 | Clustering in PyAnnote's diarization (the app compares voices in NumPy) |
 
 ### PyAnnote Ecosystem
 

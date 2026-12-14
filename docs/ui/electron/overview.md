@@ -125,7 +125,7 @@ The page waits for the signal rather than for port 8000 itself: a backend that a
    `SONORUS_DATA_DIR`, `SONORUS_VERSION`, `SONORUS_LIFELINE=stdin` (see [How the backend ends](#how-the-backend-ends)), and without `LOG_FILE`, even one inherited from the
    environment: its log reaches `sonorus.log` through its stderr (see [The app log](#the-app-log)); packaged
    builds also put the bundled `ffmpeg` first on `PATH`.
-3. `waitForReady()` — polls `/health` up to 60s and logs `[backend] ready in N ms`; the window, open since the start, then loads its data ([Starting the app](#starting-the-app)).
+3. `waitForReady()` — polls `/health` every 50 ms (`READY_POLL_MS`) up to 60s and logs `[backend] ready in N ms`; the window, open since the start, then loads its data ([Starting the app](#starting-the-app)).
 4. `stopBackend()` — on `will-quit`, stops the backend this app started and waits until it has ended (see below).
 
 ### How the backend ends

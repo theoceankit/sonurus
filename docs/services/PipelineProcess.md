@@ -64,6 +64,17 @@ A signal sent to every process (session logout, system shutdown) still reaches t
 
 ML modules are imported inside the worker, not at module level: the spawned child imports this module first, and warnings are silenced before those libraries load and again after (Lightning resets its logger levels on import).
 
+### The API process loads no ML libraries
+
+Only the child needs PyTorch, torchaudio, WhisperX, PyAnnote (with Lightning and Transformers) and scikit-learn. Imported by the API process they took about 3.5 of the 4 s `app.api.main` took to import, and the window waited for them. So the API process starts without them:
+
+- `app.config` works out `DEVICE` on first read ([Configuration → The device](../environment/configuration.md#the-device)).
+- `create_controller()` (`app/services/service_factory.py`) imports `TranscriptionService` and `EmbeddingService` when it is called, in the child; `TranscriptionController` names them for types only, so `build_transcript()` runs in the API process without them.
+- Voices are compared with `cosine_similarity()` of `app/services/voice_vector.py`, in NumPy; it gives what scikit-learn's did, a zero vector included.
+- The MCP SDK loads only while MCP is switched on ([MCP → Lifespan](../api/mcp.md#lifespan)).
+
+`tests/test_startup_imports.py` starts the app in a fresh process and fails when any of these libraries is loaded after `GET /health`. In CI, where they are not installed, the same mistake shows as an import error.
+
 ---
 
 ## Tests

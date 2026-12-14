@@ -18,7 +18,7 @@ How Sonorus is put together: the parts it is built from, the processes that run,
 | [WhisperX](https://github.com/m-bain/whisperX) | Speech recognition and word timestamp alignment |
 | [PyAnnote](https://github.com/pyannote/pyannote-audio) | Diarization and speaker embeddings |
 | PyTorch | Model inference, on CUDA or the CPU |
-| NumPy / scikit-learn | Embedding operations, cosine similarity |
+| NumPy | Embedding operations, cosine similarity |
 | SQLite | Transcripts, notes, the search index, speaker memory and the transcription queue, in one file ([Database schema](../data-models.md#database-schema)) |
 
 ---

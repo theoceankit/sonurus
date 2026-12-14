@@ -110,8 +110,8 @@ def test_analyse_segments_gives_what_analyse_gives():
 
 
 def test_the_controller_for_identifying_speakers_loads_no_whisper(tmp_path):
-    with patch.object(service_factory, "TranscriptionService") as transcription, \
-         patch.object(service_factory, "EmbeddingService"):
+    with patch("app.services.transcription_service.TranscriptionService") as transcription, \
+         patch("app.services.embedding_service.EmbeddingService"):
         service_factory.create_controller(db_path=str(tmp_path / "m.db"), whisper_model=None)
     assert transcription.call_args.kwargs["model_name"] is None
 

@@ -1,5 +1,6 @@
 import os
 import sys
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -20,7 +21,7 @@ from app.api.dependencies import (
 )
 from app.db.migrations import SchemaRefused, ensure_schema
 from app.lifeline import watch_lifeline
-from app.mcp.server import McpEndpoint, build_server
+from app.mcp.endpoint import McpEndpoint
 from app.services.app_settings import MCP_ENABLED
 from app.services.audio_store import remove_orphan_imports, remove_orphan_levels
 from app.services.commit_service import CommitService
@@ -49,6 +50,25 @@ def open_database() -> None:
         raise
 
 
+# How long after start-up the backend works out config.DEVICE (importing torch,
+# under a second) in the background: by then the window has its first data, and
+# Settings → GPU, which reads it, does not wait for torch.
+DEVICE_WARMUP_DELAY_S = 2.0
+
+
+def warm_up_device(delay_s: float = DEVICE_WARMUP_DELAY_S) -> threading.Timer:
+    def read():
+        try:
+            config.DEVICE
+        except Exception as exc:  # the first real reader reports it again
+            log.warning(f"Finding the device failed: {exc}")
+    timer = threading.Timer(delay_s, read)
+    timer.daemon = True
+    timer.name = "device-warmup"
+    timer.start()
+    return timer
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     open_database()
@@ -74,8 +94,10 @@ async def lifespan(app: FastAPI):
         mic_activity.start()
     if config.LIFELINE == "stdin":
         watch_lifeline(sys.stdin.buffer)
+    device_warmup = warm_up_device()
     async with mcp_endpoint.running():
         yield
+    device_warmup.cancel()
     mic_activity.stop()
     # A recording still running when the backend goes down is not saved: its
     # capture processes and temp files are let go.
@@ -111,11 +133,14 @@ def _resolve(dependency):
     return app.dependency_overrides.get(dependency, dependency)()
 
 
-# /mcp: not a REST route (not in the OpenAPI schema); see app/mcp/server.py.
-mcp_endpoint = McpEndpoint(
-    build_server(storage=lambda: _resolve(get_storage_service), memory=lambda: _resolve(get_memory_service)),
-    enabled=lambda: _resolve(get_app_settings).get_bool(MCP_ENABLED),
-)
+def _build_mcp_server():
+    # Only once MCP is switched on: the SDK takes a few hundred ms to import.
+    from app.mcp.server import build_server
+    return build_server(storage=lambda: _resolve(get_storage_service), memory=lambda: _resolve(get_memory_service))
+
+
+# /mcp: not a REST route (not in the OpenAPI schema); see app/mcp/endpoint.py.
+mcp_endpoint = McpEndpoint(_build_mcp_server, enabled=lambda: _resolve(get_app_settings).get_bool(MCP_ENABLED))
 app.router.routes.append(Route("/mcp", endpoint=mcp_endpoint))
 
 app.include_router(transcription.router)
