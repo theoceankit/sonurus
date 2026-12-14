@@ -49,3 +49,10 @@ test('Change event and Unlink', () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Unlink' }))
   expect(onUnlink).toHaveBeenCalledOnce()
 })
+
+test('the buttons stand at the right, Change event last', () => {
+  const { dialog } = shown()
+  const buttons = within(dialog).getAllByRole('button')
+  expect(buttons.map(button => button.textContent)).toEqual(['Unlink', 'Change event'])
+  expect(buttons[0].parentElement!.style.justifyContent).toBe('flex-end')
+})

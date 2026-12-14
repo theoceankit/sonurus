@@ -68,9 +68,9 @@ export function EventPopover({ event, open, onOpenChange, children, onChangeEven
                 </ul>
               </People>
             )}
-            <Inline gap={1}>
-              <Button size="small" onClick={onChangeEvent}>Change event</Button>
+            <Inline gap={1} justify="end">
               <Button variant="ghost" size="small" onClick={onUnlink}>Unlink</Button>
+              <Button size="small" onClick={onChangeEvent}>Change event</Button>
             </Inline>
           </Stack>
         </Popover.Content>
