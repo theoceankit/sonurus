@@ -1,17 +1,16 @@
 """GPU acceleration: status, the optional CUDA download, its removal and the
 restart request the app makes before restarting the backend on the change.
 See app/services/gpu_pack.py."""
-import asyncio
-import queue as _queue
 import threading
 import uuid
 from asyncio import CancelledError
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket
 from fastapi.responses import JSONResponse
 
 import app.config as config
 from app.api.dependencies import get_app_settings, get_gpu_pack, get_live_recording_service, get_transcription_queue
+from app.api.download_events import DownloadJobs, stream
 from app.api.schemas import GpuDeviceChoice, GpuStatus
 from app.api.routers import models
 from app.logger import get_logger
@@ -24,12 +23,12 @@ router = APIRouter(tags=["gpu"])
 
 _HEARTBEAT_INTERVAL = 15  # seconds between heartbeats when no progress arrives
 
-# The one download that may run: {"id", "events": Queue, "cancel": Event}.
+# The one download that may run: {"id", "events": DownloadEvents, "cancel": Event}.
 _lock = threading.Lock()
 _job: dict | None = None
-# job_id → its event queue, until the final event is read over the WebSocket
-# (a fast download may finish before the client connects).
-_events: dict[str, _queue.Queue] = {}
+# job_id → its events; those of a finished download stay for the last 16, so a
+# client that connects after a fast end still gets how it ended.
+_jobs = DownloadJobs()
 
 
 def _running_torch() -> str | None:
@@ -77,9 +76,9 @@ async def start_download(pack: GpuPack = Depends(get_gpu_pack)):
         state = pack.state(running_torch=_running_torch(), device=config.DEVICE)["state"]
         if state in ("active", "pending_restart"):
             return JSONResponse({"detail": "installed"}, status_code=409)
-        job = {"id": str(uuid.uuid4()), "events": _queue.Queue(), "cancel": threading.Event()}
+        job_id = str(uuid.uuid4())
+        job = {"id": job_id, "events": _jobs.start(job_id), "cancel": threading.Event()}
         _job = job
-        _events[job["id"]] = job["events"]
 
     def run():
         global _job
@@ -99,6 +98,7 @@ async def start_download(pack: GpuPack = Depends(get_gpu_pack)):
         with _lock:
             _job = None
         job["events"].put(final)
+        _jobs.finish(job["id"])
 
     threading.Thread(target=run, name="gpu-download", daemon=True).start()
     return {"job_id": job["id"]}
@@ -116,25 +116,7 @@ def cancel_download(job_id: str):
 
 @router.websocket("/ws/gpu/{job_id}")
 async def ws_download_progress(websocket: WebSocket, job_id: str):
-    await websocket.accept()
-    events = _events.get(job_id)
-    if events is None:
-        await websocket.send_json({"type": "error", "message": "Unknown job"})
-        await websocket.close()
-        return
-    try:
-        while True:
-            try:
-                event = await asyncio.to_thread(events.get, timeout=_HEARTBEAT_INTERVAL)
-            except _queue.Empty:
-                await websocket.send_json({"type": "heartbeat"})
-                continue
-            await websocket.send_json(event)
-            if event["type"] in ("done", "error", "cancelled"):
-                _events.pop(job_id, None)
-                break
-    except WebSocketDisconnect:
-        pass
+    await stream(websocket, _jobs.get(job_id), _HEARTBEAT_INTERVAL)
 
 
 @router.delete("/gpu/pack")
