@@ -36,7 +36,7 @@ export function RecordingRow({ title, speakers = [], isNew, event, current, sele
       {title}
       {event && (
         <Tooltip text={event}>
-          <span role="img" aria-label={`Event: ${event}`} className={styles.event}><Icon name="calendar-event" size={12} /></span>
+          <span role="img" aria-label={`Event: ${event}`} className={styles.event}><Icon name="calendar" size={12} /></span>
         </Tooltip>
       )}
       {speakers.length > 0 && <AvatarStack speakers={speakers.slice(0, MAX_AVATARS)} size="small" className={styles.speakers} />}

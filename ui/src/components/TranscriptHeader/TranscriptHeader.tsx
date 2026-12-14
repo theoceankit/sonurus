@@ -93,7 +93,7 @@ function EventButton({ event, onLinkEvent, onChangeEvent, onUnlinkEvent }: Pick<
       <EventPopover event={event} open={open} onOpenChange={setOpen} onChangeEvent={then(onChangeEvent)} onUnlink={then(onUnlinkEvent)}>
         <Popover.Trigger asChild>
           <button type="button" className={styles.event} aria-label={`Event: ${event.title}`}>
-            <Icon name="calendar-event" />
+            <Icon name="calendar" />
             <span className={styles.eventTitle}>{event.title}</span>
           </button>
         </Popover.Trigger>
