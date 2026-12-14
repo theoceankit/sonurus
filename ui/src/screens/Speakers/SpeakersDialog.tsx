@@ -28,6 +28,7 @@ import { DeleteSpeakerDialog } from './DeleteSpeakerDialog'
 import { DiscardChangesDialog } from './DiscardChangesDialog'
 import { MergeSpeakerDialog } from './MergeSpeakerDialog'
 import { handleProblem, isHandleRefusal } from './handles'
+import { emailProblem, isEmailRefusal } from './emails'
 import { SpeakerCard } from './SpeakerCard'
 import {
   categoryCounts, deleteBlockReason, draftChanges, draftDirty, duplicateNameIds, filterSpeakers, inCategory, speakerAfter, speakerDisplayName,
@@ -132,6 +133,7 @@ export function SpeakersDialog({
   const [edited, setEdited] = useState<SpeakerDraft | null>(null)
   const [saveError, setSaveError] = useState<string>()
   const [handleError, setHandleError] = useState<string>()
+  const [emailError, setEmailError] = useState<string>()
   const { mutateAsync: update, isPending: saving } = useUpdateSpeaker()
   // Where to go once the edits are discarded.
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null)
@@ -154,11 +156,14 @@ export function SpeakersDialog({
   const changes = current && draft ? draftChanges(draft, current) : null
   // A handle that is not one, or is another speaker's, is not sent.
   const handleIssue = current && draft?.handle ? handleProblem(draft.handle, rows.filter(speaker => speaker.id !== current.id)) : undefined
+  // Nor is an email typed that is not one, or another speaker's.
+  const emailIssue = current && draft?.email.trim() ? emailProblem(draft.email, rows.filter(speaker => speaker.id !== current.id)) : undefined
 
   const revert = () => {
     setEdited(null)
     setSaveError(undefined)
     setHandleError(undefined)
+    setEmailError(undefined)
   }
   // Leaving a card with edits asks first; without them it just goes.
   const leave = (go: () => void) => {
@@ -166,7 +171,7 @@ export function SpeakersDialog({
     setLeaving({ go })
   }
   const save = async () => {
-    if (!current || !changes || handleIssue || saving) return
+    if (!current || !changes || handleIssue || emailIssue || saving) return
     try {
       // Resolves once the speakers are read again, so the card shows what was saved.
       await update({ speakerId: current.id, update: changes })
@@ -174,6 +179,7 @@ export function SpeakersDialog({
     } catch (error) {
       const text = (error as Error).message
       if (isHandleRefusal(error)) setHandleError(text)
+      else if (isEmailRefusal(error)) setEmailError(text)
       else if (changes.name) setSaveError(text)
       else toast({ message: `Could not save: ${text}`, type: 'error' })
     }
@@ -283,10 +289,12 @@ export function SpeakersDialog({
                 saving={saving}
                 saveError={saveError}
                 handleError={handleError}
+                emailError={emailError}
                 onDraftChange={next => {
                   setEdited(next)
                   setSaveError(undefined)
                   setHandleError(undefined)
+                  setEmailError(undefined)
                 }}
                 onSave={() => void save()}
                 onRevert={revert}
@@ -318,7 +326,7 @@ export function SpeakersDialog({
             setCreating({})
           })}>New speaker</Button>}
           cancel={current ? { children: 'Cancel', disabled: !dirty || saving, onClick: revert } : null}
-          confirm={current ? { children: 'Save', disabled: !changes || !!handleIssue, loading: saving, onClick: () => void save() } : undefined}
+          confirm={current ? { children: 'Save', disabled: !changes || !!handleIssue || !!emailIssue, loading: saving, onClick: () => void save() } : undefined}
         />
       </Modal>
       {asking.value && (

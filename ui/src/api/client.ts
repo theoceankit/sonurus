@@ -20,8 +20,9 @@ export class ApiError extends Error {
 }
 
 // An existing speaker, or a new one by name. A new speaker without a handle gets the
-// one the backend makes from the name.
-export type SpeakerTarget = { id: string } | { name: string; colorIndex?: number; handle?: string }
+// one the backend makes from the name. email: an address the speaker gets too, such as
+// an invitee's of the recording's event.
+export type SpeakerTarget = { id: string; email?: string } | { name: string; colorIndex?: number; handle?: string; email?: string }
 
 // The segments that get a speaker, all or none.
 export type SpeakerAssignment = { transcriptId: number; segmentStarts: readonly number[]; target: SpeakerTarget }
@@ -29,7 +30,8 @@ export type SpeakerAssignment = { transcriptId: number; segmentStarts: readonly 
 // Puts segments back under the speaker they had before an assignment. A reassign
 // the other way would also take the segments the new speaker had before it.
 // createdSpeakerId: the assignment made this speaker, and with nothing left they go.
-export type SpeakerUndo = { transcriptId: number; segmentStarts: readonly number[]; speakerId: string; createdSpeakerId?: string }
+// addedEmail: the address the assignment gave, taken back.
+export type SpeakerUndo = { transcriptId: number; segmentStarts: readonly number[]; speakerId: string; createdSpeakerId?: string; addedEmail?: string }
 
 // A file for the transcription queue. A null model or language is the backend's own:
 // its default model, and the language detected from the audio. No title is the file name.
@@ -86,7 +88,8 @@ export interface ApiClient {
   // Plain text; null or blank clears it.
   setHighlightComment(transcriptId: number, highlightId: number, comment: string | null): Promise<void>
   deleteHighlight(transcriptId: number, highlightId: number): Promise<void>
-  assignSpeaker(assignment: SpeakerAssignment): Promise<{ speakerId: string }>
+  // emailAdded: the target's email was given to the speaker now.
+  assignSpeaker(assignment: SpeakerAssignment): Promise<{ speakerId: string; emailAdded: boolean }>
   undoSpeakerAssignment(undo: SpeakerUndo): Promise<void>
   // Each speaker with no name, and each possible match: a speaker recognized with a
   // low similarity, to confirm.

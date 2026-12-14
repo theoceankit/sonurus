@@ -22,6 +22,7 @@ import { SAMPLE_MAX_SECONDS, useSampleState, type SamplePlayback } from '../../m
 import { formatDuration } from '../../media/timeline'
 import { speakerColor, type SpeakerColor } from '../../styles/speaker-colors'
 import { hasSpeakerNamed } from '../Editor/new-speaker'
+import { EMAIL_RULE, emailProblem, normalizeEmail } from './emails'
 import { handleProblem, typedHandle } from './handles'
 import { formatLastSeen, speakerUsage, type SpeakerDraft } from './speakers'
 import styles from './SpeakersDialog.module.css'
@@ -42,6 +43,8 @@ interface SpeakerCardProps {
   saveError?: string
   // Why the last Save of a handle was refused.
   handleError?: string
+  // Why the last Save of the emails was refused.
+  emailError?: string
   onDraftChange: (draft: SpeakerDraft) => void
   onSave: () => void
   onRevert: () => void
@@ -129,6 +132,64 @@ function HandleField({ speaker, others, draft, saving, handleError, onDraftChang
         }
       }}
     />
+  )
+}
+
+type EmailFieldProps = Pick<SpeakerCardProps, 'speaker' | 'others' | 'draft' | 'saving' | 'emailError' | 'onDraftChange' | 'onSave'>
+
+// The speaker's emails, each with a button to remove it, and a field to add one: Enter
+// adds what was typed to the card, Save keeps the list, what is typed and not added too.
+// An address of another speaker is said at once, one that is not an address on Enter.
+function EmailField({ speaker, others, draft, saving, emailError, onDraftChange, onSave }: EmailFieldProps) {
+  const [tried, setTried] = useState(false)
+  const named = Boolean(draft.name.trim() || speaker.name)
+  const emails = draft.emails ?? speaker.emails
+  const typed = normalizeEmail(draft.email)
+  const problem = typed ? emailProblem(typed, others) : undefined
+  const shown = problem && (tried || problem !== EMAIL_RULE) ? problem : undefined
+  return (
+    <Stack gap={1}>
+      <TextField
+        label="Email"
+        placeholder={named ? 'Add an email' : undefined}
+        value={draft.email}
+        readOnly={saving || !named}
+        helper={named ? undefined : 'Add a name first: an email belongs to a named speaker.'}
+        error={emailError ?? shown}
+        spellCheck={false}
+        autoCapitalize="off"
+        onChange={event => {
+          setTried(false)
+          onDraftChange({ ...draft, email: event.target.value })
+        }}
+        onKeyDown={event => {
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          if (!typed) return onSave()
+          setTried(true)
+          if (problem) return
+          onDraftChange({ ...draft, emails: emails.includes(typed) ? emails : [...emails, typed].sort(), email: '' })
+        }}
+      />
+      {emails.length > 0 && (
+        <ul aria-label="Emails" className={styles.emails}>
+          {emails.map(email => (
+            <li key={email}>
+              <Inline gap={1}>
+                <span className={styles.email}>{email}</span>
+                <IconButton
+                  icon="close"
+                  size="xs"
+                  label={`Remove ${email}`}
+                  disabled={saving}
+                  onClick={() => onDraftChange({ ...draft, emails: emails.filter(other => other !== email) })}
+                />
+              </Inline>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Stack>
   )
 }
 
@@ -249,7 +310,7 @@ function AvatarDialog({ speaker, open, initialFile, onClose, onExited }: AvatarD
 }
 
 // One speaker, in place of the list: who they are, how they sound and where they talk.
-export function SpeakerCard({ speaker, others, sample, draft, dirty, saving, saveError, handleError, onDraftChange, onSave, onRevert, deleteBlocked, onBack, onOpenRecording, onDelete, onMerge, cancelEdit }: SpeakerCardProps) {
+export function SpeakerCard({ speaker, others, sample, draft, dirty, saving, saveError, handleError, emailError, onDraftChange, onSave, onRevert, deleteBlocked, onBack, onOpenRecording, onDelete, onMerge, cancelEdit }: SpeakerCardProps) {
   const [area, setArea] = useState<HTMLElement | null>(null)
   const usage = speakerUsage(speaker)
   const named = Boolean(speaker.name)
@@ -288,6 +349,7 @@ export function SpeakerCard({ speaker, others, sample, draft, dirty, saving, sav
           <Stack gap={3} className={styles.fields}>
             <NameField speaker={speaker} others={others} draft={draft} dirty={dirty} saving={saving} saveError={saveError} onDraftChange={onDraftChange} onSave={onSave} onRevert={onRevert} cancelEdit={cancelEdit} />
             <HandleField speaker={speaker} others={others} draft={draft} saving={saving} handleError={handleError} onDraftChange={onDraftChange} onSave={onSave} />
+            <EmailField speaker={speaker} others={others} draft={draft} saving={saving} emailError={emailError} onDraftChange={onDraftChange} onSave={onSave} />
           </Stack>
         </Inline>
         {!named && <p className={styles.hint}>Speakers without a name are grey. Add a name to choose a colour and a photo.</p>}

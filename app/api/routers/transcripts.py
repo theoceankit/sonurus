@@ -17,7 +17,7 @@ from app.api.dependencies import get_event_link_service, get_memory_service, get
 from app.api.required_models import job_language, require_models
 from app.config import WHISPER_MODEL
 from app.services.transcription_queue import TranscriptBusy, TranscriptionQueue
-from app.api.routers.speakers import HANDLE_ERRORS, handle_refusal
+from app.api.routers.speakers import EMAIL_ERRORS, HANDLE_ERRORS, email_refusal, handle_refusal
 from app.models.segment import UNASSIGNED
 from app.api.refusals import Refusal
 from app.api.schemas import (
@@ -563,16 +563,33 @@ def assign_speaker(
         raise HTTPException(status_code=404, detail="Segment not found")
     if body.speaker_id is not None:
         _check_known_speaker(memory, body.speaker_id)
+    email = None
+    if body.speaker_email is not None:
+        # Checked before anything changes: a new speaker has no id yet, so any owner is another.
+        try:
+            [email] = memory.check_emails(body.speaker_id or "", [body.speaker_email],
+                                          named=True if body.speaker_id is None else None)
+        except EMAIL_ERRORS as exc:
+            raise email_refusal(exc, memory)
+    if body.speaker_id is not None:
         to_spk_id = body.speaker_id
     else:
         to_spk_id = _create_speaker(memory, body.speaker_name, body.color_index, body.speaker_handle)
+    email_added = False
+    if email is not None:
+        try:
+            email_added = memory.add_email(to_spk_id, email)
+        except EMAIL_ERRORS as exc:  # taken meanwhile: a speaker just made for it goes again
+            if body.speaker_id is None:
+                memory.remove_speaker(to_spk_id)
+            raise email_refusal(exc, memory)
     segments = [by_start[start] for start in body.segment_starts]
     storage.set_segments_speaker(transcript_id, [(seg.start, seg.end) for seg in segments], to_spk_id)
     commit_svc = CommitService(memory, storage)
     commit_svc.commit_speaker(to_spk_id)
     for from_spk_id in {effective_speaker(seg) for seg in segments} - {to_spk_id}:
         commit_svc.release_speaker(from_spk_id, transcript_id)
-    return SpeakerAssignmentResponse(speaker_id=to_spk_id)
+    return SpeakerAssignmentResponse(speaker_id=to_spk_id, email_added=email_added)
 
 
 @router.post("/{transcript_id}/speaker-assignments/undo", status_code=204, responses={409: {"model": RefusalResponse}})
@@ -597,13 +614,19 @@ def undo_speaker_assignment(
     _refuse_if_busy(queue, transcript_id)
     starts = set(body.segment_starts)
     segments = [seg for seg in t.segments if seg.start in starts]
+    holders = {effective_speaker(seg) for seg in segments}
     CommitService(memory, storage).undo_assignment(
         transcript_id,
         [(seg.start, seg.end) for seg in segments],
         body.speaker_id,
-        {effective_speaker(seg) for seg in segments},
+        holders,
         body.created_speaker_id,
     )
+    # The address the assignment gave goes back too, only from whoever got the segments.
+    if body.added_email is not None:
+        owner = memory.speaker_by_email(body.added_email)
+        if owner is not None and owner in holders - {body.speaker_id}:
+            memory.remove_email(owner, body.added_email)
 
 
 @router.patch("/{transcript_id}/segments/{start}/text", status_code=204, responses=_BUSY)

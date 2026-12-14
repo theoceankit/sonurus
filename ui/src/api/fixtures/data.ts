@@ -4,8 +4,8 @@ import type {
 import { baseHandle } from './handles'
 
 // The data of the Editor boards. It has the shape the API has: what the boards
-// show and the API does not know (pinned recordings, folders, chapters, notes,
-// invitees) is not here.
+// show and the API does not know (pinned recordings, folders, chapters, notes)
+// is not here.
 
 export const SPEAKER_IDS = {
   anna: '0b1a6c52-4f0e-4a39-9d57-3c1e8a7f1001',
@@ -38,6 +38,7 @@ export const speaker = (id: string, name: string | null, colorIndex: number, tra
   handle,
   handle_manual: false,
   photo: null,
+  emails: [],
   color_index: colorIndex,
   transcripts,
   segments: transcripts * 12,
@@ -54,7 +55,7 @@ export const SPEAKERS: Speaker[] = [
   speaker(ines, 'Ines Costa', 1, 2),
   speaker(jonas, 'Jonas Weber', 2, 1),
   speaker(kate, 'Kate Reyes', 1, 1),
-  speaker(lena, 'Lena Kovacs', 3, 11),
+  { ...speaker(lena, 'Lena Kovacs', 3, 11), emails: ['lena.kovacs@example.com'] },
   speaker(mark, 'Mark Ellis', 0, 8),
   speaker(olga, 'Olga Larsen', 2, 1),
   speaker(oliver, 'Oliver Grant', 2, 5),

@@ -3,7 +3,7 @@ import { ApiError } from '../api/client'
 import type { SearchRecording, SearchResponse, Speaker } from '../api/types'
 import { dateRange, filterSpeakers, hitKey, moveActive, panelRecording, panelState, suggestionsOf, type SearchStatus } from './search-state'
 
-const ANNA: Speaker = { id: 'anna', name: 'Anna Petrova', handle: 'anna', handle_manual: false, color_index: 4, photo: null, photo_url: null, segments: 3, transcripts: 1, duration_sec: 30, last_seen: '' }
+const ANNA: Speaker = { id: 'anna', name: 'Anna Petrova', handle: 'anna', handle_manual: false, color_index: 4, photo: null, photo_url: null, emails: [], segments: 3, transcripts: 1, duration_sec: 30, last_seen: '' }
 const NONAME: Speaker = { ...ANNA, id: 'noname', name: null, handle: null }
 
 const segment = { start: 72.4, end: 75, speaker_id: 'anna', speaker_name: 'Anna Petrova', speaker_handle: 'anna', unassigned: false, block: null }

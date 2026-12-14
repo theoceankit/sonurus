@@ -47,6 +47,38 @@ class PhotoNeedsName(ValueError):
     """Only a speaker with a name has a photo."""
 
 
+class InvalidEmail(ValueError):
+    """Not an email address: see normalize_email()."""
+
+
+class EmailNeedsName(ValueError):
+    """Only a speaker with a name has an email address."""
+
+
+class EmailTaken(ValueError):
+    """Another speaker has this email address (case ignored)."""
+
+    def __init__(self, email: str, owner_id: str):
+        super().__init__(f"{email} is taken")
+        self.email = email
+        self.owner_id = owner_id
+
+
+EMAIL_MAX_LENGTH = 254
+
+
+def normalize_email(text: str) -> str:
+    """The address as stored: trimmed and lower case. Raises InvalidEmail unless
+    it has one @ with something on both sides, no white space, and fits in 254
+    characters. No more than that: the address only has to match an invitee's."""
+    email = (text or "").strip().lower()
+    local, at, domain = email.partition("@")
+    if (not at or not local or not domain or "@" in domain or len(email) > EMAIL_MAX_LENGTH
+            or any(ch.isspace() for ch in email)):
+        raise InvalidEmail(f"{email} is not an email address" if email else "The email address is empty")
+    return email
+
+
 class HandleTaken(ValueError):
     """Another speaker has this handle (case ignored)."""
 
@@ -322,6 +354,7 @@ class SpeakerRepository:
             conn.execute("DELETE FROM speaker_names WHERE speaker_id = ?", (spk_id,))
             conn.execute("DELETE FROM speaker_embeddings WHERE id = ?", (spk_id,))
             conn.execute("DELETE FROM speaker_meta WHERE speaker_id = ?", (spk_id,))
+            conn.execute("DELETE FROM speaker_emails WHERE speaker_id = ?", (spk_id,))
         return row[0] if row else None
 
     def remove_embedding(self, spk_id: str):
@@ -337,7 +370,54 @@ class SpeakerRepository:
             conn.execute("DELETE FROM speaker_names")
             conn.execute("DELETE FROM speaker_embeddings")
             conn.execute("DELETE FROM speaker_meta")
+            conn.execute("DELETE FROM speaker_emails")
         return len(ids)
+
+    def load_emails(self) -> dict[str, list[str]]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT speaker_id, email FROM speaker_emails ORDER BY email").fetchall()
+        emails: dict[str, list[str]] = {}
+        for spk_id, email in rows:
+            emails.setdefault(spk_id, []).append(email)
+        return emails
+
+    def email_owner(self, email: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT speaker_id FROM speaker_emails WHERE email = ?", (email,)).fetchone()
+        return row[0] if row else None
+
+    def write_emails(self, spk_id: str, emails: list[str]):
+        """Replace the speaker's addresses, all or none: one taken by another
+        speaker raises EmailTaken and nothing changes."""
+        with self._connect() as conn:
+            for email in emails:
+                row = conn.execute(
+                    "SELECT speaker_id FROM speaker_emails WHERE email = ? AND speaker_id != ?", (email, spk_id),
+                ).fetchone()
+                if row:
+                    raise EmailTaken(email, row[0])
+            conn.execute("DELETE FROM speaker_emails WHERE speaker_id = ?", (spk_id,))
+            conn.executemany(
+                "INSERT INTO speaker_emails (email, speaker_id) VALUES (?, ?)", [(e, spk_id) for e in emails],
+            )
+
+    def add_email(self, spk_id: str, email: str) -> bool:
+        with self._connect() as conn:
+            row = conn.execute("SELECT speaker_id FROM speaker_emails WHERE email = ?", (email,)).fetchone()
+            if row and row[0] != spk_id:
+                raise EmailTaken(email, row[0])
+            if row:
+                return False
+            conn.execute("INSERT INTO speaker_emails (email, speaker_id) VALUES (?, ?)", (email, spk_id))
+            return True
+
+    def remove_email(self, spk_id: str, email: str):
+        with self._connect() as conn:
+            conn.execute("DELETE FROM speaker_emails WHERE email = ? AND speaker_id = ?", (email, spk_id))
+
+    def move_emails(self, from_id: str, to_id: str):
+        with self._connect() as conn:
+            conn.execute("UPDATE speaker_emails SET speaker_id = ? WHERE speaker_id = ?", (to_id, from_id))
 
     def find_by_name_in_db(self, name: str, label: str) -> str | None:
         with self._connect() as conn:
@@ -642,6 +722,62 @@ class SpeakerMemoryService:
         if handle is not None:
             self.set_handle(spk_id, handle)
         return spk_id
+
+    # --- emails --------------------------------------------------------------
+    # Metadata, like the handle: read from the database each time (any instance
+    # sees a change at once), never part of a voice or of resolve().
+
+    def get_emails(self, spk_id: str) -> list[str]:
+        return self._repo.load_emails().get(spk_id, [])
+
+    def emails_by_speaker(self) -> dict[str, list[str]]:
+        """{speaker_id: their addresses, sorted}, for speakers that have any."""
+        return self._repo.load_emails()
+
+    def speaker_by_email(self, email: str) -> str | None:
+        try:
+            return self._repo.email_owner(normalize_email(email))
+        except InvalidEmail:
+            return None
+
+    def check_emails(self, spk_id: str, emails: list[str], named: bool | None = None) -> list[str]:
+        """The addresses as they would be stored, checked and without repeats.
+        Raises InvalidEmail, EmailTaken, or EmailNeedsName for a speaker without
+        a name (named overrides the name memory has, for one being named now)."""
+        normalized = sorted({normalize_email(e) for e in emails})
+        if normalized and not (named if named is not None else self.get_name(spk_id)):
+            raise EmailNeedsName("Only a speaker with a name has an email address")
+        for email in normalized:
+            owner = self._repo.email_owner(email)
+            if owner is not None and owner != spk_id:
+                raise EmailTaken(email, owner)
+        return normalized
+
+    @_locked
+    def set_emails(self, spk_id: str, emails: list[str]):
+        """Replace the speaker's addresses; a refusal changes nothing."""
+        self._repo.write_emails(spk_id, self.check_emails(spk_id, emails))
+
+    @_locked
+    def add_email(self, spk_id: str, email: str) -> bool:
+        """Give the speaker this address too. False when it is theirs already."""
+        address = normalize_email(email)
+        if not self.get_name(spk_id):
+            raise EmailNeedsName("Only a speaker with a name has an email address")
+        return self._repo.add_email(spk_id, address)
+
+    @_locked
+    def remove_email(self, spk_id: str, email: str):
+        """Take the address from the speaker; nothing if it is not theirs."""
+        try:
+            self._repo.remove_email(spk_id, normalize_email(email))
+        except InvalidEmail:
+            pass
+
+    @_locked
+    def move_emails(self, from_id: str, to_id: str):
+        """Give to_id every address of from_id; called only by CommitService.merge_speaker()."""
+        self._repo.move_emails(from_id, to_id)
 
     # --- photos --------------------------------------------------------------
 

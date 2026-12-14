@@ -15,7 +15,7 @@ import { SearchField } from '../SearchField/SearchField'
 import { SectionHeader } from '../SectionHeader/SectionHeader'
 import styles from './ChooseSpeakerModal.module.css'
 
-export type ChooseSpeakerCategory = 'all' | 'best' | 'recording'
+export type ChooseSpeakerCategory = 'all' | 'best' | 'invited' | 'recording'
 
 export interface ChooseSpeakerRow {
   id: string
@@ -29,11 +29,17 @@ export interface ChooseSpeakerRow {
   score?: number
   suggested?: boolean
   usage?: string
+  // Invited to the meeting: known by the email, or by the name only.
+  invited?: 'email' | 'name'
+  // Under the name in place of a handle: an invitee who is no speaker yet.
+  email?: string | null
 }
 
 export interface ChooseSpeakerList<C extends string = ChooseSpeakerCategory> {
   counts: Record<C, number>
   sections: { title: string; rows: ChooseSpeakerRow[] }[]
+  // Why the category is empty, when nothing was typed; "No speakers here yet" without it.
+  empty?: string
 }
 
 export interface ChooseSpeakerCategoryItem<C extends string> {
@@ -60,28 +66,30 @@ interface ChooseSpeakerModalProps<C extends string> {
   onExited?: () => void
   skipEnter?: boolean
   busy?: boolean
-  // For a story: the search without typing, and the window in place.
+  // For a story: the search without typing, a category open, and the window in place.
   initialQuery?: string
+  initialCategory?: C
   preview?: boolean
 }
 
 const CATEGORIES: ChooseSpeakerCategoryItem<ChooseSpeakerCategory>[] = [
   { id: 'all', label: 'All speakers', icon: 'speakers' },
   { id: 'best', label: 'Best voice matches', icon: 'waveform' },
+  { id: 'invited', label: 'Invited to this meeting', icon: 'calendar' },
   { id: 'recording', label: 'Already in this recording', icon: 'microphone' },
 ]
 
 export function ChooseSpeakerModal<C extends string = ChooseSpeakerCategory>({
   list, initialSelectedId = null, onAssign, onNewSpeaker, title = 'Choose a speaker', confirmLabel = 'Assign', categories,
-  onClose, open = true, onExited, skipEnter, busy, initialQuery = '', preview,
+  onClose, open = true, onExited, skipEnter, busy, initialQuery = '', initialCategory, preview,
 }: ChooseSpeakerModalProps<C>) {
   const [query, setQuery] = useState(initialQuery)
-  const [category, setCategory] = useState<C>((categories?.[0]?.id ?? 'all') as C)
+  const [category, setCategory] = useState<C>(initialCategory ?? (categories?.[0]?.id ?? 'all') as C)
   const [selectedId, setSelectedId] = useState(initialSelectedId)
   const scroll = useRef<HTMLDivElement>(null)
   const { area, scrollRef, bottom } = useScrollEdges()
 
-  const { counts, sections } = list(query, category)
+  const { counts, sections, empty } = list(query, category)
   const rows = sections.flatMap(section => section.rows)
   const typed = query.trim()
   const chosen = rows.some(row => row.id === selectedId) ? selectedId : null
@@ -124,9 +132,7 @@ export function ChooseSpeakerModal<C extends string = ChooseSpeakerCategory>({
         <nav aria-label="Categories" className={styles.rail}>
           {categories ? categories.map(categoryItem) : (
             <>
-              {(CATEGORIES as unknown as ChooseSpeakerCategoryItem<C>[]).slice(0, 2).map(categoryItem)}
-              <MenuItem icon="calendar" {...markNotImplemented('choose-speaker.invited')}>Invited to this meeting</MenuItem>
-              {(CATEGORIES as unknown as ChooseSpeakerCategoryItem<C>[]).slice(2).map(categoryItem)}
+              {(CATEGORIES as unknown as ChooseSpeakerCategoryItem<C>[]).map(categoryItem)}
               <MenuItem icon="clock" {...markNotImplemented('choose-speaker.recently-added')}>Recently added</MenuItem>
             </>
           )}
@@ -157,6 +163,8 @@ export function ChooseSpeakerModal<C extends string = ChooseSpeakerCategory>({
                       tabIndex={-1}
                       speaker={row.unnamed ? { kind: 'unknown', name: row.name } : { name: row.name, color: speakerColor(row.colorIndex), photo: row.photo }}
                       handle={row.handle}
+                      email={row.email}
+                      invited={row.invited}
                       score={row.score}
                       suggested={row.suggested}
                       usage={row.usage}
@@ -173,7 +181,7 @@ export function ChooseSpeakerModal<C extends string = ChooseSpeakerCategory>({
                   {onNewSpeaker && <Candidate kind="add" active onClick={() => onNewSpeaker(typed)}>Add &quot;{typed}&quot; as a new speaker</Candidate>}
                 </div>
               )}
-              {rows.length === 0 && !typed && <SectionHeader title="No speakers here yet" />}
+              {rows.length === 0 && !typed && <SectionHeader title={empty ?? 'No speakers here yet'} />}
             </div>
             <ScrollBar area={area} />
             {bottom && <ScrollFade edge="bottom" surface="raised" />}

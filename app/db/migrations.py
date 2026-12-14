@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 8
+LATEST = 9
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -496,6 +496,20 @@ def _step_8(conn) -> None:
     """)
 
 
+def _step_9(conn) -> None:
+    """The email addresses of speakers (SpeakerMemoryService), to know them
+    among the invitees of a recording's calendar event. Trimmed and lower case;
+    an address belongs to one speaker at most, the case not counting. Only a
+    named speaker has one; deleting a speaker deletes them."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS speaker_emails (
+            email      TEXT PRIMARY KEY COLLATE NOCASE,
+            speaker_id TEXT NOT NULL
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_speaker_emails_speaker ON speaker_emails(speaker_id)")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -510,4 +524,5 @@ STEPS = {
     6: _step_6,
     7: _step_7,
     8: _step_8,
+    9: _step_9,
 }

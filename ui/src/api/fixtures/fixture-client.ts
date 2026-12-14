@@ -53,6 +53,8 @@ export type FixtureOptions = {
   calendars?: Calendar[]
   // The cached events of those calendars, none by default.
   calendarEvents?: CalendarEvent[]
+  // The events recordings are linked to, by recording id; none by default.
+  recordingEvents?: Record<number, RecordingEvent>
 }
 
 export type FixtureClient = ApiClient & {
@@ -138,7 +140,7 @@ const readAsDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 export function createFixtureClient({
   scenario = 'default', board = 'review', noAudio = false, noModels = false, installedModels, brokenInstall = false,
   downloadStepMs = 400, downloadFails = false, gpu: gpuStatus = {}, captureSources = FIXTURE_CAPTURE_SOURCES, micInputs = FIXTURE_MIC_INPUTS, micWatch = { available: true, names: true }, overrides = {},
-  highlights: givenHighlights = {}, calendars: givenCalendars = [], calendarEvents: givenEvents = [],
+  highlights: givenHighlights = {}, calendars: givenCalendars = [], calendarEvents: givenEvents = [], recordingEvents = {},
 }: FixtureOptions = {}): FixtureClient {
   let calendars = structuredClone(givenCalendars)
   let calendarEvents = structuredClone(givenEvents)
@@ -256,6 +258,7 @@ export function createFixtureClient({
     return found
   }
   const listItem = (id: number) => data.transcripts.find(t => t.id === id)
+  for (const [id, event] of Object.entries(recordingEvents)) setEvent(Number(id), structuredClone(event))
   const segmentAt = (id: number, start: number) => {
     const found = transcript(id).segments.find(s => s.start === start)
     if (!found) throw new ApiError(404, 'Segment not found')
@@ -283,6 +286,20 @@ export function createFixtureClient({
     return handle
   }
 
+  // As the backend: an address trimmed and in lower case, one @ with something on both
+  // sides, no spaces; one speaker's at most.
+  const checkEmail = (text: string, owner: string | null, named: boolean) => {
+    const email = text.trim().toLowerCase()
+    const [local, domain, ...more] = email.split('@')
+    if (!local || !domain || more.length || /\s/.test(email) || email.length > 254) {
+      throw new ApiError(400, 'Enter an email address such as name@example.com.', 'email_invalid')
+    }
+    if (!named) throw new ApiError(400, 'Give the speaker a name first.', 'email_needs_name')
+    const other = data.speakers.find(s => s.id !== owner && s.emails.includes(email))
+    if (other) throw new ApiError(409, `${email} is used by ${other.name ?? 'another speaker'}.`, 'email_taken')
+    return email
+  }
+
   // A handle given is checked before anyone is made.
   const createNamed = (name: string, handle: string | null | undefined, colorIndex: number | null | undefined, transcripts: number): Speaker => {
     const own = handle?.trim() ? checkHandle(handle) : null
@@ -293,6 +310,7 @@ export function createFixtureClient({
       handle_manual: own != null,
       color_index: colorIndex ?? 0,
       photo: null,
+      emails: [],
       segments: 0,
       transcripts,
       duration_sec: 0,
@@ -314,7 +332,12 @@ export function createFixtureClient({
     const { transcriptId, segmentStarts, target } = assignment
     // All or none: a segment that is not there changes nothing and creates no one.
     const changed = segmentStarts.map(start => segmentAt(transcriptId, start))
+    // Checked before anything is made or moved.
+    const email = target.email ? checkEmail(target.email, 'id' in target ? target.id : null, 'id' in target ? !!speaker(target.id).name : true) : null
     const speakerId = resolveTarget(target)
+    const owner = speaker(speakerId)
+    const emailAdded = email !== null && !owner.emails.includes(email)
+    if (emailAdded) owner.emails = [...owner.emails, email].sort()
     const from = new Set(changed.map(effectiveSpeaker))
     // The backend keeps one speaker per segment: a correction is in speaker_resolved.
     for (const segment of changed) {
@@ -331,11 +354,17 @@ export function createFixtureClient({
     }
     const item = listItem(transcriptId)
     if (item) item.speakers = [...left]
-    return { speakerId }
+    return { speakerId, emailAdded }
   }
 
-  const undo = ({ transcriptId, segmentStarts, speakerId, createdSpeakerId }: SpeakerUndo) => {
+  const undo = ({ transcriptId, segmentStarts, speakerId, createdSpeakerId, addedEmail }: SpeakerUndo) => {
     const segments = transcript(transcriptId).segments.filter(segment => segmentStarts.includes(segment.start))
+    // The address the assignment gave goes back, only from whoever got the segments.
+    const holders = new Set(segments.map(effectiveSpeaker))
+    const email = addedEmail?.trim().toLowerCase()
+    for (const holder of data.speakers) {
+      if (email && holder.id !== speakerId && holders.has(holder.id)) holder.emails = holder.emails.filter(e => e !== email)
+    }
     for (const segment of segments) {
       segment.unassigned = speakerId === UNASSIGNED
       segment.speaker_resolved = speakerId === UNASSIGNED ? null : speakerId
@@ -843,6 +872,8 @@ export function createFixtureClient({
       const found = speaker(id)
       const handle = update.handle == null ? null : update.handle.trim() ? checkHandle(update.handle, id) : ''
       if (handle != null && !(update.name ?? found.name)) throw new ApiError(400, 'Give the speaker a name first.', 'handle_needs_name')
+      const emails = update.emails == null ? null : [...new Set(update.emails.map(e => checkEmail(e, id, !!(update.name ?? found.name))))].sort()
+      if (emails) found.emails = emails
       if (update.name != null) {
         found.name = update.name
         if (!found.handle_manual) found.handle = autoHandle(update.name, id)

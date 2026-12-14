@@ -41,6 +41,11 @@ CREATE TABLE speaker_meta (
 )
 CREATE UNIQUE INDEX speaker_meta_handle ON speaker_meta (handle COLLATE NOCASE)
 
+CREATE TABLE speaker_emails (
+    email      TEXT PRIMARY KEY COLLATE NOCASE,  -- lower case; one speaker's
+    speaker_id TEXT NOT NULL                     -- only named speakers
+)
+
 CREATE TABLE _meta (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -51,6 +56,8 @@ CREATE TABLE _meta (
 Every row of `speaker_meta` is written as an upsert of its own columns: a colour save never wipes the handle or the photo, nor a handle save the colour. Handles are unique through the index, not through the in-memory state, since the API and a pipeline job each hold their own instance. `_meta` also keeps the handle format (`handle_format`) and how the stored profiles were averaged (`voice_averaging`, read and written by `voice_averaging()` / `set_voice_averaging()`; see [CommitService](CommitService.md) → `recompute_outdated_profiles()`).
 
 **Photos.** `speaker_meta.photo` is the name of a file in `$SONORUS_DATA_DIR/speaker_photos/` (`app/services/speaker_photos.py`): a fresh UUID4 hex plus `.jpg`, `.png` or `.webp`, new with every upload. `set_photo()` checks that the bytes are the image their type says, writes the file (temporary file, then rename), stores the name and deletes the file it replaces; `remove_photo()` clears it. Only a named speaker has a photo (`PhotoNeedsName`). The files belong to the instance built with `photos_dir`, the API's: its `remove_speaker()` deletes the speaker's file too. An instance without it (a pipeline job) leaves files alone, and the backend removes files no speaker refers to when it starts (`remove_orphan_photos()`). A photo is metadata like the colour: it never reads or writes an embedding.
+
+**Emails.** `speaker_emails` holds a speaker's email addresses, any number, each one speaker's (the key). They are metadata like the photo: not cached in memory, read from the database each time, and never seen by `resolve()`. `normalize_email()` trims and lowers an address and checks it: one `@` with something on both sides, no spaces, at most 254 characters (`InvalidEmail`). `check_emails(spk_id, emails, named=None)` checks a list without writing: it raises `InvalidEmail`, `EmailNeedsName` for a speaker without a name, or `EmailTaken` (with the owner) for an address of another speaker, and returns the list normalized, sorted and without repeats. `set_emails()` replaces the list in one transaction, `add_email()` adds one (`True` if it was new), `remove_email()` takes one away, and `move_emails(from_id, to_id)` gives all of one speaker's to another, for a merge. `get_emails()`, `emails_by_speaker()` and `speaker_by_email()` read them. `remove_speaker()` and `clear()` delete them.
 
 Runtime in-memory state:
 ```python
@@ -207,7 +214,7 @@ Read / persist the palette slot. `set_color()` raises `ValueError` outside `0..P
 
 ### `remove_speaker(spk_id)`
 
-Removes a speaker — embedding, names, color and handle — from memory (including pending dirty entries) and from the database. Works for speakers that only have a name; no-op if the speaker is unknown.
+Removes a speaker — embedding, names, color, handle and emails — from memory (including pending dirty entries) and from the database. Works for speakers that only have a name; no-op if the speaker is unknown.
 
 Called only through `CommitService`: `recompute_or_remove()` and `release_speaker()` drop unnamed speakers left without segments, `delete_speaker()` removes a speaker the user deleted (after its segments were unassigned), and `merge_speaker()` removes the speaker merged into another (after its segments moved).
 
@@ -221,7 +228,7 @@ Gives `to_id` who `from_id` is: its `speaker_names` rows and its `speaker_meta` 
 
 ### `clear() → int`
 
-Deletes every speaker — named ones included — from `speaker_embeddings`, `speaker_names` and `speaker_meta`, and resets `known_speakers`, `known_counts`, `known_names`, `known_colors`, `known_handles` and all dirty sets, so a later `save()` / `save_names_only()` cannot restore anything. Every handle is free again. `_meta` (schema version, migration flags, the handle format) is kept. Returns the number of speakers removed. Used only by `POST /data/reset`.
+Deletes every speaker — named ones included — from `speaker_embeddings`, `speaker_names`, `speaker_meta` and `speaker_emails`, and resets `known_speakers`, `known_counts`, `known_names`, `known_colors`, `known_handles` and all dirty sets, so a later `save()` / `save_names_only()` cannot restore anything. Every handle is free again. `_meta` (schema version, migration flags, the handle format) is kept. Returns the number of speakers removed. Used only by `POST /data/reset`.
 
 ---
 

@@ -147,8 +147,9 @@ Merges two speakers who turned out to be one person (`POST /speakers/{id}/merge`
 
 1. `storage.move_speaker()` gives every segment of `from_id` to `into_id`, in every transcript, with its possible matches (`speaker_matches`): where both were matched in one transcript, one row stays, with the higher score, confirmed if either was.
 2. When `into_id` has no name and `from_id` has one, `memory.take_identity()` gives `into_id` the names, colour, handle and photo of `from_id` (the same photo file). A named `into_id` keeps all of theirs.
-3. `memory.remove_speaker(from_id)` removes what is left of `from_id`: its profile and, when `into_id` was named, its names, colour, handle (now free) and photo (the file too).
-4. `into_id`'s embedding is recomputed from all their segments with `_avg_from_db()`. With no embeddings at all, `into_id`'s profile is left as it is.
+3. `memory.move_emails()` gives `into_id` every email address of `from_id`.
+4. `memory.remove_speaker(from_id)` removes what is left of `from_id`: its profile and, when `into_id` was named, its names, colour, handle (now free) and photo (the file too).
+5. `into_id`'s embedding is recomputed from all their segments with `_avg_from_db()`. With no embeddings at all, `into_id`'s profile is left as it is.
 
 Returns the moved `{"segments": n, "transcripts": m}`. The transcript rows and speaker memory are written by separate connections, not in one transaction: a failure between them leaves `from_id` with no segments, and merging again finishes the job.
 

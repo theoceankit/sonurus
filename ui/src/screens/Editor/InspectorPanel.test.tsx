@@ -6,7 +6,7 @@ import { ApiProvider } from '../../api/ApiProvider'
 import { ApiError } from '../../api/client'
 import { ALL_HANDS_ID } from '../../api/fixtures/all-hands'
 import { DESIGN_REVIEW_ID, SPEAKER_IDS, WEEKLY_SYNC_ID, QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
-import { createFixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
+import { createFixtureClient, type FixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
 import { dismissAllToasts } from '../../components/Toast/toast-store'
 import { createKeyStore } from '../../media/active-segment'
 import type { Playback, PlaybackState } from '../../media/playback'
@@ -15,7 +15,7 @@ import { HOVER_DELAY } from '../../styles/motion'
 import { InspectorPanel, type InspectorPanelProps } from './InspectorPanel'
 import css from './InspectorPanel.module.css?raw'
 import { SpeakerDialogs, type SpeakerRequest } from './SpeakerDialogs'
-import { effectiveSpeaker } from '../../api/types'
+import { effectiveSpeaker, type RecordingEvent } from '../../api/types'
 
 afterEach(dismissAllToasts)
 
@@ -820,4 +820,82 @@ test('a recording whose job failed keeps its speakers editable', async () => {
   setup(DESIGN_REVIEW_ID, { overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
   expect(await screen.findByText('Talk time')).toBeTruthy()
   expect(screen.queryByText('Speakers can be changed once the recording leaves the queue')).toBeNull()
+})
+
+describe('invitees of the event of the recording', () => {
+  const { mark, lena } = SPEAKER_IDS
+  const EVENT: RecordingEvent = {
+    calendar_id: 'work', calendar_name: 'Work', uid: 'sync', title: 'Weekly product sync',
+    start: '2026-10-04T02:00:00Z', end: '2026-10-04T03:00:00Z',
+    organizer: { name: 'Lena Kovacs', email: 'Lena.Kovacs@example.com' },
+    attendees: [
+      { name: 'Mark Ellis', email: 'mark@example.com' },
+      { name: 'Zoe Hart', email: 'zoe@example.com' },
+      { name: null, email: 'ghost@example.com' },
+    ],
+  }
+  const withEvent: FixtureOptions = { recordingEvents: { [WEEKLY_SYNC_ID]: EVENT } }
+  const invited = async () => {
+    await counter('1 of 1')
+    await userEvent.click(within(card()).getByRole('button', { name: 'More speakers' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Invited to this meeting/ }))
+    return dialog
+  }
+  const emailsOf = async (client: FixtureClient, id: string) => (await client.listSpeakers()).find(s => s.id === id)?.emails
+
+  test('the card marks the invited candidates, in the order of their voices', async () => {
+    setup(WEEKLY_SYNC_ID, withEvent)
+    await counter('1 of 1')
+    const names = within(card()).getAllByRole('button', { pressed: false }).map(found => found.textContent)
+    expect(names[0]).toMatch(/^ME?Mark EllisMaybe invited/)
+    expect(within(within(card()).getByRole('button', { name: /Lena Kovacs/ })).getByText('Invited')).toBeTruthy()
+  })
+
+  test('without an event no one is marked', async () => {
+    setup(WEEKLY_SYNC_ID)
+    await counter('1 of 1')
+    expect(within(card()).queryByText(/invited/i)).toBeNull()
+  })
+
+  test('an invitee who is no speaker yet becomes one, with their email', async () => {
+    const { client } = setup(WEEKLY_SYNC_ID, withEvent)
+    const dialog = await invited()
+    await userEvent.dblClick(within(dialog).getByRole('option', { name: /Zoe Hart/ }))
+    expect(await screen.findByText('Assigned to Zoe Hart')).toBeTruthy()
+    const zoe = (await client.listSpeakers()).find(s => s.name === 'Zoe Hart')
+    expect(zoe?.emails).toEqual(['zoe@example.com'])
+  })
+
+  test('a speaker known by the name gets the email, and Undo takes it back', async () => {
+    const { client } = setup(WEEKLY_SYNC_ID, withEvent)
+    const dialog = await invited()
+    await userEvent.dblClick(within(dialog).getByRole('option', { name: /Mark Ellis/ }))
+    expect(await screen.findByText('Assigned to Mark Ellis')).toBeTruthy()
+    expect(await emailsOf(client, mark)).toEqual(['mark@example.com'])
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect(await emailsOf(client, mark)).toEqual([]))
+  })
+
+  test('a speaker known by the email keeps what they have', async () => {
+    const { client } = setup(WEEKLY_SYNC_ID, withEvent)
+    const assign = vi.spyOn(client, 'assignSpeaker')
+    const dialog = await invited()
+    await userEvent.dblClick(within(dialog).getByRole('option', { name: /Lena Kovacs/ }))
+    await screen.findByText('Assigned to Lena Kovacs')
+    expect(assign.mock.calls[0][0].target).toEqual({ id: lena })
+    expect(await emailsOf(client, lena)).toEqual(['lena.kovacs@example.com'])
+  })
+
+  test('an invitee with only an email opens New speaker, and the speaker made gets the email', async () => {
+    const { client } = setup(WEEKLY_SYNC_ID, withEvent)
+    const dialog = await invited()
+    await userEvent.dblClick(within(dialog).getByRole('option', { name: /ghost@example\.com/ }))
+    const create = await screen.findByRole('dialog', { name: 'New speaker' })
+    const name = within(create).getByRole('textbox', { name: 'Name' }) as HTMLInputElement
+    expect(name.value).toBe('')
+    await userEvent.type(name, 'Casper{Enter}')
+    expect(await screen.findByText('Assigned to Casper')).toBeTruthy()
+    expect((await client.listSpeakers()).find(s => s.name === 'Casper')?.emails).toEqual(['ghost@example.com'])
+  })
 })

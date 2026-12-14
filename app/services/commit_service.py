@@ -176,6 +176,7 @@ class CommitService:
 
         Every segment and possible match of from_id goes to into_id. into_id keeps
         their name, handle, colour and photo; one without a name takes from_id's.
+        into_id gets every email address of from_id as well.
         Mentions of from_id in notes mention into_id. from_id is then removed
         entirely. into_id's voice is recomputed from all their segments.
         Returns the moved {segments, transcripts} counts."""
@@ -184,6 +185,8 @@ class CommitService:
         self.memory.reload_names()
         if self.memory.get_name(into_id) is None and self.memory.get_name(from_id) is not None:
             self.memory.take_identity(from_id, into_id)
+        # The same person: their addresses go with them.
+        self.memory.move_emails(from_id, into_id)
         self.memory.remove_speaker(from_id)
         # Mentions now name into_id, who may also have just taken from_id's name.
         self.storage.reindex_notes_mentioning(into_id)

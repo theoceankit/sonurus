@@ -17,6 +17,8 @@ export interface ReviewCardCandidate {
   photo?: string | null
   score: number
   suggested: boolean
+  // Invited to the meeting: known by the email, or by the name only.
+  invited?: 'email' | 'name'
 }
 
 export type ReviewCardClip = Omit<VoiceClipProps, 'initialTextExpanded' | 'className'>
@@ -68,6 +70,7 @@ export function ReviewCard({
             speaker={{ name: candidate.name, color: speakerColor(candidate.colorIndex), photo: candidate.photo }}
             score={candidate.score}
             suggested={candidate.suggested}
+            invited={candidate.invited}
             selected={candidate.id === selectedId}
             aria-pressed={candidate.id === selectedId}
             onClick={() => onSelect?.(candidate.id)}

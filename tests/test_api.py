@@ -1544,7 +1544,7 @@ def test_assign_changes_only_the_listed_segments(client):
     })
 
     assert r.status_code == 200
-    assert r.json() == {"speaker_id": alice}
+    assert r.json() == {"speaker_id": alice, "email_added": False}
     assert _speakers_of(client, db_id) == [alice, alice, other, voice]
 
 
