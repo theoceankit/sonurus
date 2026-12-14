@@ -19,7 +19,8 @@
 //   sonorus-capture --input <uniqueID | default> --output <file.wav>
 //       Records the microphone, mono 16-bit PCM at 48 kHz. Asks for microphone
 //       access first (the system shows the prompt for the app that started the
-//       backend); refused: "ERROR: microphone access denied", exit 2. Prints
+//       backend), printing ASKING on stdout while the prompt waits for an
+//       answer; refused: "ERROR: microphone access denied", exit 2. Prints
 //       READY once capture runs; stops on SIGINT. A microphone lost while
 //       recording closes the file: "ERROR: the microphone was lost", exit 3.
 //   sonorus-capture --watch-mic
@@ -421,12 +422,15 @@ func listInputs() -> Int32 {
     return 0
 }
 
-// Waits for the user's answer the first time; the backend allows it time.
+// Waits for the user's answer the first time; ASKING tells the backend to allow
+// it time, and that a start that times out is a prompt left unanswered.
 func microphoneAllowed() -> Bool {
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized:
         return true
     case .notDetermined:
+        print("ASKING")
+        fflush(stdout)
         let answered = DispatchSemaphore(value: 0)
         var granted = false
         AVCaptureDevice.requestAccess(for: .audio) { ok in

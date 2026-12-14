@@ -122,6 +122,10 @@ export const BROKEN_SOURCE_ERROR = 'System audio capture needs parec. Install pu
 // A microphone the backend refuses, as one unplugged since it was listed.
 export const BROKEN_MIC = 'alsa_input.unplugged'
 export const BROKEN_MIC_ERROR = 'The selected microphone is not available: alsa_input.unplugged. Choose another microphone and try again.'
+// A microphone the system does not let Sonorus record, as on macOS with access refused.
+export const DENIED_MIC = 'denied.microphone'
+export const DENIED_MIC_ERROR = 'Sonorus may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.'
+const deniedMic = () => new ApiError(400, DENIED_MIC_ERROR, 'mic_permission_denied')
 
 const RECORDINGS_DIR = '/home/me/.config/sonorus/recordings'
 export const FIXTURE_MODELS_DIR = '/home/me/.config/sonorus/.models'
@@ -589,6 +593,7 @@ export function createFixtureClient({
     if (missing) throw missing
     if (!request.mic && !request.system) throw new ApiError(400, 'Turn on the microphone or system audio to record.')
     if (request.mic && request.mic_device === BROKEN_MIC) throw new ApiError(400, BROKEN_MIC_ERROR)
+    if (request.mic && request.mic_device === DENIED_MIC) throw deniedMic()
     if (request.system && request.system_source === BROKEN_SOURCE) throw new ApiError(400, BROKEN_SOURCE_ERROR)
     const recording: LiveRecording = {
       phase: 'live',
@@ -690,10 +695,12 @@ export function createFixtureClient({
     if (change.on && !source.available) throw new ApiError(400, 'No system audio can be recorded on this computer.')
     const device = 'device' in change ? change.device ?? null : source.device
     const on = change.on ?? source.on
-    const broken = (kind === 'mic' && device === BROKEN_MIC) || (kind === 'system' && device === BROKEN_SOURCE)
+    const denied = kind === 'mic' && device === DENIED_MIC
+    const broken = (kind === 'mic' && device === BROKEN_MIC) || (kind === 'system' && device === BROKEN_SOURCE) || denied
     const restarts = on && (!source.on || device !== source.device)
     const recording: LiveRecording = { ...live, [kind]: { ...source, device, on: on && !(restarts && broken) } }
     emit({ ...queue, recording })
+    if (restarts && denied) throw deniedMic()
     if (restarts && broken) throw new ApiError(400, kind === 'mic' ? BROKEN_MIC_ERROR : BROKEN_SOURCE_ERROR)
     return recording
   }

@@ -272,6 +272,7 @@ RefusalCode = Literal[
     "email_invalid", "email_taken", "email_needs_name",
     "transcript_not_diarized", "note_version_conflict",
     "transcript_busy", "transcript_already_diarized", "transcript_without_language", "job_settings_fixed",
+    "mic_permission_denied", "mic_permission_unanswered",
 ]
 
 HandleFormat = Literal["first.last", "f.last", "first.l"]
@@ -379,9 +380,9 @@ class HandleSuggestionResponse(BaseModel):
 
 
 class RefusalResponse(BaseModel):
-    """A refusal of the queue's job routes (400, and 409 for a job that started)
-    and of a speaker's handle (400, and 409 for a taken one): a message for the
-    user and what it is about."""
+    """A refusal of the queue's job routes (400, and 409 for a job that started),
+    of a speaker's handle (400, and 409 for a taken one) and of a microphone the
+    system does not let record (400): a message for the user and what it is about."""
     detail: str
     code: RefusalCode
 

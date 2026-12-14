@@ -33,3 +33,5 @@ export const Off: Story = { args: { live: null } }
 export const ModelMissing: Story = { args: { live: { state: 'model_missing', error: null } } }
 export const Failed: Story = { args: { text: TEXT, live: { state: 'failed', error: 'Live transcription stopped: it ended unexpectedly' } } }
 export const Stopping: Story = { args: { text: TEXT, phase: 'stopping' } }
+// Starting on macOS for a while: the system's prompt for the microphone waits for an answer.
+export const AnswerThePrompt: Story = { args: { phase: 'starting', live: null, elapsed: null, micPrompt: true } }

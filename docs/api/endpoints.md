@@ -73,7 +73,8 @@ Each source says whether it records now (`on`), its device (`null`: the default)
 `live_model` (a Whisper model of the catalog, `null` by default) starts a light pass that makes rough text while the recording runs ([Live Transcription](../services/LiveTranscription.md)); the text comes as `text_fragments` events of `WS /ws/queue` with the owner `{"recording": true}`. `live` says how it goes: `starting` while its model loads, `on`, `model_missing` (the model is not downloaded) or `failed` with `error`. None of them stops the recording, and the model is not checked before the start.
 
 - `400` with a `code` — the language has no alignment model (`language_not_supported`), the Whisper model is not one of the catalog (`whisper_model_unknown`) or a model the job needs is not installed (`whisper_model_missing`, `diarization_model_missing`, `alignment_model_missing`)
-- `400` — no source, or a track cannot run; `detail` says why and nothing is recorded: macOS helper missing or not ready, microphone access refused (macOS, or switched off for desktop apps on Windows), Linux `parec` not installed (names the package), the selected microphone or source is no longer available, no Windows output or input device, or the capture process exited right after start (its stderr)
+- `400` with a `code` — the system does not let the microphone record: access refused (`mic_permission_denied`: macOS, or switched off for desktop apps on Windows) or the macOS prompt for it left unanswered for 2 minutes (`mic_permission_unanswered`); `detail` says where to allow it and nothing is recorded
+- `400` — no source, or a track cannot run; `detail` says why and nothing is recorded: macOS helper missing or not ready, Linux `parec` not installed (names the package), the selected microphone or source is no longer available, no Windows output or input device, or the capture process exited right after start (its stderr)
 - `409` — a recording is already in progress
 
 ### `POST /audio/recording/stop`
@@ -95,7 +96,7 @@ Mutes, unmutes or switches the device of a source while the recording is live; `
 
 A field not sent stays as it is. Muting stops the source's capture and keeps what it recorded; a new device while on ends one capture and starts the next, while muted it is only remembered. In the saved recording a muted stretch is silence and the rest keeps its time ([AudioCaptureService → Tracks made of segments](../services/AudioCaptureService.md#tracks-made-of-segments)). The new state also goes out in the snapshot over `WS /ws/queue`.
 
-- `400` — the capture could not start (`detail` says why), or system audio on a computer that has none; the source is off and the recording goes on
+- `400` — the capture could not start (`detail` says why; with the `code` of `POST /audio/recording/start` when the system does not let the microphone record), or system audio on a computer that has none; the source is off and the recording goes on
 - `409` — no recording is live (none, starting or stopping)
 
 ### `WS /ws/recording/levels`

@@ -4,7 +4,7 @@ import { PartialTranscript, type TextPiece } from '../components/PartialTranscri
 import type { LiveRecordingPhase } from '../components/LiveRecordingRow/LiveRecordingRow'
 import { formatRecordingDate } from '../screens/Editor/transcript'
 import { QueueJobView } from '../screens/Queue/QueueJobView'
-import { useElapsedSeconds, useRecording } from './RecordingProvider'
+import { MIC_PROMPT_HINT, useElapsedSeconds, useRecording } from './RecordingProvider'
 import { formatElapsed } from './sources'
 
 const STATUS: Record<LiveRecordingPhase, string> = { starting: 'Starting', live: 'Recording', stopping: 'Stopping' }
@@ -33,11 +33,13 @@ interface LiveRecordingViewProps {
   elapsed?: string | null
   live: LiveTranscriptionState | null
   text: readonly TextPiece[]
+  // Starting on macOS, the system's prompt for the microphone waits for an answer.
+  micPrompt?: boolean
 }
 
 // The page of the recording in progress, laid out as a new file in the queue: its
 // header, what it is doing, and its text as the light pass makes it.
-export function LiveRecordingView({ title, phase, date, elapsed, live, text }: LiveRecordingViewProps) {
+export function LiveRecordingView({ title, phase, date, elapsed, live, text, micPrompt = false }: LiveRecordingViewProps) {
   return (
     <QueueJobView
       title={title}
@@ -46,7 +48,9 @@ export function LiveRecordingView({ title, phase, date, elapsed, live, text }: L
         status: 'running',
         statusText: STATUS[phase],
         elapsed: phase === 'live' ? elapsed : null,
-        advice: liveTextNote(live, text.length > 0),
+        advice: phase === 'starting' && micPrompt
+          ? MIC_PROMPT_HINT
+          : liveTextNote(live, text.length > 0),
       }}
     >
       {text.length > 0 ? <PartialTranscript pieces={text} /> : undefined}
@@ -56,7 +60,7 @@ export function LiveRecordingView({ title, phase, date, elapsed, live, text }: L
 
 // The centre for the recording in progress, from the provider and WS /ws/queue.
 export function LiveRecordingPanel() {
-  const { phase, title, startedAt, live } = useRecording()
+  const { phase, title, startedAt, live, micPrompt } = useRecording()
   const elapsed = formatElapsed(useElapsedSeconds(startedAt))
   const text = useRecordingText()
   if (phase === 'idle') return null
@@ -68,6 +72,7 @@ export function LiveRecordingPanel() {
       elapsed={elapsed}
       live={live}
       text={text}
+      micPrompt={micPrompt}
     />
   )
 }

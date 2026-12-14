@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useTranscripts } from '../../api/queries'
 import type { QueueUpdate, TranscriptListItem } from '../../api/types'
 import { toast, type ToastOptions } from '../../components/Toast/toast-store'
+import { PERMISSION_TOAST_MS, privacySettingsAction, type ToastAction } from '../../platform/privacy-settings'
 import { ALIGNMENT_MISSING } from './alignment'
 import { failureToastMessage } from './queue'
 
-const SILENT_HINT_MS = 10000
-
 // What the user hears about a job that ended. A job that failed on a missing
 // alignment model has the Alignment model dialog instead. A finished job the centre
-// follows (`followed`) opens its transcript itself, so it has no toast.
-export function queueEventToast(event: QueueUpdate, openRecording: (transcriptId: number) => void, followed: string | null = null): ToastOptions | null {
+// follows (`followed`) opens its transcript itself, so it has no toast. systemAudioSettings:
+// the button that opens where system audio recording is allowed, on an OS that has it.
+export function queueEventToast(event: QueueUpdate, openRecording: (transcriptId: number) => void, followed: string | null = null,
+  systemAudioSettings: ToastAction | null = null): ToastOptions | null {
   if (event.type === 'job_done') {
     if (event.job_id === followed) return null
     return { message: `"${event.title}" is ready`, action: { label: 'Open', onClick: () => openRecording(event.transcript_id) } }
@@ -31,7 +32,8 @@ export function queueEventToast(event: QueueUpdate, openRecording: (transcriptId
     return {
       message: `No system audio was heard in "${event.title}". If something played, allow Sonorus in System Settings → `
         + 'Privacy & Security → Screen & System Audio Recording.',
-      duration: SILENT_HINT_MS,
+      duration: PERMISSION_TOAST_MS,
+      ...(systemAudioSettings ? { action: systemAudioSettings } : {}),
     }
   }
   return null
@@ -53,6 +55,12 @@ export function useQueueToasts(openRecording: (transcriptId: number) => void, fo
   // The ready toasts still showing, by recording, and whether the list has had it:
   // a recording just made may not be in a list loaded before it.
   const ready = useRef(new Map<number, { close: () => void; seen: boolean }>())
+  const systemAudioSettings = useRef<ToastAction | null>(null)
+  useEffect(() => {
+    let current = true
+    void privacySettingsAction('system-audio').then(action => { if (current) systemAudioSettings.current = action })
+    return () => { current = false }
+  }, [])
 
   useEffect(() => {
     if (!list) return
@@ -71,7 +79,7 @@ export function useQueueToasts(openRecording: (transcriptId: number) => void, fo
       ready.current.delete(id)
       // In the list, or too new for it yet; not one the list has had and lost.
       if (listed(latestList.current, id) || (shown && !shown.seen)) openRecording(id)
-    }, latestFollowed.current())
+    }, latestFollowed.current(), systemAudioSettings.current)
     if (!options) return
     const close = toast(options)
     if (event.type === 'job_done') {

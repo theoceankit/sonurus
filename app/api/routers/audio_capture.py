@@ -9,8 +9,10 @@ from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_audio_capture_service, get_live_recording_service, get_mic_activity_service
 from app.api.required_models import job_language, require_models
-from app.api.schemas import LiveRecording, MicWatchResponse
+from app.api.refusals import Refusal
+from app.api.schemas import LiveRecording, MicWatchResponse, RefusalResponse
 from app.config import WHISPER_MODEL
+from app.services.audio_capture_service import CapturePermissionError
 from app.services.live_recording_service import (
     UNCHANGED, NotRecording, RecordingBusy, RecordingRequest, SourceUnavailable,
 )
@@ -77,7 +79,9 @@ def get_mic_watch(service=Depends(get_mic_activity_service)):
 
 
 @router.post("/audio/recording/start", response_model=LiveRecording,
-             responses={400: {"description": "The recording cannot start; detail says why"},
+             responses={400: {"model": RefusalResponse,
+                              "description": "The recording cannot start; detail says why. A code "
+                                             "for a missing model or a microphone permission"},
                         409: {"description": "A recording is already in progress"}})
 def start_recording(body: RecordingStartRequest, recording=Depends(get_live_recording_service)):
     whisper_model = body.whisper_model or WHISPER_MODEL
@@ -92,6 +96,8 @@ def start_recording(body: RecordingStartRequest, recording=Depends(get_live_reco
         return recording.start(request)
     except RecordingBusy:
         raise HTTPException(status_code=409, detail="A recording is already in progress")
+    except CapturePermissionError as e:
+        raise Refusal(e.code, str(e))
     except (ValueError, RuntimeError) as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -108,8 +114,10 @@ def stop_recording(recording=Depends(get_live_recording_service)):
 
 
 @router.patch("/audio/recording/sources/{kind}", response_model=LiveRecording,
-              responses={400: {"description": "The source could not start; detail says why. "
-                                              "It is off and the recording goes on"},
+              responses={400: {"model": RefusalResponse,
+                               "description": "The source could not start; detail says why, with a "
+                                              "code for a microphone permission. It is off and the "
+                                              "recording goes on"},
                          409: {"description": "No recording is live"}})
 def change_recording_source(kind: Literal["mic", "system"], body: SourceChange,
                             recording=Depends(get_live_recording_service)):
@@ -122,6 +130,8 @@ def change_recording_source(kind: Literal["mic", "system"], body: SourceChange,
         raise HTTPException(status_code=409, detail="No recording is in progress")
     except SourceUnavailable as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except CapturePermissionError as exc:
+        raise Refusal(exc.code, str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

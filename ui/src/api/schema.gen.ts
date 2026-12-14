@@ -2176,16 +2176,16 @@ export interface components {
         };
         /**
          * RefusalResponse
-         * @description A refusal of the queue's job routes (400, and 409 for a job that started)
-         *     and of a speaker's handle (400, and 409 for a taken one): a message for the
-         *     user and what it is about.
+         * @description A refusal of the queue's job routes (400, and 409 for a job that started),
+         *     of a speaker's handle (400, and 409 for a taken one) and of a microphone the
+         *     system does not let record (400): a message for the user and what it is about.
          */
         RefusalResponse: {
             /**
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed";
+            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered";
             /** Detail */
             detail: string;
         };
@@ -2847,12 +2847,14 @@ export interface operations {
                     "application/json": components["schemas"]["LiveRecording"];
                 };
             };
-            /** @description The source could not start; detail says why. It is off and the recording goes on */
+            /** @description The source could not start; detail says why, with a code for a microphone permission. It is off and the recording goes on */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
             };
             /** @description No recording is live */
             409: {
@@ -2894,12 +2896,14 @@ export interface operations {
                     "application/json": components["schemas"]["LiveRecording"];
                 };
             };
-            /** @description The recording cannot start; detail says why */
+            /** @description The recording cannot start; detail says why. A code for a missing model or a microphone permission */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
             };
             /** @description A recording is already in progress */
             409: {

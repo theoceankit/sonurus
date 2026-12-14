@@ -30,3 +30,10 @@ test('stopping, the text stands', () => {
   expect(screen.getByText('Stopping')).toBeTruthy()
   expect(screen.getByText('Okay, let us start.')).toBeTruthy()
 })
+
+test('starting while macOS asks for the microphone, the page says to answer the prompt', () => {
+  render(<OverlayProvider><LiveRecordingView title="Standup" phase="starting" live={null} text={[]} micPrompt /></OverlayProvider>)
+  expect(screen.getByText('Starting')).toBeTruthy()
+  expect(screen.getByText('Answer the macOS prompt to allow the microphone.')).toBeTruthy()
+  expect(screen.queryByText(/^Live text is off/)).toBeNull()
+})

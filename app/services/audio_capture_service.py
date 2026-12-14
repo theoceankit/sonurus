@@ -25,8 +25,8 @@ _STOP_TIMEOUT_SEC = 10
 _START_CHECK_SEC = 0.5
 # How long a helper with a handshake (READY on stdout) may take to start.
 _READY_TIMEOUT_SEC = 5.0
-# The macOS microphone: the first start waits for the user to answer the
-# system's permission prompt.
+# The macOS microphone: a helper that prints ASKING has put up the system's
+# permission prompt, and gets this long for the user to answer it.
 _MIC_PROMPT_TIMEOUT_SEC = 120.0
 # The two tracks of a recording start one after the other, well under a second
 # apart. A larger gap between the two start times means a clock jump, not a
@@ -92,6 +92,20 @@ class _CaptureJob:
 # moving into recordings/) is shared by AudioCaptureService.
 
 NO_MIC_AUDIO = "No audio was captured from the microphone."
+MIC_PERMISSION_DENIED = "mic_permission_denied"
+MIC_PERMISSION_UNANSWERED = "mic_permission_unanswered"
+
+
+class CapturePermissionError(RuntimeError):
+    """A capture the system did not let start: refused (MIC_PERMISSION_DENIED)
+    or its prompt left unanswered (MIC_PERMISSION_UNANSWERED). The message says
+    where to allow it; the code tells the UI which settings to offer."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
 NOTHING_RECORDED = "Nothing was recorded: every source was muted."
 # A track whose captures ran this long all told and wrote nothing is broken,
 # not muted at once.
@@ -107,10 +121,16 @@ class _MacCapture:
 
     handshake = True  # prints READY on stdout once capture runs
     stop_via_stdin = False
-    ready_timeout = {"mic": _MIC_PROMPT_TIMEOUT_SEC}
+    # The microphone prints ASKING before the system's prompt: then the user
+    # gets this long to answer it.
+    prompt_timeout = {"mic": _MIC_PROMPT_TIMEOUT_SEC}
     mic_denied_message = (
         "Sonorus may not use the microphone. Allow it in System Settings → "
         "Privacy & Security → Microphone, then try again."
+    )
+    mic_unanswered_message = (
+        "macOS is still waiting for your answer to the microphone request. "
+        "Allow Sonorus, then start the recording again."
     )
     no_audio_message = "No system audio was captured."
     zeros_may_be_refusal = True
@@ -492,14 +512,22 @@ class AudioCaptureService:
             )
 
         if driver.handshake:
-            timeout = getattr(driver, "ready_timeout", {}).get(kind, _READY_TIMEOUT_SEC)
-            line = _read_first_line(process.stdout, timeout)
+            line = _read_first_line(process.stdout, _READY_TIMEOUT_SEC)
+            prompt_timeout = getattr(driver, "prompt_timeout", {}).get(kind)
+            asked = line == "ASKING" and prompt_timeout is not None
+            if asked:
+                # The system's prompt is up: the user's answer comes next.
+                line = _read_first_line(process.stdout, prompt_timeout)
             # The helper writes from READY on, however long it took to start.
             started_at = time.time()
             if line is None:
                 process.kill()
                 process.wait()
                 stderr = _read_log(log_path)
+                if asked:
+                    Path(log_path).unlink(missing_ok=True)
+                    Path(output_path).unlink(missing_ok=True)
+                    raise CapturePermissionError(MIC_PERMISSION_UNANSWERED, driver.mic_unanswered_message)
                 raise RuntimeError(
                     f"sonorus-capture timed out starting.{(' ' + stderr) if stderr else ''}"
                 )
@@ -513,7 +541,7 @@ class AudioCaptureService:
                         and getattr(driver, "mic_denied_message", None):
                     Path(log_path).unlink(missing_ok=True)
                     Path(output_path).unlink(missing_ok=True)
-                    raise RuntimeError(driver.mic_denied_message)
+                    raise CapturePermissionError(MIC_PERMISSION_DENIED, driver.mic_denied_message)
                 raise RuntimeError(
                     f"sonorus-capture failed to start: {stderr or line or 'exited before it was ready'}"
                 )

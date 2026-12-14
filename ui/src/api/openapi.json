@@ -1971,7 +1971,7 @@
         "type": "object"
       },
       "RefusalResponse": {
-        "description": "A refusal of the queue's job routes (400, and 409 for a job that started)\nand of a speaker's handle (400, and 409 for a taken one): a message for the\nuser and what it is about.",
+        "description": "A refusal of the queue's job routes (400, and 409 for a job that started),\nof a speaker's handle (400, and 409 for a taken one) and of a microphone the\nsystem does not let record (400): a message for the user and what it is about.",
         "properties": {
           "code": {
             "enum": [
@@ -1997,7 +1997,9 @@
               "transcript_busy",
               "transcript_already_diarized",
               "transcript_without_language",
-              "job_settings_fixed"
+              "job_settings_fixed",
+              "mic_permission_denied",
+              "mic_permission_unanswered"
             ],
             "title": "Code",
             "type": "string"
@@ -3561,7 +3563,14 @@
             "description": "Successful Response"
           },
           "400": {
-            "description": "The source could not start; detail says why. It is off and the recording goes on"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "The source could not start; detail says why, with a code for a microphone permission. It is off and the recording goes on"
           },
           "409": {
             "description": "No recording is live"
@@ -3605,7 +3614,14 @@
             "description": "Successful Response"
           },
           "400": {
-            "description": "The recording cannot start; detail says why"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "The recording cannot start; detail says why. A code for a missing model or a microphone permission"
           },
           "409": {
             "description": "A recording is already in progress"

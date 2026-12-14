@@ -27,6 +27,8 @@ export function createMockElectronAPI(changes: Partial<ElectronAPI> = {}): MockE
     showModelsFolder: async () => '',
     openLink: async address => /^(https?|mailto):/.test(address),
     openThirdPartyComponents: async () => {},
+    canOpenPrivacySettings: async () => false,
+    openPrivacySettings: async () => false,
     onWindowClosing: () => () => {},
     setWindowDimmed: () => {},
     takeWindowIntent: async () => null,
