@@ -10,7 +10,7 @@ The backend serves an [MCP](https://modelcontextprotocol.io) endpoint for agents
 |---|---|
 | Address | `http://127.0.0.1:8000/mcp` |
 | Transport | Streamable HTTP, without sessions (`stateless_http`), answers as JSON (`json_response`): no SSE stream, no state between requests |
-| Code | `app/mcp/server.py` (endpoint, server), `app/mcp/tools.py` (what every tool shares: times, the limit, refusals), `app/mcp/read_tools.py` and `read_format.py` (recordings, speakers, transcripts, search), `app/mcp/note_tools.py` and `note_changes.py` (the note), mounted in `app/api/main.py` |
+| Code | `app/mcp/endpoint.py` (the endpoint, no MCP imports), `app/mcp/server.py` (the server), `app/mcp/tools.py` (what every tool shares: times, the limit, refusals), `app/mcp/read_tools.py` and `read_format.py` (recordings, speakers, transcripts, search), `app/mcp/note_tools.py` and `note_changes.py` (the note), mounted in `app/api/main.py` |
 | Library | The official Python SDK, `mcp` (`MCPServer`) |
 
 The endpoint runs inside the backend, so it answers while Sonorus runs, also with its window closed to the tray, and not when Sonorus is quit. There is no process of its own.
@@ -44,7 +44,7 @@ Agents such as Claude Code send no `Origin` and are let in.
 
 ## Lifespan
 
-The SDK runs each request in a task group that `StreamableHTTPSessionManager.run()` holds open. The app lifespan enters `mcp_endpoint.running()`, which makes a new session manager each time (a manager runs once). Until the lifespan has started, `/mcp` answers `404`.
+The SDK runs each request in a task group that `StreamableHTTPSessionManager.run()` holds open. The app lifespan enters `mcp_endpoint.running()`, which opens a task group of its own and nothing more. The server and its session manager are built in it only once MCP is on: as the lifespan starts if the switch is on then, otherwise on the first request to `/mcp` after it is turned on. Building the server imports the SDK (a few hundred ms, in a worker thread), so a backend with MCP off never loads it. Each lifespan builds a new server (a session manager runs once). Until the lifespan has started, `/mcp` answers `404`.
 
 ## Tools
 
