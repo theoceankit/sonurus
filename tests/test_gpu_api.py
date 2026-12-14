@@ -49,11 +49,15 @@ def setup(tmp_path, monkeypatch):
     app.dependency_overrides.pop(get_live_recording_service, None)
 
 
+PROGRESS = {"type": "progress", "phase": "download", "pct": 50, "downloaded": 1, "total": 2}
+INSTALL = {"type": "progress", "phase": "install"}
+
+
 def _fake_download(monkeypatch, gate=None, outcome=None):
     """GpuPack.download stand-in: two progress events, waits for `gate`
     (or cancel), then writes ready.json or raises `outcome`."""
     def download(self, cancel_event, on_progress):
-        on_progress({"type": "progress", "phase": "download", "pct": 50, "downloaded": 1, "total": 2})
+        on_progress(PROGRESS)
         while gate is not None and not gate.is_set():
             if cancel_event.wait(0.01):
                 break
@@ -61,7 +65,7 @@ def _fake_download(monkeypatch, gate=None, outcome=None):
             raise CancelledError()
         if outcome is not None:
             raise outcome
-        on_progress({"type": "progress", "phase": "install"})
+        on_progress(INSTALL)
         incoming = self._gpu_dir / "incoming"
         (incoming / "pack").mkdir(parents=True)
         (incoming / "ready.json").write_text(json.dumps({"torch": "2.8.0+cu128"}))
@@ -130,11 +134,17 @@ def test_status_outside_the_packaged_app(monkeypatch):
 
 def test_download_reports_progress_then_waits_for_a_restart(setup, monkeypatch):
     client, *_ = setup
-    _fake_download(monkeypatch)
+    gate = threading.Event()
+    _fake_download(monkeypatch, gate=gate)
     job_id = client.post("/gpu/download").json()["job_id"]
-    events = _events(client, job_id)
-    assert [e["type"] for e in events] == ["progress", "progress", "done"]
-    assert events[0]["pct"] == 50
+    try:
+        with client.websocket_connect(f"/ws/gpu/{job_id}") as ws:
+            assert ws.receive_json() == PROGRESS
+            gate.set()
+            assert ws.receive_json() == INSTALL
+            assert ws.receive_json() == {"type": "done"}
+    finally:
+        gate.set()
     wait_for(lambda: client.get("/gpu").json()["state"] == "pending_restart")
     assert client.get("/gpu").json()["pending"] == "install"
 
@@ -215,6 +225,72 @@ def test_download_again_after_an_error_or_a_torch_change(setup, monkeypatch, pac
     r = client.post("/gpu/download")
     assert r.status_code == 200
     assert _events(client, r.json()["job_id"])[-1]["type"] == "done"
+
+
+@pytest.fixture
+def quick_heartbeats(monkeypatch):
+    # A closed test connection waits for its handler, which sleeps until the next
+    # heartbeat: keep that short.
+    monkeypatch.setattr(gpu_router, "_HEARTBEAT_INTERVAL", 0.05)
+
+
+def _next_event(ws, heartbeats=100) -> dict:
+    """The next event that is not a heartbeat; fails after `heartbeats` of them
+    (5 s with quick_heartbeats) rather than waiting for ever."""
+    for _ in range(heartbeats):
+        event = ws.receive_json()
+        if event["type"] != "heartbeat":
+            return event
+    pytest.fail("no event came")
+
+
+def test_a_new_connection_follows_the_download_after_one_drops(setup, monkeypatch, quick_heartbeats):
+    client, *_ = setup
+    gate = threading.Event()
+    _fake_download(monkeypatch, gate=gate)
+    job_id = client.post("/gpu/download").json()["job_id"]
+    try:
+        with client.websocket_connect(f"/ws/gpu/{job_id}") as ws:
+            assert _next_event(ws) == PROGRESS
+        with client.websocket_connect(f"/ws/gpu/{job_id}") as ws:
+            assert _next_event(ws) == PROGRESS
+            gate.set()
+            assert _next_event(ws) == INSTALL
+            assert _next_event(ws) == {"type": "done"}
+    finally:
+        gate.set()
+
+
+def test_two_connections_get_the_same_events(setup, monkeypatch, quick_heartbeats):
+    client, *_ = setup
+    gate = threading.Event()
+    _fake_download(monkeypatch, gate=gate)
+    job_id = client.post("/gpu/download").json()["job_id"]
+    try:
+        with client.websocket_connect(f"/ws/gpu/{job_id}") as first, \
+             client.websocket_connect(f"/ws/gpu/{job_id}") as second:
+            assert _next_event(first) == PROGRESS
+            assert _next_event(second) == PROGRESS
+            gate.set()
+            assert [_next_event(first), _next_event(first)] == [INSTALL, {"type": "done"}]
+            assert [_next_event(second), _next_event(second)] == [INSTALL, {"type": "done"}]
+    finally:
+        gate.set()
+
+
+def test_a_connection_after_the_end_gets_how_it_ended_again(setup, monkeypatch, quick_heartbeats):
+    client, *_ = setup
+    _fake_download(monkeypatch)
+    job_id = client.post("/gpu/download").json()["job_id"]
+    assert _events(client, job_id)[-1] == {"type": "done"}
+    with client.websocket_connect(f"/ws/gpu/{job_id}") as ws:
+        assert _next_event(ws) == {"type": "done"}
+
+
+def test_a_download_that_never_was_is_unknown(setup):
+    client, *_ = setup
+    with client.websocket_connect("/ws/gpu/no-such-job") as ws:
+        assert ws.receive_json() == {"type": "error", "message": "Unknown job"}
 
 
 # ── DELETE /gpu/pack ──────────────────────────────────────────────────────────

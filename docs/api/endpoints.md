@@ -462,7 +462,7 @@ Cancels the download; nothing of it stays on disk. `404` for an unknown job.
 { "type": "error", "message": "Not enough disk space: 11.8 GB needed, 5.0 GB free" }
 ```
 
-The final event is kept until a WebSocket reads it, so a client may connect after a fast download finished.
+Heartbeats every 15 s, as for model downloads. Any number of connections may follow one download, each from the latest event at the time it connects: a connection that drops loses nothing for the next one. A finished download keeps its final event for the last 16 downloads, so a connection after the end still gets how it ended. An unknown job gets `{"type": "error", "message": "Unknown job"}`.
 
 ### `DELETE /gpu/pack`
 
