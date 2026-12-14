@@ -1,15 +1,15 @@
 import asyncio
 import threading
 import uuid
-from collections import deque
 from asyncio import CancelledError
 from concurrent.futures import ThreadPoolExecutor
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket
 from fastapi.responses import JSONResponse
 
 import app.config as config
 from app.api.dependencies import get_transcription_queue
+from app.api.download_events import DownloadJobs, stream
 from app.api.schemas import ModelInfo, ModelsFolder
 from app.services.model_service import BundledModelError, ModelDownloadError, ModelService, WHISPER_CATALOG, DIARIZATION_CATALOG, ALIGNMENT_CATALOG
 from app.logger import get_logger
@@ -24,36 +24,8 @@ _HEARTBEAT_INTERVAL = 15  # seconds between heartbeats when no progress arrives
 
 
 
-class _DownloadEvents:
-    """The events of one download, for any number of WebSockets. Each reads from its
-    own position, so a connection that drops loses nothing for the next one; a new
-    connection starts at the latest event, which after the end is how it ended."""
-
-    def __init__(self):
-        self._events: list[dict] = []
-        self._changed = threading.Condition()
-
-    def put(self, event: dict) -> None:
-        with self._changed:
-            self._events.append(event)
-            self._changed.notify_all()
-
-    def latest(self) -> int:
-        with self._changed:
-            return max(len(self._events) - 1, 0)
-
-    def get(self, index: int, timeout: float) -> dict | None:
-        """The event at index, waiting up to timeout for it; None if it did not come."""
-        with self._changed:
-            self._changed.wait_for(lambda: len(self._events) > index, timeout)
-            return self._events[index] if len(self._events) > index else None
-
-
-# job_id → its events. A finished download stays for the last _FINISHED_KEPT, so a
-# connection after a fast end still gets how it ended.
-_download_jobs: dict[str, _DownloadEvents] = {}
-_FINISHED_KEPT = 16
-_finished_jobs: deque[str] = deque()
+# job_id → its events; those of a finished download stay for the last 16.
+_download_jobs = DownloadJobs()
 # job_id → threading.Event for cancellation
 _cancel_events: dict[str, threading.Event] = {}
 # model_id → job_id of its running download: one download per model, since two
@@ -122,9 +94,8 @@ async def download_model(model_id: str):
             log.info(f"Download already running: {model_id} (job {running})")
             return {"job_id": running}
         job_id = str(uuid.uuid4())
-        q = _DownloadEvents()
+        q = _download_jobs.start(job_id)
         cancel_event = threading.Event()
-        _download_jobs[job_id] = q
         _cancel_events[job_id] = cancel_event
         _running_downloads[model_id] = job_id
 
@@ -151,9 +122,7 @@ async def download_model(model_id: str):
             with _running_lock:
                 _cancel_events.pop(job_id, None)
                 _running_downloads.pop(model_id, None)
-                _finished_jobs.append(job_id)
-                while len(_finished_jobs) > _FINISHED_KEPT:
-                    _download_jobs.pop(_finished_jobs.popleft(), None)
+            _download_jobs.finish(job_id)
 
     loop = asyncio.get_running_loop()
     loop.run_in_executor(_executor, _run)
@@ -172,26 +141,4 @@ async def cancel_download(model_id: str, job_id: str):
 
 @router.websocket("/ws/models/{job_id}")
 async def ws_download_progress(websocket: WebSocket, job_id: str):
-    await websocket.accept()
-
-    q = _download_jobs.get(job_id)
-    if q is None:
-        await websocket.send_json({"type": "error", "message": "Unknown job"})
-        await websocket.close()
-        return
-
-    index = q.latest()
-    try:
-        while True:
-            # Wait on the default thread pool, never on _executor: with every
-            # download worker busy, reads queued there would never run.
-            event = await asyncio.to_thread(q.get, index, _HEARTBEAT_INTERVAL)
-            if event is None:
-                await websocket.send_json({"type": "heartbeat"})
-                continue
-            index += 1
-            await websocket.send_json(event)
-            if event["type"] in ("done", "error", "cancelled"):
-                break
-    except WebSocketDisconnect:
-        pass
+    await stream(websocket, _download_jobs.get(job_id), _HEARTBEAT_INTERVAL)
