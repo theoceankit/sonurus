@@ -1,9 +1,8 @@
 """Which known speakers an unknown voice may be. Pure: reads what it is given."""
 import numpy as np
-from sklearn.metrics.pairwise import cosine_similarity
 
 from app.config import POSSIBLE_MATCH_CEILING, SPEAKER_SUGGESTION_THRESHOLD
-from app.services.voice_vector import voice_vector
+from app.services.voice_vector import cosine_similarity, voice_vector
 
 MAX_CANDIDATES = 3
 

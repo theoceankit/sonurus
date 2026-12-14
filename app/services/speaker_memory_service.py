@@ -7,7 +7,6 @@ import uuid
 from pathlib import Path
 
 import numpy as np
-from sklearn.metrics.pairwise import cosine_similarity
 
 from app.config import EMBEDDING_MODEL_ID, SPEAKER_SIMILARITY_THRESHOLD
 from app.db.migrations import ensure_schema
@@ -16,6 +15,7 @@ from app.services.speaker_handle import (
     DEFAULT_FORMAT, HANDLE_FORMATS, base_handle, is_valid_handle, normalize_handle, unique_handle,
 )
 from app.services.speaker_photos import delete_photo, save_photo
+from app.services.voice_vector import cosine_similarity
 
 PALETTE_SIZE = 5
 

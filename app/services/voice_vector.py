@@ -23,3 +23,17 @@ def voice_vector(embeddings, durations=None) -> np.ndarray | None:
     voice = (unit * weights[:, None]).sum(axis=0) / weights.sum()
     norm = float(np.linalg.norm(voice))
     return (voice / norm if norm > 1e-12 else np.zeros_like(voice)).astype(np.float32)
+
+
+def cosine_similarity(a, b) -> np.ndarray:
+    """Cosine similarity of every row of a with every row of b, shape
+    (len(a), len(b)), as scikit-learn's: a zero vector is similar to nothing
+    (0). In numpy, so the API process compares voices without loading
+    scikit-learn."""
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    a_norm = np.linalg.norm(a, axis=1, keepdims=True)
+    b_norm = np.linalg.norm(b, axis=1, keepdims=True)
+    a = a / np.where(a_norm == 0, 1.0, a_norm)
+    b = b / np.where(b_norm == 0, 1.0, b_norm)
+    return a @ b.T
