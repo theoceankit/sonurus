@@ -327,17 +327,17 @@ export function SpeakerCard({ speaker, others, sample, draft, dirty, saving, sav
   return (
     <>
       <Stack ref={setArea} gap={4} className={styles.card}>
-        <Inline justify="between" align="start">
-          <Inline gap={4} align="center" wrap>
-            <IconButton icon="arrow-left" label="Back to speakers" onClick={onBack} />
-            <MetaItem icon="microphone">{usage.recordings}</MetaItem>
-            {usage.time !== null && <MetaItem icon="clock">{formatDuration(usage.time)}</MetaItem>}
-            <MetaItem icon="calendar">{`Last seen ${formatLastSeen(speaker.last_seen)}`}</MetaItem>
-          </Inline>
+        <Inline justify="between">
+          <IconButton icon="arrow-left" label="Back to speakers" onClick={onBack} />
           <Menu align="end" trigger={<IconButton icon="more" label="More" />}>
             <MenuAction icon="assign-speaker" onSelect={unlessBlocked(onMerge)}>Merge into another speaker</MenuAction>
             <MenuAction icon="delete" onSelect={unlessBlocked(onDelete)}>Delete speaker</MenuAction>
           </Menu>
+        </Inline>
+        <Inline gap={4} wrap>
+          <MetaItem icon="microphone">{usage.recordings}</MetaItem>
+          {usage.time !== null && <MetaItem icon="clock">{formatDuration(usage.time)}</MetaItem>}
+          <MetaItem icon="calendar">{`Last seen ${formatLastSeen(speaker.last_seen)}`}</MetaItem>
         </Inline>
         <Inline gap={4} align="start">
           {named
