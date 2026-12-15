@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Profiler, useEffect, useState, type ReactNode } from 'react'
+import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
 import { ApiError } from '../../api/client'
@@ -664,6 +665,26 @@ describe('highlights', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(async () => expect((await client.listHighlights(WEEKLY_SYNC_ID))[0].comment).toBe('Check\ntwice'))
     expect(document.querySelector('mark')!.querySelector('[aria-label="Comment"]')).toBeTruthy()
+  })
+
+  test('Comment opens the field once the new marks are drawn, frames after the answer', async () => {
+    // Under load the new list reaches the paragraphs well after the next frame.
+    const setQueryData = QueryClient.prototype.setQueryData
+    const later = vi.spyOn(QueryClient.prototype, 'setQueryData').mockImplementation(function (this: QueryClient, ...args: Parameters<QueryClient['setQueryData']>) {
+      if (args[0].at(-1) !== 'highlights') return setQueryData.apply(this, args)
+      setTimeout(() => setQueryData.apply(this, args), 100)
+      return undefined
+    })
+    try {
+      setup()
+      select(await text(MARK_SECOND))
+      await userEvent.click(barButton('Comment'))
+      const field = await screen.findByRole('textbox', { name: 'Comment' }, { timeout: 2000 })
+      expect(screen.getByRole('dialog', { name: 'Highlight' }).contains(field)).toBe(true)
+      expect(document.querySelector('mark')!.hasAttribute('data-open')).toBe(true)
+    } finally {
+      later.mockRestore()
+    }
   })
 
   test('a click on a highlight opens its card: the comment, and Remove highlight', async () => {

@@ -123,6 +123,8 @@ const NO_HIGHLIGHTS: Highlight[] = []
 // The last piece of a highlight in the list, where Comment opens its card.
 const lastPiece = (list: Element | null | undefined, id: number) =>
   [...(list?.querySelectorAll<HTMLElement>(`[data-highlight-id="${id}"]`) ?? [])].at(-1)
+// How long Comment waits for the new highlight to be drawn: about two seconds at 60 Hz.
+const COMMENT_WAIT_FRAMES = 120
 
 interface TranscriptViewProps {
   transcript: Transcript
@@ -322,16 +324,22 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
     window.getSelection()?.removeAllRanges()
     addHighlight({ transcriptId, from, to }, failed('highlight'))
   }
-  // Highlights the words, then opens the field of the comment at the last piece, which
-  // is drawn by the next frame.
+  // Highlights the words, then opens the field of the comment at the last piece. The new
+  // list reaches the paragraphs some frames after the answer, more of them under load:
+  // the card waits for the piece, and a highlight gone meanwhile opens nothing.
   const commentWords = (from: HighlightPoint, to: HighlightPoint) => {
     window.getSelection()?.removeAllRanges()
-    addHighlightNow({ transcriptId, from, to }).then(({ id }) => requestAnimationFrame(() => {
-      const piece = lastPiece(listNode(), id)
-      if (!piece) return
-      openHighlight.set(id)
-      setCard({ id, anchor: piece, editing: true })
-    }), failed('highlight').onError)
+    addHighlightNow({ transcriptId, from, to }).then(({ id }) => {
+      let frames = 0
+      const open = () => {
+        const piece = lastPiece(listNode(), id)
+        if (piece) {
+          openHighlight.set(id)
+          setCard({ id, anchor: piece, editing: true })
+        } else if (++frames < COMMENT_WAIT_FRAMES) requestAnimationFrame(open)
+      }
+      requestAnimationFrame(open)
+    }, failed('highlight').onError)
   }
   const selectionBar = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
