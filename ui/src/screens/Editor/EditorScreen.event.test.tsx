@@ -45,8 +45,8 @@ test('Link to event lists the day of the recording and links the event picked', 
   expect((await client.getTranscript(WEEKLY_SYNC_ID)).event?.uid).toBe('Weekly product sync')
   // The title of the recording stays its own.
   expect((await client.listTranscripts()).find(t => t.id === WEEKLY_SYNC_ID)?.title).toBe('Weekly product sync')
-  // The row in the sidebar has the mark of the event.
-  expect(await screen.findByRole('img', { name: 'Event: Weekly product sync' })).toBeTruthy()
+  // The row in the sidebar has no mark of the event.
+  expect(screen.queryByRole('img', { name: /^Event:/ })).toBeNull()
 
   fireEvent.click(linked)
   const popover = await screen.findByRole('dialog', { name: 'Weekly product sync' })

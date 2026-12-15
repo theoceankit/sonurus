@@ -327,8 +327,13 @@ export function SpeakerCard({ speaker, others, sample, draft, dirty, saving, sav
   return (
     <>
       <Stack ref={setArea} gap={4} className={styles.card}>
-        <Inline justify="between">
-          <IconButton icon="arrow-left" label="Back to speakers" onClick={onBack} />
+        <Inline justify="between" align="start">
+          <Inline gap={4} align="center" wrap>
+            <IconButton icon="arrow-left" label="Back to speakers" onClick={onBack} />
+            <MetaItem icon="microphone">{usage.recordings}</MetaItem>
+            {usage.time !== null && <MetaItem icon="clock">{formatDuration(usage.time)}</MetaItem>}
+            <MetaItem icon="calendar">{`Last seen ${formatLastSeen(speaker.last_seen)}`}</MetaItem>
+          </Inline>
           <Menu align="end" trigger={<IconButton icon="more" label="More" />}>
             <MenuAction icon="assign-speaker" onSelect={unlessBlocked(onMerge)}>Merge into another speaker</MenuAction>
             <MenuAction icon="delete" onSelect={unlessBlocked(onDelete)}>Delete speaker</MenuAction>
@@ -353,11 +358,6 @@ export function SpeakerCard({ speaker, others, sample, draft, dirty, saving, sav
           </Stack>
         </Inline>
         {!named && <p className={styles.hint}>Speakers without a name are grey. Add a name to choose a colour and a photo.</p>}
-        <Inline gap={4} wrap>
-          <MetaItem icon="microphone">{usage.recordings}</MetaItem>
-          {usage.time !== null && <MetaItem icon="clock">{formatDuration(usage.time)}</MetaItem>}
-          <MetaItem icon="calendar">{`Last seen ${formatLastSeen(speaker.last_seen)}`}</MetaItem>
-        </Inline>
         <Stack gap={1}>
           <SectionHeader title="Voice sample" />
           <VoiceSample speaker={speaker} sample={sample} />

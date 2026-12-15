@@ -58,9 +58,6 @@ export const Contents: Story = {
       <RecordingRow title="One speaker" speakers={SPEAKERS.slice(0, 1)} />
       <RecordingRow title="More than three" speakers={MANY} />
       <RecordingRow title="A title long enough that it has to be cut at the end of the row" speakers={MANY} isNew />
-      <RecordingRow title="Linked to a calendar event" speakers={SPEAKERS} event="Weekly product sync" />
-      <RecordingRow title="An event, a title long enough that it has to be cut before the mark" speakers={MANY} event="Weekly product sync" isNew />
-      <RecordingRow title="An event, no speakers" event="Weekly product sync" />
     </Stack>
   ),
 }

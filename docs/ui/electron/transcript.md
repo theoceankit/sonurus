@@ -19,9 +19,9 @@ A recording is linked to at most one event of the calendars of Settings → Inte
 ([EventLinkService](../../services/EventLinkService.md)); a live recording is linked by itself when it
 is first saved. The header shows the link next to the date, in the same row:
 
-- **Linked.** The calendar-event icon and the title of the event, cut to fit. A click opens
+- **Linked.** The calendar icon and the title of the event, cut to fit. A click opens
   `EventPopover`: the title, the time ("9 Dec 2026, 14:00–15:30", both dates over midnight), the
-  calendar, Organizer and Participants by name or address, and Change event and Unlink. Unlink removes
+  calendar, Organizer and Participants by name or address, and at the bottom right Unlink and Change event, the last. Unlink removes
   the link at once; a failed request says so in a toast. The recording keeps its own title either way.
 - **Not linked.** Link to event, with the link icon. It is there without any calendar too.
 

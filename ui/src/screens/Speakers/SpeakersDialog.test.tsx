@@ -594,10 +594,11 @@ test('a click on the avatar opens the Avatar window: a photo kept at once shows 
   expect(within(dialog).getAllByText('Lena Kovacs')[0].closest('button')!.querySelector('img')).toBeNull()
 })
 
-test('a card goes: name and handle, what the speaker did, the sample, the recordings', async () => {
+test('a card goes: back, what the speaker did, name and handle, the sample, the recordings', async () => {
   const { dialog } = await setup()
   await openCard(dialog, /Lena Kovacs/)
-  const order = ['Handle', '11 recordings', 'Voice sample', 'Appears in'].map(text => within(dialog).getByText(text))
+  const back = within(dialog).getByRole('button', { name: 'Back to speakers' })
+  const order = [back, ...['11 recordings', 'Last seen 4 Oct 2026', 'Handle', 'Voice sample', 'Appears in'].map(text => within(dialog).getByText(text))]
   for (let i = 1; i < order.length; i++) {
     expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }

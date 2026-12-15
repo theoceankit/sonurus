@@ -86,15 +86,3 @@ test('Escape in the field gives nothing', async () => {
   await userEvent.keyboard('Renamed{Escape}')
   expect(onRenameDone).toHaveBeenCalledExactlyOnceWith(null)
 })
-
-test('a recording linked to a calendar event shows its mark, the title of the event as its name', async () => {
-  const { rerender } = render(<OverlayProvider><RecordingRow title="A" /></OverlayProvider>)
-  expect(screen.queryByRole('img', { name: /Event/ })).toBeNull()
-  rerender(<OverlayProvider><RecordingRow title="A" event="Weekly product sync" /></OverlayProvider>)
-  expect(screen.getByRole('img', { name: 'Event: Weekly product sync' })).toBeTruthy()
-})
-
-test('the mark of the event stays while the title is a field', () => {
-  render(<OverlayProvider><RecordingRow title="A" event="Weekly product sync" renaming /></OverlayProvider>)
-  expect(screen.getByRole('img', { name: 'Event: Weekly product sync' })).toBeTruthy()
-})
