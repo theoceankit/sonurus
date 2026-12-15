@@ -21,7 +21,7 @@ const shown = (props: Partial<EventPickerModalProps> = {}) => {
   const handlers = { onPick: vi.fn(), onDayChange: vi.fn(), onOpenSettings: vi.fn(), onOpenChange: vi.fn() }
   render(
     <EventPickerModal
-      open day="2026-12-09" today="2026-12-09" events={EVENTS} calendars={CALENDARS}
+      open day="2026-12-09" today="2026-12-09" firstDay={1} events={EVENTS} calendars={CALENDARS}
       span={{ start: Date.parse(at(9, 40)), end: Date.parse(at(10, 15)) }}
       {...handlers} {...props}
     />,
@@ -105,7 +105,7 @@ test('why a link failed', () => {
 
 test('closed while a day was being chosen, it opens again on the list', async () => {
   const props = {
-    day: '2026-12-09', today: '2026-12-09', events: EVENTS, calendars: CALENDARS, span: null,
+    day: '2026-12-09', today: '2026-12-09', firstDay: 1 as const, events: EVENTS, calendars: CALENDARS, span: null,
     onPick: () => {}, onDayChange: () => {}, onOpenSettings: () => {}, onOpenChange: () => {},
   }
   const { rerender } = render(<EventPickerModal open {...props} />)

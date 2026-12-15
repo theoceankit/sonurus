@@ -6,6 +6,7 @@ import type { RecordingEvent, TranscriptListItem } from '../../api/types'
 import { localDay, type Day } from '../../components/Calendar/calendar-days'
 import { EventPickerModal } from '../../components/EventPickerModal/EventPickerModal'
 import { toast } from '../../components/Toast/toast-store'
+import { useFirstDayOfWeek } from '../../platform/settings'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { dayBounds, eventKey, recordingDay, recordingSpan } from './recording-event'
 
@@ -15,6 +16,7 @@ export function useRecordingEvent(transcriptId: number, event: RecordingEvent | 
   const api = useApi()
   const settings = useSettingsDialog()
   const today = localDay(api.now())
+  const firstDay = useFirstDayOfWeek()
   const [picker, setPicker] = useState({ open: false, changing: false })
   const [day, setDay] = useState<Day>(() => recordingDay(listed) ?? today)
   const [error, setError] = useState<string | null>(null)
@@ -47,6 +49,7 @@ export function useRecordingEvent(transcriptId: number, event: RecordingEvent | 
       changing={picker.changing}
       day={day}
       today={today}
+      firstDay={firstDay}
       onDayChange={next => { setDay(next); setError(null) }}
       events={events.isError ? [] : events.data}
       calendars={calendars.data ?? []}

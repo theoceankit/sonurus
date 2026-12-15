@@ -63,7 +63,11 @@ export type ElectronSettings = {
   // Rough text while a recording runs, by a small Whisper model on the CPU (Settings → Models).
   liveTranscription: boolean
   liveTranscriptionModel: string
+  // Where a week starts, in the sidebar's This week and in the calendars; 'auto' follows the locale.
+  firstDayOfWeek: FirstDayOfWeek
 }
+
+export type FirstDayOfWeek = 'auto' | 'monday' | 'sunday' | 'saturday'
 
 // What a click on a notification asks the window to open.
 export type WindowIntent =

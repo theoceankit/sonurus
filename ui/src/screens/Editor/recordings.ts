@@ -1,5 +1,6 @@
 import type { Speaker, TranscriptListItem } from '../../api/types'
 import type { StackSpeaker } from '../../components/AvatarStack/AvatarStack'
+import type { Weekday } from '../../components/Calendar/calendar-days'
 import { speakerColor } from '../../styles/speaker-colors'
 
 export interface RecordingSection {
@@ -7,18 +8,34 @@ export interface RecordingSection {
   items: TranscriptListItem[]
 }
 
-const THIS_WEEK_DAYS = 7
-
 // created_at is local time, with a UTC offset for a live recording's start and none
 // otherwise: either way its first ten characters are the local date.
 const dayOf = (createdAt: string, now: Date) => (createdAt ? new Date(`${createdAt.slice(0, 10)}T00:00:00`) : startOfDay(now))
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate())
 
-// The boards' sections, worked out here: the API has its own (Today, Yesterday,
-// Last week or a date). Calendar days back from today, as the backend counts them.
-export function groupRecordings(items: TranscriptListItem[], now: Date, pinnedIds: number[] = []): RecordingSection[] {
+// Local midnight of the first day of the week that holds now. It steps back by dates,
+// not by hours, so a change of clocks in between moves nothing.
+export function startOfWeek(now: Date, firstDay: Weekday): Date {
   const start = startOfDay(now)
-  start.setDate(start.getDate() - THIS_WEEK_DAYS)
+  start.setDate(start.getDate() - ((start.getDay() - firstDay + 7) % 7))
+  return start
+}
+
+export interface GroupOptions {
+  // The first day of the week, 0 for Sunday as Date.getDay() counts.
+  firstDay: Weekday
+  // The pinned recordings, in their order.
+  pinnedIds?: readonly number[]
+}
+
+// The sections of the sidebar, worked out here: the API has its own (Today, Yesterday,
+// Last week or a date). In order, each left out when empty:
+// - Pinned: the pinned recordings, in the order given;
+// - This week: the others made since local midnight of the first day of the current
+//   calendar week, a recording without a date counted as today;
+// - Earlier: all the rest.
+export function groupRecordings(items: TranscriptListItem[], now: Date, { firstDay, pinnedIds = [] }: GroupOptions): RecordingSection[] {
+  const start = startOfWeek(now, firstDay)
   const pinned = pinnedIds.flatMap(id => items.filter(item => item.id === id))
   const rest = items.filter(item => !pinnedIds.includes(item.id))
   const sections: RecordingSection[] = [

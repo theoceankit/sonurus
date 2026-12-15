@@ -20,6 +20,7 @@ function renderPanel(state: SearchPanelState, { speakerFilter = null as (typeof 
       suggestions={SUGGESTIONS}
       speakerFilter={speakerFilter}
       dateFilter={null}
+      firstDay={1}
       onSpeakerFilter={() => {}}
       onDateFilter={() => {}}
       listId="results"

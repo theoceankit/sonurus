@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { ElectronAPI, ElectronSettings } from './electron-api'
+import { firstDayOfWeek, type Weekday } from '../components/Calendar/calendar-days'
+import type { ElectronAPI, ElectronSettings, FirstDayOfWeek } from './electron-api'
 
 // Electron's settings file (settings.json in userData). writeSettings writes it whole,
 // so every change here goes through one queue: each write reads the file again and
@@ -33,6 +34,7 @@ export const DEFAULT_SETTINGS: ElectronSettings = {
   notesInCentre: false,
   liveTranscription: false,
   liveTranscriptionModel: 'base',
+  firstDayOfWeek: 'auto',
 }
 
 export type SettingsStore = {
@@ -130,6 +132,22 @@ export function useNotesInCentre(): boolean {
   const inCentre = useSyncExternalStore(store.subscribe, () => store.current()?.notesInCentre ?? false)
   useEffect(() => { void store.read() }, [store])
   return inCentre
+}
+
+const CHOSEN_DAYS: Record<Exclude<FirstDayOfWeek, 'auto'>, Weekday> = { monday: 1, sunday: 0, saturday: 6 }
+
+// The first day of the week of the setting: a chosen day, or the one of the locale for
+// 'auto' and for a value the app does not know.
+export function resolveFirstDay(setting: FirstDayOfWeek, locale?: string): Weekday {
+  return Object.hasOwn(CHOSEN_DAYS, setting) ? CHOSEN_DAYS[setting as keyof typeof CHOSEN_DAYS] : firstDayOfWeek(locale)
+}
+
+// The first day of the week for the sidebar and the calendars. Only a change of it renders.
+export function useFirstDayOfWeek(): Weekday {
+  const store = settingsStore()
+  const setting = useSyncExternalStore(store.subscribe, () => store.current()?.firstDayOfWeek ?? DEFAULT_SETTINGS.firstDayOfWeek)
+  useEffect(() => { void store.read() }, [store])
+  return resolveFirstDay(setting)
 }
 
 // The saved interface scale applies from the start.

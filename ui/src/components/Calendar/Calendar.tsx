@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentPropsWithRef, type KeyboardE
 import { cx } from '../../styles/cx'
 import { IconButton } from '../IconButton/IconButton'
 import {
-  addDays, addMonths, firstDayOfWeek, localDay, monthLabel, monthOf, monthWeeks, sameDayIn, weekday, weekdayNames,
+  addDays, addMonths, localDay, monthLabel, monthOf, monthWeeks, sameDayIn, weekday, weekdayNames,
   type Day, type Weekday,
 } from './calendar-days'
 import styles from './Calendar.module.css'
@@ -15,9 +15,10 @@ type CalendarProps = Omit<ComponentPropsWithRef<'div'>, 'onSelect'> & {
   // the pointer show the range that click would make.
   picking: 'from' | 'to'
   onSelect: (day: Day) => void
-  // For a story or a test: what counts as today, and where the week starts.
+  // Where the week starts: the app's setting (useFirstDayOfWeek).
+  firstDay: Weekday
+  // For a story or a test: what counts as today.
   today?: Day
-  firstDay?: Weekday
   // Takes the focus as it opens.
   autoFocus?: boolean
 }
@@ -28,7 +29,7 @@ const dayLabel = (day: Day) => new Date(`${day}T12:00:00`).toLocaleDateString('e
 // circles and a band joins them. The arrow keys move a day or a week, Page Up and
 // Page Down a month, Home and End to the ends of the week; the focus stays on one
 // day, so Tab passes over the grid in one step.
-export function Calendar({ from, to, picking, onSelect, today = localDay(), firstDay = firstDayOfWeek(), autoFocus, className, ...props }: CalendarProps) {
+export function Calendar({ from, to, picking, onSelect, today = localDay(), firstDay, autoFocus, className, ...props }: CalendarProps) {
   // Opens on the end being picked, else on the other end, else on today.
   const [focused, setFocused] = useState<Day>(() => (picking === 'to' ? to ?? from : from ?? to) ?? today)
   const [month, setMonth] = useState(monthOf(focused))

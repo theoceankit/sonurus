@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { TRANSCRIPTS, SPEAKERS, SPEAKER_IDS, FIXTURE_NOW, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
 import type { Speaker, TranscriptListItem } from '../../api/types'
-import { deleteRecordingPrompt, deleteRecordingsPrompt, goneFromList, groupRecordings, leftList, stackSpeakers } from './recordings'
+import { deleteRecordingPrompt, deleteRecordingsPrompt, goneFromList, groupRecordings, leftList, stackSpeakers, startOfWeek } from './recordings'
 
 const item = (id: number, created_at: string, speakers: string[] = []): TranscriptListItem => ({
   id, created_at, speakers, title: `Recording ${id}`, status: 'done', opened: true, has_note: false, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
@@ -9,43 +9,103 @@ const item = (id: number, created_at: string, speakers: string[] = []): Transcri
 const titles = (sections: ReturnType<typeof groupRecordings>) =>
   sections.map(section => [section.title, section.items.map(i => i.id)])
 
+// A Monday.
 const NOW = new Date(2026, 9, 5, 12)
+const MONDAY = 1
+const SUNDAY = 0
+const SATURDAY = 6
+const week = (firstDay: 0 | 1 | 6, pinnedIds: number[] = []) => ({ firstDay, pinnedIds })
 
-test('this week reaches back seven days and includes both ends', () => {
-  const items = [
-    item(1, '2026-10-05T23:59:00'),
-    item(2, '2026-09-28T00:01:00'),
-    item(3, '2026-09-27T23:59:00'),
-  ]
-  expect(titles(groupRecordings(items, NOW))).toEqual([['This week', [1, 2]], ['Earlier', [3]]])
+describe('the week starts on the first day of the week', () => {
+  // A Tuesday.
+  const tuesday = new Date(2026, 9, 6, 12)
+  const items = [item(1, '2026-10-05T09:00:00'), item(2, '2026-10-04T18:00:00'), item(3, '2026-10-03T18:00:00')]
+
+  test('from Monday, last Sunday is earlier', () => {
+    expect(titles(groupRecordings(items, tuesday, week(MONDAY)))).toEqual([['This week', [1]], ['Earlier', [2, 3]]])
+  })
+
+  test('from Sunday, Sunday and Monday are this week', () => {
+    expect(titles(groupRecordings(items, tuesday, week(SUNDAY)))).toEqual([['This week', [1, 2]], ['Earlier', [3]]])
+  })
+
+  test('from Saturday, the Saturday before is this week too', () => {
+    expect(titles(groupRecordings(items, tuesday, week(SATURDAY)))).toEqual([['This week', [1, 2, 3]]])
+  })
 })
 
-test('the boundary is a calendar date, not 168 hours from now', () => {
-  const lateEvening = new Date(2026, 9, 5, 23, 30)
-  expect(titles(groupRecordings([item(1, '2026-09-28T00:01:00')], lateEvening))).toEqual([['This week', [1]]])
+test('on the first day of the week only today is this week', () => {
+  const items = [item(1, '2026-10-05T00:00:00'), item(2, '2026-10-04T23:59:00')]
+  expect(titles(groupRecordings(items, NOW, week(MONDAY)))).toEqual([['This week', [1]], ['Earlier', [2]]])
+})
+
+test('on the last day of the week the whole week is this week', () => {
+  const sunday = new Date(2026, 9, 11, 23, 30)
+  const items = [item(1, '2026-10-11T23:00:00'), item(2, '2026-10-05T00:01:00'), item(3, '2026-10-04T23:59:00')]
+  expect(titles(groupRecordings(items, sunday, week(MONDAY)))).toEqual([['This week', [1, 2]], ['Earlier', [3]]])
+})
+
+test('the week starts at midnight, whatever the time now', () => {
+  const lateEvening = new Date(2026, 9, 7, 23, 30)
+  const earlyMorning = new Date(2026, 9, 7, 0, 5)
+  for (const now of [lateEvening, earlyMorning]) {
+    expect(titles(groupRecordings([item(1, '2026-10-05T00:00:00')], now, week(MONDAY)))).toEqual([['This week', [1]]])
+  }
 })
 
 test('a recording without a date counts as today, as on the backend', () => {
-  expect(titles(groupRecordings([item(1, '')], NOW))).toEqual([['This week', [1]]])
+  expect(titles(groupRecordings([item(1, '')], NOW, week(MONDAY)))).toEqual([['This week', [1]]])
+})
+
+test('a recording of a live start, with its UTC offset, counts by its local date', () => {
+  expect(titles(groupRecordings([item(1, '2026-10-05T00:10:00+02:00')], NOW, week(MONDAY)))).toEqual([['This week', [1]]])
 })
 
 test('empty sections are left out', () => {
-  expect(groupRecordings([], NOW)).toEqual([])
-  expect(titles(groupRecordings([item(1, '2026-01-01T10:00:00')], NOW))).toEqual([['Earlier', [1]]])
+  expect(groupRecordings([], NOW, week(MONDAY))).toEqual([])
+  expect(titles(groupRecordings([item(1, '2026-01-01T10:00:00')], NOW, week(MONDAY)))).toEqual([['Earlier', [1]]])
 })
 
 test('pinned recordings come first, in the order given, and leave their sections', () => {
-  const items = [item(1, '2026-10-05T10:00:00'), item(2, '2026-10-04T10:00:00'), item(3, '2026-01-01T10:00:00')]
-  expect(titles(groupRecordings(items, NOW, [3, 1]))).toEqual([['Pinned', [3, 1]], ['This week', [2]]])
+  const items = [item(1, '2026-10-05T10:00:00'), item(2, '2026-10-05T09:00:00'), item(3, '2026-01-01T10:00:00')]
+  expect(titles(groupRecordings(items, NOW, week(MONDAY, [3, 1])))).toEqual([['Pinned', [3, 1]], ['This week', [2]]])
 })
 
 test('a pinned id that is not in the list is ignored', () => {
-  expect(titles(groupRecordings([item(1, '2026-10-05T10:00:00')], NOW, [99]))).toEqual([['This week', [1]]])
+  expect(titles(groupRecordings([item(1, '2026-10-05T10:00:00')], NOW, week(MONDAY, [99])))).toEqual([['This week', [1]]])
 })
 
-test('the fixtures reproduce the board', () => {
-  const sections = groupRecordings(TRANSCRIPTS, FIXTURE_NOW, [WEEKLY_SYNC_ID, 2])
-  expect(sections.map(s => [s.title, s.items.length])).toEqual([['Pinned', 2], ['This week', 3], ['Earlier', 11]])
+test('nothing pinned by default', () => {
+  expect(titles(groupRecordings([item(1, '2026-10-05T10:00:00')], NOW, { firstDay: MONDAY }))).toEqual([['This week', [1]]])
+})
+
+describe('startOfWeek', () => {
+  const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes()]
+
+  test('is local midnight of the first day of the current week', () => {
+    const tuesday = new Date(2026, 9, 6, 15, 45)
+    expect(day(startOfWeek(tuesday, MONDAY))).toEqual([2026, 10, 5, 0, 0])
+    expect(day(startOfWeek(tuesday, SUNDAY))).toEqual([2026, 10, 4, 0, 0])
+    expect(day(startOfWeek(tuesday, SATURDAY))).toEqual([2026, 10, 3, 0, 0])
+  })
+
+  test('is today on the first day of the week', () => {
+    expect(day(startOfWeek(new Date(2026, 9, 4, 8), SUNDAY))).toEqual([2026, 10, 4, 0, 0])
+  })
+
+  test('goes back over the turn of a month and of a year', () => {
+    expect(day(startOfWeek(new Date(2026, 9, 2, 8), MONDAY))).toEqual([2026, 9, 28, 0, 0])
+    expect(day(startOfWeek(new Date(2027, 0, 1, 8), MONDAY))).toEqual([2026, 12, 28, 0, 0])
+  })
+
+  test('the day before the first day of the week is six days into it', () => {
+    expect(day(startOfWeek(new Date(2026, 9, 4, 23, 59), MONDAY))).toEqual([2026, 9, 28, 0, 0])
+  })
+})
+
+test('the fixtures, with Sunday first as in en-US', () => {
+  const sections = groupRecordings(TRANSCRIPTS, FIXTURE_NOW, week(SUNDAY, [WEEKLY_SYNC_ID, 2]))
+  expect(sections.map(s => [s.title, s.items.length])).toEqual([['Pinned', 2], ['This week', 1], ['Earlier', 13]])
 })
 
 const speaker = (id: string, name: string | null, color_index = 0) =>
