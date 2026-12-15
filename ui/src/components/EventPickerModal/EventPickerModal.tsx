@@ -4,7 +4,7 @@ import { beyondCache, CACHE_DAYS, orderDayEvents } from '../../screens/Editor/re
 import { cx } from '../../styles/cx'
 import { Button } from '../Button/Button'
 import { Calendar } from '../Calendar/Calendar'
-import { addDays, formatDay, type Day } from '../Calendar/calendar-days'
+import { addDays, formatDay, type Day, type Weekday } from '../Calendar/calendar-days'
 import { Icon } from '../Icon/Icon'
 import { IconButton } from '../IconButton/IconButton'
 import { Modal } from '../Modal/Modal'
@@ -23,6 +23,8 @@ export interface EventPickerModalProps {
   // The day whose events are listed, and today, for the calendar and the cache.
   day: Day
   today: Day
+  // Where the week starts in the calendar.
+  firstDay: Weekday
   onDayChange: (day: Day) => void
   // The cached events of the day; undefined while they load.
   events: CalendarEvent[] | undefined
@@ -73,7 +75,7 @@ function Empty({ title, children }: { title: string; children?: ReactNode }) {
 // Link to event and Change event: the cached events of a day, those the recording
 // overlaps on top; the arrows and the day itself go to another day.
 export function EventPickerModal({
-  open, onOpenChange, onExited, changing, day, today, onDayChange, events, calendars, span, linked, onPick, picking = false, error, onOpenSettings, preview,
+  open, onOpenChange, onExited, changing, day, today, firstDay, onDayChange, events, calendars, span, linked, onPick, picking = false, error, onOpenSettings, preview,
 }: EventPickerModalProps) {
   const [choosingDay, setChoosingDay] = useState(false)
   // Each opening starts on the list.
@@ -133,7 +135,7 @@ export function EventPickerModal({
             <IconButton icon="arrow-right" label="Next day" onClick={() => onDayChange(addDays(day, 1))} />
           </div>
           {choosingDay
-            ? <Calendar from={day} to={day} picking="from" today={today} autoFocus onSelect={next => { setChoosingDay(false); onDayChange(next) }} className={styles.calendar} />
+            ? <Calendar from={day} to={day} picking="from" today={today} firstDay={firstDay} autoFocus onSelect={next => { setChoosingDay(false); onDayChange(next) }} className={styles.calendar} />
             : list()}
           {error && <span role="alert" className={styles.error}>{error}</span>}
         </Stack>

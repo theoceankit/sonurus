@@ -4,6 +4,7 @@ import { cx } from '../../styles/cx'
 import type { LabelledSpeaker } from '../Avatar/Avatar'
 import { Avatar } from '../Avatar/Avatar'
 import { Button } from '../Button/Button'
+import type { Weekday } from '../Calendar/calendar-days'
 import { dateFilterLabel, DateFilterMenu, type DateFilter } from '../DateFilterMenu/DateFilterMenu'
 import { FilterChip } from '../FilterChip/FilterChip'
 import { Icon } from '../Icon/Icon'
@@ -59,6 +60,8 @@ type SearchPanelProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   suggestions?: readonly FilterSpeaker[]
   speakerFilter: FilterSpeaker | null
   dateFilter: DateFilter | null
+  // Where the week starts in the calendar of the Date filter.
+  firstDay: Weekday
   onSpeakerFilter: (speaker: FilterSpeaker | null) => void
   onDateFilter: (filter: DateFilter | null) => void
   // The id of the listbox, for the field's aria-controls.
@@ -83,7 +86,7 @@ function Message({ centred, children }: { centred?: boolean; children: ReactNode
 // What a search finds, under the field it is typed in: the filters, the speakers the
 // query names, then the recordings with their matches.
 export function SearchPanel({
-  field, state, query, speakers, suggestions = [], speakerFilter, dateFilter, onSpeakerFilter, onDateFilter, listId,
+  field, state, query, speakers, suggestions = [], speakerFilter, dateFilter, firstDay, onSpeakerFilter, onDateFilter, listId,
   activeHit, onActiveHit, onOpenHit, onRetry, onLoadMore, initialMenu, className, ...props
 }: SearchPanelProps) {
   const [menu, setMenu] = useState<'speaker' | 'date' | null>(initialMenu ?? null)
@@ -224,6 +227,7 @@ export function SearchPanel({
             <Popover.Content asChild align="start" sideOffset={4} collisionPadding={4} aria-label="Filter by date">
               <DateFilterMenu
                 value={dateFilter}
+                firstDay={firstDay}
                 onChange={filter => {
                   onDateFilter(filter)
                   setMenu(null)

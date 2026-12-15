@@ -27,6 +27,7 @@ function Panel({ state, speakerFilter: initialSpeaker = null, dateFilter: initia
       onActiveHit={setActive}
       speakerFilter={speakerFilter}
       dateFilter={dateFilter}
+      firstDay={1}
       onSpeakerFilter={setSpeakerFilter}
       onDateFilter={setDateFilter}
       state={state}

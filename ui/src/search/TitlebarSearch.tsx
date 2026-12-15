@@ -8,6 +8,7 @@ import type { DateFilter } from '../components/DateFilterMenu/DateFilterMenu'
 import { SearchField } from '../components/SearchField/SearchField'
 import { SearchPanel, type PanelHit, type PanelRecording } from '../components/SearchPanel/SearchPanel'
 import type { FilterSpeaker } from '../components/SpeakerFilterMenu/SpeakerFilterMenu'
+import { useFirstDayOfWeek } from '../platform/settings'
 import { SEARCH_DELAY } from '../styles/motion'
 import { scaleValue } from '../styles/scale'
 import { dateRange, filterSpeakers, hitKey, moveActive, panelState, suggestionsOf } from './search-state'
@@ -53,6 +54,7 @@ interface TitlebarSearchProps {
 export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = false }: TitlebarSearchProps) {
   const api = useApi()
   const listId = useId()
+  const firstDay = useFirstDayOfWeek()
   const [query, setQuery] = useState(initialQuery)
   const [open, setOpen] = useState(initialOpen)
   const [speakerFilter, setSpeakerFilter] = useState<FilterSpeaker | null>(null)
@@ -198,6 +200,7 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
             suggestions={suggestionsOf(pages?.[0], filterable)}
             speakerFilter={speakerFilter}
             dateFilter={dateFilter}
+            firstDay={firstDay}
             onSpeakerFilter={setSpeakerFilter}
             onDateFilter={setDateFilter}
             listId={listId}

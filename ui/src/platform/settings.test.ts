@@ -1,6 +1,6 @@
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { createMockElectronAPI } from './electron-api-mock'
-import { applySavedScale, createSettingsStore, DEFAULT_SETTINGS, settingsStore } from './settings'
+import { applySavedScale, createSettingsStore, DEFAULT_SETTINGS, resolveFirstDay, settingsStore } from './settings'
 
 test('reads the file once and keeps what it holds', async () => {
   const bridge = createMockElectronAPI()
@@ -94,4 +94,28 @@ test('the saved scale is applied on start', async () => {
   await applySavedScale()
   expect(setZoom).toHaveBeenCalledWith(1.5)
   vi.unstubAllGlobals()
+})
+
+describe('the first day of the week', () => {
+  test('is automatic at first', () => {
+    expect(DEFAULT_SETTINGS.firstDayOfWeek).toBe('auto')
+  })
+
+  test('automatic follows the locale, Monday when it does not say', () => {
+    expect(resolveFirstDay('auto', 'en-US')).toBe(0)
+    expect(resolveFirstDay('auto', 'en-GB')).toBe(1)
+    expect(resolveFirstDay('auto', 'ru-RU')).toBe(1)
+    expect(resolveFirstDay('auto', 'not a locale')).toBe(1)
+  })
+
+  test('a chosen day wins over the locale', () => {
+    expect(resolveFirstDay('monday', 'en-US')).toBe(1)
+    expect(resolveFirstDay('sunday', 'en-GB')).toBe(0)
+    expect(resolveFirstDay('saturday', 'en-GB')).toBe(6)
+  })
+
+  test('a value the app does not know is automatic', () => {
+    expect(resolveFirstDay('friday' as never, 'en-US')).toBe(0)
+    expect(resolveFirstDay(undefined as never, 'en-GB')).toBe(1)
+  })
 })

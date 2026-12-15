@@ -231,6 +231,7 @@ const DEFAULT_SETTINGS = {
   notesInCentre: false,
   liveTranscription: false,
   liveTranscriptionModel: 'base',
+  firstDayOfWeek: 'auto',
 }
 
 // The theme: 'system' follows the OS. themeSource also sets prefers-color-scheme in

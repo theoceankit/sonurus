@@ -21,7 +21,7 @@ const EVENTS = [
 const meta: Meta<typeof EventPickerModal> = {
   component: EventPickerModal,
   args: {
-    open: true, preview: true, day: '2026-10-05', today: '2026-10-05', events: EVENTS, calendars: CALENDARS,
+    open: true, preview: true, day: '2026-10-05', today: '2026-10-05', firstDay: 1, events: EVENTS, calendars: CALENDARS,
     span: { start: Date.parse(at(14, 5)), end: Date.parse(at(14, 50)) },
     onOpenChange: () => {}, onDayChange: () => {}, onPick: () => {}, onOpenSettings: () => {},
   },

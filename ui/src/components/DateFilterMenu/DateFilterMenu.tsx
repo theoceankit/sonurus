@@ -53,10 +53,11 @@ export function pickDay({ from, to, picking }: RangeDraft, day: Day): RangeDraft
 type DateFilterMenuProps = Omit<ComponentPropsWithRef<'div'>, 'onChange'> & {
   value: DateFilter | null
   onChange: (filter: DateFilter) => void
+  // Where the week starts in the calendar.
+  firstDay: Weekday
   // For a story: a calendar open, and what counts as today.
   initialPicking?: 'from' | 'to'
   today?: Day
-  firstDay?: Weekday
 }
 
 // The panel of the Date filter: a range of one's own on top, picked on a calendar

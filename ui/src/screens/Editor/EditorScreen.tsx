@@ -20,7 +20,7 @@ import { ImportDialog } from '../Home/ImportDialog'
 import { NewRecordingDialog } from '../Home/NewRecordingDialog'
 import { StopRecordingDialog } from '../../recording/StopRecordingDialog'
 import type { WindowIntent } from '../../platform/electron-api'
-import { settingsStore, useNotesInCentre, useSavedInspectorWidth } from '../../platform/settings'
+import { settingsStore, useFirstDayOfWeek, useNotesInCentre, useSavedInspectorWidth } from '../../platform/settings'
 import { MOVE_DURATION } from '../../styles/motion'
 import { useWindowIntent } from '../../platform/window-intent'
 import { pickRecording, useRecentRecordings } from '../Home/last-opened'
@@ -143,6 +143,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   // centre, or the other way round. It holds for every recording until swapped back,
   // and is saved; the choice made here wins over the settings until they have been read.
   const savedInCentre = useNotesInCentre()
+  const firstDay = useFirstDayOfWeek()
   const [chosenInCentre, setChosenInCentre] = useState<boolean | null>(initialNotes?.inCentre ?? null)
   const notesInCentre = chosenInCentre ?? savedInCentre
   // Once the settings have it, they lead again: Reset preferences puts the transcript back.
@@ -432,7 +433,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     if (!transcripts.data || !speakers.data) return []
     const known = speakers.data
     const listed = transcripts.data.filter(item => !queuedIds.has(item.id))
-    return groupRecordings(listed, api.now(), pinnedIds).map(({ title, items }) => ({
+    return groupRecordings(listed, api.now(), { firstDay, pinnedIds }).map(({ title, items }) => ({
       title,
       recordings: items.map(item => ({
         id: item.id,
@@ -441,7 +442,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
         isNew: !item.opened,
       })),
     }))
-  }, [api, transcripts.data, speakers.data, pinnedIds, queuedIds])
+  }, [api, transcripts.data, speakers.data, pinnedIds, queuedIds, firstDay])
   const selectedQueueRow = jobId ?? queue.data?.jobs.find(job => job.transcript_id !== null && job.transcript_id === selectedId)?.id ?? null
   // The job the centre shows, picked or of the open recording: the player follows it while it runs.
   const centreJobId = livePage ? null : jobId ?? (selectedId === null ? null : selectedQueueRow)

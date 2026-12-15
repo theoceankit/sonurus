@@ -1,12 +1,14 @@
 import { useHandleFormat, useModels, useQueue, useSetHandleFormat, useSetQueueStartMode } from '../../api/queries'
 import type { HandleFormat, QueueStartMode } from '../../api/types'
 import { Button } from '../../components/Button/Button'
+import { weekdayNames } from '../../components/Calendar/calendar-days'
 import { FieldRow } from '../../components/FieldRow/FieldRow'
 import { Inline } from '../../components/Inline/Inline'
 import { SectionCard } from '../../components/SectionCard/SectionCard'
 import { Select } from '../../components/Select/Select'
 import { Toggle } from '../../components/Toggle/Toggle'
-import { settingsStore, useSettings } from '../../platform/settings'
+import type { FirstDayOfWeek } from '../../platform/electron-api'
+import { resolveFirstDay, settingsStore, useSettings } from '../../platform/settings'
 import { useTrayAvailable } from '../../platform/tray'
 import { alignmentModel, LANGUAGES } from '../../transcribe/languages'
 import { useModelDownloads } from '../../transcribe/model-downloads'
@@ -54,6 +56,28 @@ function TranscriptionLanguage({ language }: { language: string }) {
         value={language}
         options={options}
         onValueChange={value => void settingsStore().patch({ transcribeLang: value })}
+      />
+    </FieldRow>
+  )
+}
+
+// Where the week starts: This week of the sidebar and the calendars follow it.
+// Automatic says which day the system gives.
+function FirstDayOfWeekField({ value }: { value: FirstDayOfWeek }) {
+  const automatic = weekdayNames(resolveFirstDay('auto'))[0].long
+  const options: { value: FirstDayOfWeek; label: string }[] = [
+    { value: 'auto', label: `Automatic (${automatic})` },
+    { value: 'monday', label: 'Monday' },
+    { value: 'sunday', label: 'Sunday' },
+    { value: 'saturday', label: 'Saturday' },
+  ]
+  return (
+    <FieldRow label="First day of week" hint="Where This week in the sidebar and the calendars start. Automatic follows the system's region.">
+      <Select
+        aria-label="First day of week"
+        value={value}
+        options={options}
+        onValueChange={next => void settingsStore().patch({ firstDayOfWeek: next as FirstDayOfWeek })}
       />
     </FieldRow>
   )
@@ -132,6 +156,9 @@ export function GeneralSection() {
       </SectionCard>
       <SectionCard title="Speakers">
         <HandleFormatField />
+      </SectionCard>
+      <SectionCard title="Dates">
+        <FirstDayOfWeekField value={settings.firstDayOfWeek} />
       </SectionCard>
       <SectionCard title="Window">
         <CloseToTray saved={settings.closeToTray !== false} />

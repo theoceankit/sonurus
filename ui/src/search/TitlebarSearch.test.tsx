@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../api/ApiProvider'
@@ -6,6 +6,7 @@ import { ApiError } from '../api/client'
 import { WEEKLY_SYNC_ID } from '../api/fixtures/data'
 import { createFixtureClient, type FixtureOptions } from '../api/fixtures/fixture-client'
 import { OverlayProvider } from '../OverlayProvider'
+import { settingsStore } from '../platform/settings'
 import { TitlebarSearch } from './TitlebarSearch'
 
 afterEach(() => vi.restoreAllMocks())
@@ -168,6 +169,29 @@ describe('filters', () => {
     weekAgo.setDate(today.getDate() - 6)
     await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ from: day(weekAgo), to: day(today) })))
     expect(within(panel()).getByRole('button', { name: 'Date: Last 7 days' })).toBeTruthy()
+  })
+})
+
+describe('the calendar of the date filter', () => {
+  const firstColumn = () => screen.getAllByRole('columnheader')[0].getAttribute('aria-label')
+
+  test('starts the week on the day of the settings, and follows a change at once', async () => {
+    await settingsStore().patch({ firstDayOfWeek: 'saturday' })
+    setup()
+    await typeQuery('release')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Date' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^From/ }))
+    await waitFor(() => expect(firstColumn()).toBe('Saturday'))
+    await act(() => settingsStore().patch({ firstDayOfWeek: 'monday' }))
+    expect(firstColumn()).toBe('Monday')
+  })
+
+  test('automatic follows the locale: Sunday in en-US', async () => {
+    setup()
+    await typeQuery('release')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Date' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^From/ }))
+    await waitFor(() => expect(firstColumn()).toBe('Sunday'))
   })
 })
 
