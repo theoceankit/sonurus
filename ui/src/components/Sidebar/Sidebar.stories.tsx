@@ -3,11 +3,7 @@ import { useState } from 'react'
 import { IconButton } from '../IconButton/IconButton'
 import { MenuAction, MenuDivider } from '../Menu/Menu'
 import { QueueRow } from '../QueueRow/QueueRow'
-import { ScrollBar } from '../ScrollBar/ScrollBar'
-import { ScrollFade, useScrollEdges } from '../ScrollFade/ScrollFade'
-import { SectionHeader } from '../SectionHeader/SectionHeader'
-import { Stack } from '../Stack/Stack'
-import { Sidebar, type SidebarRecording, type SidebarSection } from './Sidebar'
+import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlot } from './Sidebar'
 import styles from './Sidebar.stories.module.css'
 
 const meta: Meta<typeof Sidebar> = {
@@ -30,22 +26,22 @@ const recording = (id: number, title: string, isNew = false, unknown = false): S
 
 const WEEK: SidebarSection = {
   title: 'This week',
-  recordings: [recording(3, 'Interview: onboarding feedback', true, true), recording(4, 'Call with Mark'), recording(5, 'Customer call, Acme')],
+  rows: [recording(3, 'Interview: onboarding feedback', true, true), recording(4, 'Call with Mark'), recording(5, 'Customer call, Acme')],
 }
 const PINNED: SidebarSection = {
   title: 'Pinned',
-  recordings: [recording(1, 'Weekly product sync', false, true), recording(2, 'Design review', true, true)],
+  rows: [recording(1, 'Weekly product sync', false, true), recording(2, 'Design review', true, true)],
 }
 const earlier = (count: number): SidebarSection => ({
   title: 'Earlier',
-  recordings: Array.from({ length: count }, (_, i) => recording(10 + i, `Recording ${i + 1}`)),
+  rows: Array.from({ length: count }, (_, i) => recording(10 + i, `Recording ${i + 1}`)),
 })
 
 export const Default: Story = { args: { sections: [WEEK, earlier(4)] } }
 export const WithPinned: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1 } }
 export const Scrolled: Story = { args: { sections: [PINNED, WEEK, earlier(30)], currentId: 1 } }
 export const LongTitles: Story = {
-  args: { sections: [{ title: 'This week', recordings: [recording(1, 'A title long enough that it has to be cut at the end of the row', true)] }] },
+  args: { sections: [{ title: 'This week', rows: [recording(1, 'A title long enough that it has to be cut at the end of the row', true)] }] },
 }
 export const Loading: Story = { args: { state: 'loading' } }
 export const Empty: Story = { args: { sections: [] } }
@@ -84,44 +80,24 @@ export const SelectingSeveral: Story = {
   },
 }
 
-// What the app puts in the slot: the queue as a section of the list, padded inside so
-// its scroll bar stands at the sidebar's edge.
-function QueueSlot({ titles }: { titles: string[] }) {
-  const { area, scrollRef, bottom } = useScrollEdges()
-  return (
-    <Stack as="section" aria-label="Transcription queue" gap="half" align="stretch" className={styles.queue}>
-      <Stack paddingX={2}><SectionHeader title="Queue" /></Stack>
-      <div className={styles.queueArea}>
-        <Stack as="ul" ref={scrollRef} gap="half" paddingX={2} align="stretch" className={styles.queueList}>
-          {titles.map((title, i) => (
-            <li key={title}>
-              <QueueRow
-                title={title}
-                status={i === 0 ? 'running' : i === 2 ? 'failed' : 'waiting'}
-                actions={<IconButton variant="ghost" size="xs" icon="more" label="More" />}
-              />
-            </li>
-          ))}
-        </Stack>
-        <ScrollBar area={area} />
-        {bottom && <ScrollFade edge="bottom" surface="sunken" size="lg" />}
-      </div>
-    </Stack>
-  )
-}
-const queue = (titles: string[]) => <QueueSlot titles={titles} />
+// Jobs of the queue as the app places them: new files at the top of This week, a job
+// over a finished recording in the recording's place.
+const job = (key: string, title: string, status: 'waiting' | 'running' | 'failed', extra: { paused?: string; meta?: string } = {}): SidebarSlot => ({
+  kind: 'slot',
+  key,
+  row: <QueueRow title={title} status={status} {...extra} actions={<IconButton variant="ghost" size="xs" icon="more" label="More" />} />,
+})
+const withJobs = (paused?: string): SidebarSection[] => [
+  { title: 'Pinned', rows: [PINNED.rows[0], job('again', 'Design review', 'waiting')] },
+  { title: 'This week', rows: [job('a', 'Team call', paused ? 'waiting' : 'running', paused ? { paused } : { meta: '5 min' }), job('b', 'Interview with Lena', 'waiting'), job('c', 'Broken file', 'failed'), ...WEEK.rows] },
+  earlier(4),
+]
 
-// The transcription queue above the list.
-export const WithQueue: Story = { args: { sections: [PINNED, WEEK, earlier(4)], top: queue(['Weekly product sync', 'Design review', 'Old customer call']) } }
+// Running, waiting and failed jobs among the recordings.
+export const WithJobs: Story = { args: { sections: withJobs(), currentId: 1 } }
 
-// A long queue takes up to 40 % of the height and scrolls with its own bar and fade;
-// the list keeps the rest.
-export const WithLongQueue: Story = {
-  args: {
-    sections: [PINNED, WEEK, earlier(30)],
-    top: queue(Array.from({ length: 12 }, (_, i) => `Recording to transcribe ${i + 1}`)),
-  },
-}
+// The queue paused: a grey dot on the job whose turn it is.
+export const WithJobsPaused: Story = { args: { sections: withJobs('Paused while recording'), currentId: 1 } }
 
 function rowMenu(recordings: SidebarRecording[]) {
   const several = recordings.length > 1

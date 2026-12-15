@@ -25,7 +25,7 @@ stateDiagram-v2
 
 **Reviewing** — `EditorView` is shown with a real `Transcript`. User can edit speakers and reassign speaker identity. Clicking any recording in the left sidebar loads it from the database and replaces the current editor. Available from both Idle and Reviewing.
 
-**Transcription queue (orthogonal to navigation state)** — The backend runs queued jobs one at a time while the user navigates. The UI keeps the latest snapshot from `WS /ws/queue` and shows it as rows in the sidebar queue section above the recordings list, with Pause / Resume, Retry, the job's settings and delete. On completion a toast offers to open the recording and the sidebar refreshes. See [Transcription → The queue](../ui/electron/transcribe.md).
+**Transcription queue (orthogonal to navigation state)** — The backend runs queued jobs one at a time while the user navigates. The UI keeps the latest snapshot from `WS /ws/queue` and shows each job as a row among the recordings of the sidebar (new files at the top of This week, a job over a recording in its place), with Pause / Resume, Retry, the job's settings and delete. On completion a toast offers to open the recording and the sidebar refreshes. See [Transcription → The queue](../ui/electron/transcribe.md).
 
 **Live recording (orthogonal too)** — The backend owns it: `starting → live → stopping → none`, shown in the queue snapshot (`recording`). A window starts and stops it but holds nothing of it, so closing the window does not end it, and a window that opens mid-recording shows it from the first snapshot. Stopping, or a capture process that ends by itself, saves the recording and queues it before the queue may run again. See [Live Recording Service](../services/LiveRecordingService.md).
 

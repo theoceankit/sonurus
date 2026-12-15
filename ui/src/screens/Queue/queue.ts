@@ -9,6 +9,14 @@ export function queueStateLabel(snapshot: QueueSnapshot): string {
   return snapshot.paused_by_recording ? 'Paused while recording' : 'Paused'
 }
 
+// The job with the grey dot while the queue is paused: the one whose turn it is, the
+// first of the queue that has not failed. A pause puts the running job back to waiting
+// at its place, so it is that one.
+export function pausedJobId(snapshot: QueueSnapshot): string | null {
+  if (!snapshot.paused) return null
+  return snapshot.jobs.find(job => job.status !== 'failed')?.id ?? null
+}
+
 export type QueueToggle = { action: 'start' | 'pause'; label: string; icon: IconName }
 
 // The first item of a row's menu. Resume is offered during a recording too: running
@@ -83,12 +91,6 @@ export function jobStatusText(job: QueueJob, snapshot: QueueSnapshot): string {
 // until it replaces them. A failed one does not: the recording is as it was.
 export function jobHoldsRecording(job: Pick<QueueJob, 'status'> | null): boolean {
   return job !== null && job.status !== 'failed'
-}
-
-// The recordings with a job in the queue: the list of recordings leaves them out while
-// the queue shows them.
-export function queuedRecordingIds(snapshot: QueueSnapshot | undefined): Set<number> {
-  return new Set((snapshot?.jobs ?? []).flatMap(job => (job.transcript_id === null ? [] : [job.transcript_id])))
 }
 
 // The title a job shows: a job over a finished recording follows the recording's
@@ -188,14 +190,11 @@ export function dropPlace(rect: { top: number; height: number }, clientY: number
   return clientY < rect.top + rect.height / 2 ? 'before' : 'after'
 }
 
-// The order with one job a step up or down (Alt+Up and Alt+Down); null when it
-// cannot move that way.
-export function moveJob(ids: readonly string[], jobId: string, step: -1 | 1): string[] | null {
-  const from = ids.indexOf(jobId)
-  const to = from + step
-  if (from < 0 || to < 0 || to >= ids.length) return null
-  const next = [...ids]
-  next[from] = ids[to]
-  next[to] = jobId
-  return next
+// The order with one job a step up or down (Alt+Up and Alt+Down): past its neighbour
+// among the jobs given, by default all of them, the others staying where they are. null
+// when it cannot move that way.
+export function moveJob(ids: readonly string[], jobId: string, step: -1 | 1, among: readonly string[] = ids): string[] | null {
+  const neighbour = among[among.indexOf(jobId) + step]
+  if (!among.includes(jobId) || neighbour === undefined) return null
+  return reorderJobIds(ids, jobId, neighbour, step < 0 ? 'before' : 'after')
 }

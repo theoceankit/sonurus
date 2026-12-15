@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { TRANSCRIPTS, SPEAKERS, SPEAKER_IDS, FIXTURE_NOW, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
-import type { Speaker, TranscriptListItem } from '../../api/types'
-import { deleteRecordingPrompt, deleteRecordingsPrompt, goneFromList, groupRecordings, leftList, stackSpeakers, startOfWeek } from './recordings'
+import { TRANSCRIPTS, SPEAKERS, SPEAKER_IDS, FIXTURE_NOW, QUEUE_JOB, WEEKLY_SYNC_ID } from '../../api/fixtures/data'
+import type { QueueJob, Speaker, TranscriptListItem } from '../../api/types'
+import { deleteRecordingPrompt, deleteRecordingsPrompt, goneFromList, groupRecordings, leftList, placeJobs, stackSpeakers, startOfWeek } from './recordings'
 
 const item = (id: number, created_at: string, speakers: string[] = []): TranscriptListItem => ({
   id, created_at, speakers, title: `Recording ${id}`, status: 'done', opened: true, has_note: false, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
@@ -182,5 +182,42 @@ describe('leftList', () => {
 
   test('none before the list first loads', () => {
     expect(leftList(null, [4])).toEqual([])
+  })
+})
+
+describe('jobs of the queue in the list', () => {
+  const job = (id: string, transcript_id: number | null = null): QueueJob => ({ ...QUEUE_JOB, id, transcript_id, title: `Job ${id}` })
+  const rows = (sections: ReturnType<typeof placeJobs>) =>
+    sections.map(section => [section.title, section.rows.map(row => (row.kind === 'job' ? row.job.id : row.item.id))])
+  const items = [item(1, '2026-10-05T09:00:00'), item(2, '2026-10-04T18:00:00'), item(3, '2026-09-20T18:00:00')]
+
+  test('new files stand at the top of This week, in the order of the queue', () => {
+    const sections = groupRecordings(items, NOW, week(MONDAY, [2]))
+    expect(rows(placeJobs(sections, [job('b'), job('a')]))).toEqual([
+      ['Pinned', [2]], ['This week', ['b', 'a', 1]], ['Earlier', [3]],
+    ])
+  })
+
+  test('This week comes for the jobs alone, after Pinned and before Earlier', () => {
+    const sections = groupRecordings([item(2, '2026-10-04T18:00:00'), item(3, '2026-09-20T18:00:00')], NOW, week(MONDAY, [2]))
+    expect(rows(placeJobs(sections, [job('a')]))).toEqual([['Pinned', [2]], ['This week', ['a']], ['Earlier', [3]]])
+    expect(rows(placeJobs([], [job('a')]))).toEqual([['This week', ['a']]])
+  })
+
+  test('a job over a finished recording takes its place, in whichever section it is', () => {
+    const sections = groupRecordings(items, NOW, week(MONDAY, [2]))
+    expect(rows(placeJobs(sections, [job('x', 3), job('y', 2), job('z', 1)]))).toEqual([
+      ['Pinned', ['y']], ['This week', ['z']], ['Earlier', ['x']],
+    ])
+  })
+
+  test('a job whose recording is not in the list stands with the new files', () => {
+    const sections = groupRecordings(items, NOW, week(MONDAY))
+    expect(rows(placeJobs(sections, [job('a'), job('x', 99)]))).toEqual([['This week', ['a', 'x', 1]], ['Earlier', [2, 3]]])
+  })
+
+  test('without jobs the sections stay as they are', () => {
+    const sections = groupRecordings(items, NOW, week(MONDAY))
+    expect(rows(placeJobs(sections, []))).toEqual([['This week', [1]], ['Earlier', [2, 3]]])
   })
 })

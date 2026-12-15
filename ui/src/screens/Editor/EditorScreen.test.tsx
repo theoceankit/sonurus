@@ -823,7 +823,7 @@ describe('closing the open recording with Escape', () => {
     }
     render(<ApiProvider client={client}><OverlayProvider><Synced /></OverlayProvider></ApiProvider>)
     await within(panel()).findByRole('heading', { level: 1 })
-    const queue = await screen.findByRole('region', { name: 'Transcription queue' })
+    const queue = await screen.findByRole('region', { name: 'This week' })
     await userEvent.click(within(queue).getByRole('button', { name: /Queued call$/ }))
     await waitFor(() => expect(within(queue).getByRole('button', { name: /Queued call$/ }).getAttribute('aria-current')).toBe('true'))
     await escape()
@@ -839,7 +839,8 @@ describe('Back and Forward', () => {
   // Polled by waitFor, so found by its attribute: a role query over the whole Editor costs
   // a quarter of a second in jsdom (development.md, Tests of a whole screen).
   const openRow = () => Array.from(screen.getByLabelText('Recordings').querySelectorAll('button[aria-current="true"]'))
-    .find(row => !row.closest('[aria-label="Transcription queue"]'))
+    // A recording's row, not a job's: only those of recordings say whether they are selected.
+    .find(row => row.hasAttribute('aria-pressed'))
   const title = () => openRow()?.textContent ?? null
   const emptyShown = () => within(panel()).queryByText(/To make a new transcription/) !== null
   const button = (name: 'Back' | 'Forward') => screen.getByLabelText(name, { selector: 'button' }) as HTMLButtonElement
@@ -973,7 +974,7 @@ describe('Back and Forward', () => {
     }
     render(<ApiProvider client={client}><OverlayProvider><Synced /></OverlayProvider></ApiProvider>)
     await waitFor(() => expect(title()).toMatch(/Weekly product sync/))
-    const queue = await screen.findByRole('region', { name: 'Transcription queue' })
+    const queue = await screen.findByRole('region', { name: 'This week' })
     await userEvent.click(within(queue).getByRole('button', { name: /Queued call$/ }))
     await waitFor(() => expect(title()).toBeNull())
     expect(off('Back')).toBe(false)
@@ -999,7 +1000,7 @@ describe('a job of a new file picked in the queue', () => {
     const view = render(<ApiProvider client={client}><OverlayProvider><Synced jobDone={null} /></OverlayProvider></ApiProvider>)
     const rerender = (jobDone: Done) => view.rerender(<ApiProvider client={client}><OverlayProvider><Synced jobDone={jobDone} /></OverlayProvider></ApiProvider>)
     await waitFor(() => expect(title()).toMatch(/Weekly product sync/))
-    const queue = await screen.findByRole('region', { name: 'Transcription queue' })
+    const queue = await screen.findByRole('region', { name: 'This week' })
     await userEvent.click(within(queue).getByRole('button', { name: /Queued call$/ }))
     await waitFor(() => expect(title()).toBe('Queued call'))
     return { onFollow, rerender }
@@ -1025,21 +1026,21 @@ describe('a job of a new file picked in the queue', () => {
 })
 
 describe('a recording with a job in the queue', () => {
-  test('is in the queue alone, and its row there opens the recording', async () => {
+  test('stands in the recording\'s place, as a job, and its row opens the recording', async () => {
     const job = { ...QUEUE_JOB, id: 'again', title: 'Design review', kind: 'transcribe_again' as const, transcript_id: DESIGN_REVIEW_ID }
     setup({ initialSelectedId: WEEKLY_SYNC_ID }, { overrides: { getQueue: async () => queueSnapshot({ jobs: [job] }) } })
-    const queue = await screen.findByRole('region', { name: 'Transcription queue' })
-    const row = await within(queue).findByRole('button', { name: /Design review$/ })
     const list = screen.getByLabelText('Recordings')
-    await waitFor(() => expect(within(list).getAllByRole('button', { name: /Weekly product sync/ }).length).toBeGreaterThan(0))
-    const listed = Array.from(list.querySelectorAll('button')).filter(button => !button.closest('[aria-label="Transcription queue"]'))
-    expect(listed.some(button => /Design review/.test(button.textContent ?? ''))).toBe(false)
+    const row = await within(list).findByRole('button', { name: 'Waiting Design review' })
+    // One row for it, the job's: the recording's own row is not there meanwhile.
+    expect(within(list).getAllByRole('button', { name: /Design review/ })).toEqual([row])
+    expect(row.hasAttribute('aria-pressed')).toBe(false)
     await userEvent.click(row)
     const panel = screen.getByRole('main', { name: 'Transcript' })
     expect(await within(panel).findByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy()
     expect(within(panel).getByText(/^Waiting to be transcribed again/)).toBeTruthy()
     await waitFor(() => expect(row.getAttribute('aria-current')).toBe('true'))
   })
+
 })
 
 describe('the page of a live recording', () => {
@@ -1316,7 +1317,7 @@ describe('the queue in the title bar', () => {
         </OverlayProvider>
       </ApiProvider>,
     )
-    await screen.findByRole('region', { name: 'Transcription queue' })
+    await screen.findByRole('region', { name: 'This week' })
     return client
   }
 

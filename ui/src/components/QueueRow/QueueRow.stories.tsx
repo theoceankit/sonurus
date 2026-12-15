@@ -32,6 +32,7 @@ export const Matrix: Story = {
       rows={[
         row('Running', { status: 'running', actions: more }),
         row('Waiting', { actions: more }),
+        row('Paused', { paused: 'Paused', actions: more }),
         row('Failed', { status: 'failed', actions: <>{retry}{more}</> }),
         row('Failed Selected', { status: 'failed', actions: <>{retry}{more}</>, selected: true }),
       ]}

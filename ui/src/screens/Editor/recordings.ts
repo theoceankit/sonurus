@@ -1,4 +1,4 @@
-import type { Speaker, TranscriptListItem } from '../../api/types'
+import type { QueueJob, Speaker, TranscriptListItem } from '../../api/types'
 import type { StackSpeaker } from '../../components/AvatarStack/AvatarStack'
 import type { Weekday } from '../../components/Calendar/calendar-days'
 import { speakerColor } from '../../styles/speaker-colors'
@@ -44,6 +44,37 @@ export function groupRecordings(items: TranscriptListItem[], now: Date, { firstD
     { title: 'Earlier', items: rest.filter(item => dayOf(item.created_at, now) < start) },
   ]
   return sections.filter(section => section.items.length > 0)
+}
+
+// A row of the sidebar's list: a recording, or a job of the queue.
+export type ListRow = { kind: 'recording'; item: TranscriptListItem } | { kind: 'job'; job: QueueJob }
+
+export interface ListSection {
+  title: string
+  rows: ListRow[]
+}
+
+// The jobs of the queue among the sections of groupRecordings(), in the order of the
+// queue. A job over a finished recording takes the recording's place, in whichever
+// section it is. The others, new files (and a job whose recording is not in the list),
+// stand at the top of This week, which comes after Pinned for them alone if it has no
+// recordings: a new file's recording is made now, so it stays where its job was.
+export function placeJobs(sections: readonly RecordingSection[], jobs: readonly QueueJob[]): ListSection[] {
+  const listed = new Set(sections.flatMap(section => section.items.map(item => item.id)))
+  const jobOf = new Map(jobs.flatMap(job => (job.transcript_id !== null && listed.has(job.transcript_id) ? [[job.transcript_id, job] as const] : [])))
+  const fresh: ListRow[] = jobs.filter(job => job.transcript_id === null || !listed.has(job.transcript_id)).map(job => ({ kind: 'job', job }))
+  const result: ListSection[] = sections.map(({ title, items }) => ({
+    title,
+    rows: items.map((item): ListRow => {
+      const job = jobOf.get(item.id)
+      return job ? { kind: 'job', job } : { kind: 'recording', item }
+    }),
+  }))
+  if (fresh.length === 0) return result
+  const week = result.find(section => section.title === 'This week')
+  if (week) week.rows.unshift(...fresh)
+  else result.splice(result[0]?.title === 'Pinned' ? 1 : 0, 0, { title: 'This week', rows: fresh })
+  return result
 }
 
 export function stackSpeakers(speakerIds: string[], speakers: Speaker[]): StackSpeaker[] {

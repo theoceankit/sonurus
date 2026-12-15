@@ -26,7 +26,7 @@ test('the queue in the title bar while the sidebar is closed', async t => {
   await dialog.getByRole('list', { name: 'Files to import' }).getByText('Broken call.wav').waitFor()
   await dialog.getByRole('button', { name: 'Import', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
-  await page.getByRole('region', { name: 'Transcription queue' }).getByText('Paused').waitFor()
+  await page.getByRole('region', { name: 'This week' }).getByRole('img', { name: 'Paused' }).waitFor()
 
   const plate = page.getByRole('group', { name: 'Queue status' })
   assert.equal(await plate.count(), 0, 'no plate while the sidebar shows the queue')
@@ -41,6 +41,6 @@ test('the queue in the title bar while the sidebar is closed', async t => {
   assert.equal(await plate.getByRole('button', { name: /queue$/ }).count(), 0, 'no Pause or Resume')
 
   await plate.getByRole('button', { name: /^Show queue/ }).click()
-  await page.getByRole('region', { name: 'Transcription queue' }).getByRole('button', { name: 'Failed Broken call' }).waitFor()
+  await page.getByRole('region', { name: 'This week' }).getByRole('button', { name: 'Failed Broken call' }).waitFor()
   await plate.waitFor({ state: 'detached' })
 })

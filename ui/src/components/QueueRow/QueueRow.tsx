@@ -1,6 +1,7 @@
 import type { ComponentPropsWithRef, MouseEventHandler, ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import shimmer from '../../styles/shimmer.module.css'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './QueueRow.module.css'
 
 export type QueueRowStatus = 'waiting' | 'running' | 'failed'
@@ -23,6 +24,9 @@ interface QueueRowProps extends Omit<ComponentPropsWithRef<'div'>, 'title' | 'ch
   meta?: string | null
   // What a screen reader says for it, after the state; without it, the meta as shown.
   metaLabel?: string | null
+  // While the queue is paused, on the job whose turn it is: why it stands (Paused,
+  // Paused while recording). A grey dot that says it in a tooltip and stands for the state.
+  paused?: string | null
 }
 
 // What a screen reader says of each state; a waiting row shows nothing for it.
@@ -30,10 +34,14 @@ const STATUS_LABEL: Record<QueueRowStatus, string> = { waiting: 'Waiting', runni
 
 // A job of the transcription queue, as a row of the recordings list: the same height,
 // title and status slot. Jobs not transcribed, waiting or failed, are paler; a
-// glint now and then crosses the title of the running job; a failed one has a dot.
-export function QueueRow({ title, status, actions, selected, onClick, drop, dragging, keyShortcuts, meta, metaLabel, className, ...props }: QueueRowProps) {
+// glint now and then crosses the title of the running job; a failed one has a red dot,
+// and the one whose turn it is a grey dot while the queue is paused.
+export function QueueRow({ title, status, actions, selected, onClick, drop, dragging, keyShortcuts, meta, metaLabel, paused, className, ...props }: QueueRowProps) {
+  const state = paused && status !== 'failed' ? paused : STATUS_LABEL[status]
   // The time left is said with the state, so the row's name starts with what it is.
-  const label = meta ? `${STATUS_LABEL[status]}, ${metaLabel ?? meta}` : STATUS_LABEL[status]
+  const label = meta ? `${state}, ${metaLabel ?? meta}` : state
+  const dot = status === 'failed' ? styles.dot : paused ? cx(styles.dot, styles.pausedDot) : undefined
+  const slot = <span role="img" aria-label={label} className={dot} />
   return (
     <div
       className={cx(styles.queueRow, selected && styles.selected, dragging && styles.dragging, className)}
@@ -42,7 +50,7 @@ export function QueueRow({ title, status, actions, selected, onClick, drop, drag
       {drop && <span className={styles.dropLine} data-place={drop} aria-hidden />}
       <button type="button" aria-keyshortcuts={keyShortcuts} aria-current={selected ? 'true' : undefined} className={styles.row} onClick={onClick}>
         <span className={styles.status}>
-          <span role="img" aria-label={label} className={status === 'failed' ? styles.dot : undefined} />
+          {paused && status !== 'failed' ? <Tooltip text={paused}>{slot}</Tooltip> : slot}
         </span>
         <span className={cx(styles.title, status !== 'running' && styles.pale, status === 'running' && shimmer.shimmer)}>{title}</span>
         {meta && <span className={styles.meta} aria-hidden>{meta}</span>}

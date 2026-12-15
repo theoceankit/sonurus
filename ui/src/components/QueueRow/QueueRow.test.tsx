@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import { QueueRow } from './QueueRow'
 
 test('each state is named for a screen reader: the running job turns, a failed one has a dot, a waiting one shows nothing', () => {
@@ -28,4 +29,12 @@ test('a click on the row selects it; its own buttons act apart', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(onClick).toHaveBeenCalledOnce()
   expect(onRetry).toHaveBeenCalledOnce()
+})
+
+test('while the queue is paused, the job whose turn it is has a grey dot that says why', async () => {
+  render(<OverlayProvider><QueueRow title="Weekly sync" status="waiting" paused="Paused while recording" /></OverlayProvider>)
+  const dot = screen.getByRole('img', { name: 'Paused while recording' })
+  expect(screen.getByRole('button', { name: /Weekly sync/ }).textContent).toBe('Weekly sync')
+  await userEvent.hover(dot)
+  expect((await screen.findByRole('tooltip')).textContent).toBe('Paused while recording')
 })

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { QueueJob } from '../../api/types'
 import { canEditJob } from './job-settings'
-import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, queueBadge, queuedRecordingIds, queueStateLabel, queueToggle, reorderJobIds } from './queue'
+import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, pausedJobId, queueBadge, queueStateLabel, queueToggle, reorderJobIds } from './queue'
 
 const job = (changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id: 'j1', audio_path: '/data/recordings/sonorus-import-1.wav', title: 'Weekly sync', ...changes,
@@ -159,11 +159,6 @@ describe('a job over a finished recording', () => {
     expect(prompt.body).not.toMatch(/deleted/)
   })
 
-  test('its recording is known as queued', () => {
-    expect(queuedRecordingIds(queueSnapshot({ jobs: [again, job()] }))).toEqual(new Set([7]))
-    expect(queuedRecordingIds(undefined)).toEqual(new Set())
-  })
-
   test('identifying speakers has no settings to change', () => {
     expect(canEditJob(again)).toBe(true)
     expect(canEditJob(identify)).toBe(false)
@@ -208,6 +203,15 @@ describe('order', () => {
     expect(moveJob(ids, 'x', 1)).toBeNull()
     expect(ids).toEqual(['a', 'b', 'c'])
   })
+
+  test('moveJob among some jobs passes over the others', () => {
+    const ids = ['a', 'x', 'b', 'y', 'c']
+    const among = ['a', 'b', 'c']
+    expect(moveJob(ids, 'b', -1, among)).toEqual(['b', 'a', 'x', 'y', 'c'])
+    expect(moveJob(ids, 'b', 1, among)).toEqual(['a', 'x', 'y', 'c', 'b'])
+    expect(moveJob(ids, 'a', -1, among)).toBeNull()
+    expect(moveJob(ids, 'x', 1, among)).toBeNull()
+  })
 })
 
 describe('applyOrder', () => {
@@ -228,5 +232,20 @@ describe('applyOrder', () => {
 
   test('without an order the jobs stay as they are', () => {
     expect(applyOrder(jobs, null)).toBe(jobs)
+  })
+})
+
+describe('the paused dot', () => {
+  test('none while the queue runs', () => {
+    expect(pausedJobId(queueSnapshot({ jobs: [job({ id: 'a' })] }))).toBeNull()
+  })
+
+  test('on the first job of the queue that has not failed', () => {
+    const jobs = [job({ id: 'a', status: 'failed' }), job({ id: 'b' }), job({ id: 'c' })]
+    expect(pausedJobId(queueSnapshot({ paused: true, jobs }))).toBe('b')
+  })
+
+  test('none when every job failed', () => {
+    expect(pausedJobId(queueSnapshot({ paused: true, jobs: [job({ id: 'a', status: 'failed' })] }))).toBeNull()
   })
 })

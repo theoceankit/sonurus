@@ -133,9 +133,9 @@ test('the menu of two selected recordings transcribes both again in one go', asy
     const { jobs } = await api('GET', '/queue')
     return jobs.map(job => `${job.kind} ${job.title}`).join(', ') === 'transcribe_again Weekly sync, transcribe_again Design review'
   }, 'the queue has both recordings, in the order of the list')
-  const queue = list.getByRole('region', { name: 'Transcription queue' })
-  await queue.getByRole('button', { name: /Design review/ }).waitFor()
-  await queue.getByRole('button', { name: /Weekly sync/ }).waitFor()
-  await assertEventually(async () => await list.getByRole('region', { name: 'This week' }).count() === 0, 'the list has no recording left')
+  // Each stays in its place as a job's row: no recording's row, which says whether it is selected, is left.
+  await list.getByRole('button', { name: /(Waiting|Paused|Transcribing) Design review$/ }).waitFor()
+  await list.getByRole('button', { name: /(Waiting|Paused|Transcribing) Weekly sync$/ }).waitFor()
+  await assertEventually(async () => await list.locator('button[aria-pressed]').count() === 0, 'the list has no recording row left')
   await main.getByText(/^Waiting to be transcribed again/).waitFor()
 })
