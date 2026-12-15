@@ -602,6 +602,8 @@ test('a card goes: back, what the speaker did, name and handle, the sample, the 
   for (let i = 1; i < order.length; i++) {
     expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
+  // The usage has a row of its own under Back, not the row of Back.
+  expect(back.parentElement!.contains(order[1])).toBe(false)
 })
 
 test('a row of Appears in has the date and no time', async () => {
