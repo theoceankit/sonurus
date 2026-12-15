@@ -13,11 +13,12 @@ Sonorus is open source: its code is on [GitHub](https://github.com/theoceankit/s
 
 ## Why Sonorus?
 
-Three things set Sonorus apart:
+Four things set Sonorus apart:
 
 - it records any call, with no bot in the meeting;
 - it knows who is speaking, from one recording to the next;
-- it works with your AI agent.
+- it works with your AI agents;
+- it keeps everything on your computer.
 
 ### Records any call
 
@@ -27,9 +28,13 @@ Sonorus records your microphone and the system audio itself, so it works with Zo
 
 Every transcript is split by speaker. Name a speaker once, and Sonorus recognizes their voice in later recordings and names them for you. If it gets someone wrong, change the speaker: Sonorus learns from the correction.
 
-### Works with your AI agent
+### Works with your AI agents
 
-Connect Claude Code or another agent that supports [MCP](../api/mcp.md), and ask it to summarize a meeting, write minutes or find what was decided. Its notes appear next to the recording in the app.
+Connect Claude Code or any other agent that supports [MCP](../api/mcp.md), and ask it to summarize a meeting, write minutes or find what was decided. Its notes appear next to the recording in the app.
+
+### Keeps everything on your computer
+
+Recording, transcription and speaker recognition all run on your computer, and the recordings, transcripts and notes are stored there. Nothing you record is sent anywhere. The one exception is an AI agent you connect: the connection is off until you turn it on, and what the agent does with what it reads is up to the agent ([Privacy](../privacy.md#agents-connected-over-mcp)).
 
 ### Also in the app
 
