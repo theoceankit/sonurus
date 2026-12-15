@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { QueueJob } from '../../api/types'
 import { canEditJob } from './job-settings'
-import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, queueBadge, queuedRecordingIds, queueStateLabel, queueToggle, reorderJobIds } from './queue'
+import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, pausedJobId, queueBadge, queuedRecordingIds, queueStateLabel, queueToggle, reorderJobIds } from './queue'
 
 const job = (changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id: 'j1', audio_path: '/data/recordings/sonorus-import-1.wav', title: 'Weekly sync', ...changes,
@@ -228,5 +228,20 @@ describe('applyOrder', () => {
 
   test('without an order the jobs stay as they are', () => {
     expect(applyOrder(jobs, null)).toBe(jobs)
+  })
+})
+
+describe('the paused dot', () => {
+  test('none while the queue runs', () => {
+    expect(pausedJobId(queueSnapshot({ jobs: [job({ id: 'a' })] }))).toBeNull()
+  })
+
+  test('on the first job of the queue that has not failed', () => {
+    const jobs = [job({ id: 'a', status: 'failed' }), job({ id: 'b' }), job({ id: 'c' })]
+    expect(pausedJobId(queueSnapshot({ paused: true, jobs }))).toBe('b')
+  })
+
+  test('none when every job failed', () => {
+    expect(pausedJobId(queueSnapshot({ paused: true, jobs: [job({ id: 'a', status: 'failed' })] }))).toBeNull()
   })
 })

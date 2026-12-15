@@ -9,6 +9,14 @@ export function queueStateLabel(snapshot: QueueSnapshot): string {
   return snapshot.paused_by_recording ? 'Paused while recording' : 'Paused'
 }
 
+// The job with the grey dot while the queue is paused: the one whose turn it is, the
+// first of the queue that has not failed. A pause puts the running job back to waiting
+// at its place, so it is that one.
+export function pausedJobId(snapshot: QueueSnapshot): string | null {
+  if (!snapshot.paused) return null
+  return snapshot.jobs.find(job => job.status !== 'failed')?.id ?? null
+}
+
 export type QueueToggle = { action: 'start' | 'pause'; label: string; icon: IconName }
 
 // The first item of a row's menu. Resume is offered during a recording too: running

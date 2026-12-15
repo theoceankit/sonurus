@@ -56,6 +56,11 @@
   background: var(--color-danger-solid);
 }
 
+/* The queue is paused: the job whose turn it is. Grey, as the titles of the jobs. */
+.pausedDot {
+  background: var(--color-text-secondary);
+}
+
 .title {
   flex: 1;
   min-width: 0;
