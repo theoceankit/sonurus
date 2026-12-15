@@ -11,16 +11,31 @@ Your recordings, transcripts and notes stay on your machine. There is no account
 
 Sonorus is open source: its code is on [GitHub](https://github.com/theoceankit/sonurus), so you can check for yourself what it does with your data.
 
-## What you can do with it
+## Why Sonorus?
 
-- **Record any call.** Microphone and system audio, with no bot joining the meeting.
-- **Import files.** Transcribe recordings you already have.
-- **See who said what.** The transcript is split by speaker.
-- **Recognize voices.** Name a speaker once, and later recordings name them for you.
-- **Fix as you listen.** Play from any paragraph, edit the text, change the speaker.
-- **Take notes.** Markdown notes next to each recording, with timecodes.
-- **Search everything.** Transcripts, titles and notes, by speaker and date.
-- **Connect your AI agent.** Claude Code or another agent reads your meetings over [MCP](../api/mcp.md) and writes summaries.
+Three things set Sonorus apart:
+
+- it records any call, with no bot in the meeting;
+- it knows who is speaking, from one recording to the next;
+- it works with your AI agent.
+
+### Records any call
+
+Sonorus records your microphone and the system audio itself, so it works with Zoom, Google Meet, Teams or any other call app, and no bot joins the meeting. It notices when a call starts and offers to record it. Recordings you already have can be imported as audio files.
+
+### Knows who is speaking
+
+Every transcript is split by speaker. Name a speaker once, and Sonorus recognizes their voice in later recordings and names them for you. If it gets someone wrong, change the speaker: Sonorus learns from the correction.
+
+### Works with your AI agent
+
+Connect Claude Code or another agent that supports [MCP](../api/mcp.md), and ask it to summarize a meeting, write minutes or find what was decided. Its notes appear next to the recording in the app.
+
+### Also in the app
+
+- Edit the transcript as you listen
+- Markdown notes with timecodes
+- Search across transcripts and notes, by speaker and date
 
 ## Is it for you?
 
