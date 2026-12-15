@@ -13,21 +13,14 @@ Sonorus is open source: its code is on [GitHub](https://github.com/theoceankit/s
 
 ## What you can do with it
 
-### Record a call or import a file
-
-Record your microphone and the system audio from the app itself: no bot joins your meeting, so it works with any call app. Sonorus notices when a call starts and offers to record it, and offers to stop when the call ends. Recordings you already have can be imported as audio files. A recording can be linked to its event in your calendar, with the people who were invited.
-
-### Know who said what
-
-Sonorus splits every recording by speaker. Name a voice, and later recordings put that name on it by themselves; a voice that only seems to match is offered for you to confirm. When a speaker is wrong, you reassign the turn, and Sonorus learns from your correction.
-
-### Read, fix and take notes
-
-Play the recording from any paragraph and fix the text and who said what as you listen. Highlight the words that matter and comment on them. Each recording has Markdown notes with timecodes and speaker mentions. Search finds words across transcripts, titles and notes, and narrows them by speaker and date.
-
-### Hand it to your AI agent
-
-Turn on the [MCP server](../api/mcp.md) and connect an agent such as Claude Code. Ask it to summarize a meeting or write minutes: it reads your recordings and writes its notes next to them in the app. Everything stays on your computer, as the agent talks to Sonorus locally.
+- **Record any call.** Microphone and system audio, with no bot joining the meeting.
+- **Import files.** Transcribe recordings you already have.
+- **See who said what.** The transcript is split by speaker.
+- **Recognize voices.** Name a speaker once, and later recordings name them for you.
+- **Fix as you listen.** Play from any paragraph, edit the text, change the speaker.
+- **Take notes.** Markdown notes next to each recording, with timecodes.
+- **Search everything.** Transcripts, titles and notes, by speaker and date.
+- **Connect your AI agent.** Claude Code or another agent reads your meetings over [MCP](../api/mcp.md) and writes summaries.
 
 ## Is it for you?
 
