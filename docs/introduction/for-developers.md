@@ -4,7 +4,7 @@ sidebar_position: 2
 
 # For developers
 
-Where to start to build Sonorus from source, understand how it works or change it. What the app does for its users is on [What is Sonorus?](intro.md).
+Where to start to build Sonorus from source, understand how it works or change it. What the app does for its users is on [Get started](intro.md).
 
 ## How it is built
 

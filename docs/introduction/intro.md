@@ -3,7 +3,7 @@ sidebar_position: 1
 slug: /intro
 ---
 
-# What is Sonorus?
+# Get started
 
 **Sonorus** is a desktop app that records and transcribes meetings on your own computer and remembers who speaks in them. Name a voice once, and Sonorus recognizes it in every recording after that.
 
@@ -53,7 +53,7 @@ It may not fit if you:
 
 The installed app takes about 3 GB on disk, and a Whisper model from 39 MB (Tiny) to 1.55 GB (Large v3) more. Without a GPU every platform transcribes on the CPU, more slowly. GPU acceleration needs an NVIDIA card with compute capability 7.0 or newer and driver 570 or newer ([GPU acceleration](../environment/setup.md#gpu-acceleration)).
 
-## Get started
+## First steps
 
 1. **Download the installer** for your system from [GitHub Releases](https://github.com/theoceankit/sonurus/releases).
 2. **Install it** and open it once past the system's warning: the builds are not signed with a developer certificate, so macOS Gatekeeper and Windows SmartScreen stop the first launch ([how to get past it](../known-issues.md#gatekeeper--smartscreen-warnings)). Step-by-step guides: [Linux](../build-and-install/linux.md#install), [macOS](../build-and-install/macos.md#install), [Windows](../build-and-install/windows.md#install).
