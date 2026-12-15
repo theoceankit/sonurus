@@ -6,13 +6,18 @@ import { ApiError } from '../../api/client'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import { createFixtureClient, type FixtureOptions } from '../../api/fixtures/fixture-client'
 import { useQueueEventsSync } from '../../api/queries'
-import type { QueueJob, QueueSnapshot } from '../../api/types'
+import type { QueueJob, QueueSnapshot, TranscriptListItem } from '../../api/types'
+import { Sidebar, type SidebarSection } from '../../components/Sidebar/Sidebar'
 import { Toaster } from '../../components/Toast/Toast'
 import { OverlayProvider } from '../../OverlayProvider'
-import { JOB_DRAG_TYPE, QueueSection } from './QueueSection'
+import { placeJobs, type RecordingSection } from '../Editor/recordings'
+import { JOB_DRAG_TYPE, useQueueRows } from './queue-rows'
 
 const job = (id: string, changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id, title: `Job ${id}`, audio_path: `/data/recordings/sonorus-import-${id}.wav`, whisper_model: 'small', ...changes,
+})
+const recording = (id: number, title: string, created_at = '2026-10-05T09:00:00'): TranscriptListItem => ({
+  id, title, created_at, speakers: [], status: 'done', opened: true, has_note: false, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
 })
 const QUEUE = queueSnapshot({
   running_job_id: 'a',
@@ -20,21 +25,30 @@ const QUEUE = queueSnapshot({
   jobs: [job('a', { status: 'running' }), job('b'), job('c', { status: 'failed', error: 'Failed to load audio: invalid data' })],
 })
 
-function Synced({ onSelectJob }: { onSelectJob?: (id: string) => void }) {
+// The list as EditorScreen puts it together: the jobs among the sections of recordings.
+function Synced({ onSelectJob, recordings = [] }: { onSelectJob?: (id: string) => void; recordings?: RecordingSection[] }) {
   useQueueEventsSync()
-  return <QueueSection selectedJobId="b" onSelectJob={onSelectJob} />
+  const queueRows = useQueueRows({ selectedJobId: 'b', onSelectJob })
+  const sections: SidebarSection[] = placeJobs(recordings, queueRows.jobs).map(({ title, rows }) => ({
+    title,
+    rows: rows.map(row => (row.kind === 'job'
+      ? { kind: 'slot' as const, key: row.job.id, row: queueRows.rowOf(row.job) }
+      : { id: row.item.id, title: row.item.title, speakers: [], isNew: false })),
+  }))
+  return <><Sidebar sections={sections} />{queueRows.dialogs}</>
 }
 
-async function setup(snapshot: QueueSnapshot = QUEUE, options: FixtureOptions = {}, onSelectJob?: (id: string) => void) {
+async function setup(snapshot: QueueSnapshot = QUEUE, options: FixtureOptions = {}, onSelectJob?: (id: string) => void, recordings?: RecordingSection[]) {
   const client = createFixtureClient(options)
   client.playEvents({ steps: [{ afterMs: 0, event: snapshot }] })
   await vi.waitFor(async () => expect((await client.getQueue()).jobs).toHaveLength(snapshot.jobs.length))
-  const view = render(<ApiProvider client={client}><OverlayProvider><Synced onSelectJob={onSelectJob} /><Toaster /></OverlayProvider></ApiProvider>)
-  if (snapshot.jobs.length) await screen.findByRole('region', { name: 'Transcription queue' })
+  const view = render(<ApiProvider client={client}><OverlayProvider><Synced onSelectJob={onSelectJob} recordings={recordings} /><Toaster /></OverlayProvider></ApiProvider>)
+  // Every job has its row, with its More button.
+  if (snapshot.jobs.length) await waitFor(() => expect(screen.getAllByRole('button', { name: 'More' })).toHaveLength(snapshot.jobs.length))
   return { client, ...view }
 }
 
-const queue = () => screen.getByRole('region', { name: 'Transcription queue' })
+const queue = () => screen.getByRole('region', { name: 'This week' })
 // The row's own button, and the li around the row and its buttons.
 const rowButton = (title: string) => within(queue()).getByRole('button', { name: new RegExp(`(^| )${title}$`) })
 const row = (title: string) => rowButton(title).closest('li')!
@@ -46,17 +60,24 @@ const menu = async (title: string) => {
 }
 
 test('shows nothing while the queue is empty', async () => {
-  const { container } = await setup(queueSnapshot())
+  await setup(queueSnapshot())
   await new Promise(resolve => setTimeout(resolve, 20))
-  expect(screen.queryByRole('region', { name: 'Transcription queue' })).toBeNull()
-  expect(container.textContent).toBe('')
+  expect(screen.queryByRole('region', { name: 'This week' })).toBeNull()
+  expect(screen.queryByRole('listitem')).toBeNull()
 })
 
-test('a section like those of the list: its title, and Paused only while paused', async () => {
-  await setup()
-  expect(within(queue()).getByText('Queue')).toBeTruthy()
-  expect(within(queue()).queryByText('Paused')).toBeNull()
-  expect(within(queue()).queryByRole('button', { name: /Pause|Resume|Start/ })).toBeNull()
+test('new files stand at the top of This week, with no header or button of the queue', async () => {
+  await setup(QUEUE, {}, undefined, [{ title: 'This week', items: [recording(1, 'Design review')] }])
+  expect(order()).toEqual(['Job a', 'Job b', 'Job c', 'Design review'])
+  expect(screen.queryByText('Queue')).toBeNull()
+  expect(screen.queryByRole('img', { name: /Paused/ })).toBeNull()
+})
+
+test('a paused queue has a grey dot on the job whose turn it is, and only there', async () => {
+  const paused = queueSnapshot({ paused: true, paused_by_recording: false, jobs: [job('c', { status: 'failed' }), job('a'), job('b')] })
+  await setup(paused)
+  within(row('Job a')).getByRole('img', { name: 'Paused' })
+  expect(screen.getAllByRole('img', { name: 'Paused' })).toHaveLength(1)
 })
 
 test('the rows say which job runs, waits or failed; the picked one is current', async () => {
@@ -99,20 +120,20 @@ test('a right click on a row opens the same menu', async () => {
   expect(within(row('Job b')).getByRole('button', { name: 'More' }).getAttribute('aria-expanded')).toBe('true')
 })
 
-test('Pause queue stops the running job and the header says Paused; Resume queue starts it', async () => {
+test('Pause queue stops the running job, which gets the Paused dot; Resume queue starts it', async () => {
   await setup()
   await userEvent.click(within(await menu('Job b')).getByRole('menuitem', { name: 'Pause queue' }))
-  await waitFor(() => expect(within(queue()).getByText('Paused')).toBeTruthy())
+  await waitFor(() => within(row('Job a')).getByRole('img', { name: 'Paused' }))
   expect(within(row('Job a')).queryByRole('img', { name: 'Transcribing' })).toBeNull()
   await userEvent.click(within(await menu('Job b')).getByRole('menuitem', { name: 'Resume queue' }))
-  await waitFor(() => expect(within(queue()).queryByText('Paused')).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('img', { name: 'Paused' })).toBeNull())
 })
 
 test('a refusal is a toast with its text, and the queue stays', async () => {
   await setup(QUEUE, { overrides: { pauseQueue: () => Promise.reject(new ApiError(500, 'Queue is busy')) } })
   await userEvent.click(within(await menu('Job b')).getByRole('menuitem', { name: 'Pause queue' }))
   await screen.findAllByText('Queue is busy')
-  expect(within(queue()).queryByText('Paused')).toBeNull()
+  expect(screen.queryByRole('img', { name: 'Paused' })).toBeNull()
 })
 
 test('Transcription settings opens the job settings dialog', async () => {
@@ -143,11 +164,11 @@ test('Cancel keeps the job', async () => {
   expect(remove).not.toHaveBeenCalled()
 })
 
-test('deleting the last job closes the queue and lets the dialog close', async () => {
+test('deleting the last job takes its row away and lets the dialog close', async () => {
   await setup(queueSnapshot({ jobs: [job('a')] }))
   await userEvent.click(within(await menu('Job a')).getByRole('menuitem', { name: 'Remove from queue' }))
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
-  await waitFor(() => expect(screen.queryByRole('region', { name: 'Transcription queue' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'This week' })).toBeNull())
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
 })
 
@@ -278,4 +299,37 @@ test('the running job says about how long it has left, once that can be told', a
   expect(within(rowRoot('Job b')).queryByText(/min/)).toBeNull()
   // Said with its state, so the row's name still ends with its title.
   expect(within(rowButton('Job a')).getByRole('img', { name: 'Transcribing, about 3 min left' })).toBeTruthy()
+})
+
+// ── A job over a finished recording ───────────────────────────────────────────
+
+const AGAIN = queueSnapshot({
+  jobs: [job('a'), job('x', { kind: 'transcribe_again', transcript_id: 9003, title: 'Old call' }), job('b')],
+})
+const LISTED: RecordingSection[] = [
+  { title: 'This week', items: [recording(1, 'Design review')] },
+  { title: 'Earlier', items: [recording(2, 'Planning'), recording(9003, 'Old call', '2026-09-01T09:00:00')] },
+]
+
+test('a job over a finished recording stands in the recording\'s place', async () => {
+  await setup(AGAIN, {}, undefined, LISTED)
+  const earlier = screen.getByRole('region', { name: 'Earlier' })
+  expect(within(earlier).getAllByRole('listitem').map(item => item.querySelector('button')!.textContent)).toEqual(['Planning', 'Old call'])
+  within(earlier).getByRole('img', { name: 'Waiting' })
+  expect(order()).toEqual(['Job a', 'Job b', 'Design review'])
+})
+
+test('it does not move from the list, and the others step over it', async () => {
+  const { client } = await setup(AGAIN, {}, undefined, LISTED)
+  const reorder = vi.spyOn(client, 'reorderQueue')
+  const again = within(screen.getByRole('region', { name: 'Earlier' })).getByRole('button', { name: /Old call$/ })
+  expect(again.getAttribute('aria-keyshortcuts')).toBeNull()
+  expect(again.parentElement!.getAttribute('draggable')).toBeNull()
+  again.focus()
+  await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(reorder).not.toHaveBeenCalled()
+  rowButton('Job b').focus()
+  await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+  await waitFor(() => expect(reorder).toHaveBeenLastCalledWith(['b', 'a', 'x']))
 })

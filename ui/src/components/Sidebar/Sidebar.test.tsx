@@ -8,8 +8,8 @@ import { Sidebar, type SidebarRecording, type SidebarSection } from './Sidebar'
 
 const recording = (id: number, title: string) => ({ id, title, speakers: [], isNew: false })
 const SECTIONS: SidebarSection[] = [
-  { title: 'This week', recordings: [recording(1, 'Design review'), recording(2, 'Call with Mark')] },
-  { title: 'Earlier', recordings: [recording(3, 'Quarterly numbers')] },
+  { title: 'This week', rows: [recording(1, 'Design review'), recording(2, 'Call with Mark')] },
+  { title: 'Earlier', rows: [recording(3, 'Quarterly numbers')] },
 ]
 
 test('shows the sections in order with their recordings', () => {
@@ -141,12 +141,12 @@ test('a menu opened from the keyboard gives the focus back to its row', async ()
 const ctrl = navigator.platform.match(/mac/i) ? 'Meta' : 'Control'
 
 // The selection as EditorScreen keeps it: null is the open recording alone.
-function Selectable({ currentId = 1, initial = null, onOpen = vi.fn(), withMenu = false }: { currentId?: number; initial?: number[] | null; onOpen?: (id: number) => void; withMenu?: boolean }) {
+function Selectable({ currentId = 1, initial = null, onOpen = vi.fn(), withMenu = false, sections = SECTIONS }: { currentId?: number; initial?: number[] | null; onOpen?: (id: number) => void; withMenu?: boolean; sections?: SidebarSection[] }) {
   const [selected, setSelected] = useState<number[] | null>(initial)
   return (
     <OverlayProvider>
       <Sidebar
-        sections={SECTIONS}
+        sections={sections}
         currentId={currentId}
         onOpen={onOpen}
         selectedIds={selected ?? undefined}
@@ -271,4 +271,81 @@ test('with only the open recording selected, Shift starts from the open row on a
   await user.click(row('Quarterly numbers'))
   await user.keyboard('{/Shift}')
   expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
+})
+
+
+// ── Rows of others ────────────────────────────────────────────────────────────
+
+// A row the sidebar is given whole, such as a job of the queue: it has its own button
+// and menu, and is not a recording to select.
+const slot = (key: string, title: string, onClick = vi.fn(), onContextMenu = vi.fn()) => ({
+  kind: 'slot' as const,
+  key,
+  row: (
+    <div onContextMenu={event => { event.preventDefault(); onContextMenu() }}>
+      <button type="button" onClick={onClick}>{title}</button>
+      <button type="button">More</button>
+    </div>
+  ),
+})
+const WITH_JOBS: SidebarSection[] = [
+  { title: 'This week', rows: [slot('a', 'Job A'), recording(1, 'Design review'), recording(2, 'Call with Mark')] },
+  { title: 'Earlier', rows: [slot('b', 'Job B'), recording(3, 'Quarterly numbers')] },
+]
+
+test('rows of others stand among the recordings, in their sections', () => {
+  render(<Sidebar sections={WITH_JOBS} />)
+  const [week, earlier] = screen.getAllByRole('region')
+  expect(within(week).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Job AMore', 'Design review', 'Call with Mark'])
+  expect(within(earlier).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Job BMore', 'Quarterly numbers'])
+})
+
+test('the arrows, Home and End go through rows of others; Shift selects recordings only', async () => {
+  render(<Selectable sections={WITH_JOBS} />)
+  row('Design review').focus()
+  await userEvent.keyboard('{Home}')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Job A' }))
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Job B' }))
+  await userEvent.keyboard('{ArrowUp}')
+  expect(document.activeElement).toBe(row('Call with Mark'))
+  await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}')
+  expect(document.activeElement).toBe(row('Quarterly numbers'))
+  expect(selectedTitles()).toEqual(['Call with Mark', 'Quarterly numbers'])
+  await userEvent.keyboard('{End}')
+  expect(document.activeElement).toBe(row('Quarterly numbers'))
+})
+
+test('Ctrl or Cmd with A, and a range with Shift, take recordings only', async () => {
+  const user = userEvent.setup()
+  render(<Selectable sections={WITH_JOBS} />)
+  screen.getByRole('button', { name: 'Job A' }).focus()
+  await user.keyboard(`{${ctrl}>}a{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
+  await user.click(screen.getByText('Earlier'))
+  await user.keyboard('{Shift>}')
+  await user.click(row('Quarterly numbers'))
+  await user.keyboard('{/Shift}')
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
+})
+
+test('a click or a right click on a row of others clears the selection and is its own', async () => {
+  const onClick = vi.fn()
+  const onContextMenu = vi.fn()
+  const sections: SidebarSection[] = [{ title: 'This week', rows: [slot('a', 'Job A', onClick, onContextMenu), recording(1, 'Design review'), recording(2, 'Call with Mark')] }]
+  const onOpen = vi.fn()
+  const user = userEvent.setup()
+  render(<Selectable sections={sections} initial={[1, 2]} onOpen={onOpen} withMenu />)
+  await user.click(screen.getByRole('button', { name: 'Job A' }))
+  expect(onClick).toHaveBeenCalledOnce()
+  expect(onOpen).not.toHaveBeenCalled()
+  expect(selectedTitles()).toEqual(['Design review'])
+  await user.keyboard(`{${ctrl}>}`)
+  await user.click(row('Call with Mark'))
+  await user.keyboard(`{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark'])
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Job A' }))
+  expect(onContextMenu).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('menuitem')).toBeNull()
+  expect(selectedTitles()).toEqual(['Design review'])
 })

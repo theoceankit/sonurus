@@ -27,9 +27,8 @@ import { pickRecording, useRecentRecordings } from '../Home/last-opened'
 import { useNewTranscription } from '../Home/useNewTranscription'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { QueueJobPanel } from '../Queue/QueueJobPanel'
-import { QueueSection } from '../Queue/QueueSection'
+import { useQueueRows } from '../Queue/queue-rows'
 import { QueueTitlebarStatus } from '../Queue/QueueTitlebarStatus'
-import { queuedRecordingIds } from '../Queue/queue'
 import { LiveRecordingControl, LiveRecordingSection } from '../../recording/LiveRecording'
 import { LiveRecordingPanel } from '../../recording/LiveRecordingPanel'
 import { useRecording } from '../../recording/RecordingProvider'
@@ -42,7 +41,7 @@ import { useNotesSaver } from './useNotesSaver'
 import { EditorPlayer, useTranscriptPlayback } from './EditorPlayer'
 import { InspectorPanel } from './InspectorPanel'
 import { INITIAL_PANELS, shownInspectorWidth, togglePanel, visiblePanels, type Panel } from './panels'
-import { goneFromList, groupRecordings, leftList, stackSpeakers } from './recordings'
+import { goneFromList, groupRecordings, leftList, placeJobs, stackSpeakers } from './recordings'
 import { useEscapeClose } from './escape-close'
 import { useIdentifySpeakersOf } from './identify-speakers'
 import { TranscribeAgain } from './TranscribeAgainDialog'
@@ -426,27 +425,25 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     return () => cancelAnimationFrame(frame)
   }, [visible.inspector, visible.sidebar])
 
-  // A recording with a job in the queue (transcribed again, speakers identified) is shown
-  // in the queue alone until the job is done or deleted.
-  const queuedIds = useMemo(() => queuedRecordingIds(queue.data), [queue.data])
-  const sections = useMemo<SidebarSection[]>(() => {
-    if (!transcripts.data || !speakers.data) return []
-    const known = speakers.data
-    const listed = transcripts.data.filter(item => !queuedIds.has(item.id))
-    return groupRecordings(listed, api.now(), { firstDay, pinnedIds }).map(({ title, items }) => ({
-      title,
-      recordings: items.map(item => ({
-        id: item.id,
-        title: item.title,
-        speakers: stackSpeakers(item.speakers, known),
-        isNew: !item.opened,
-      })),
-    }))
-  }, [api, transcripts.data, speakers.data, pinnedIds, queuedIds, firstDay])
   const selectedQueueRow = jobId ?? queue.data?.jobs.find(job => job.transcript_id !== null && job.transcript_id === selectedId)?.id ?? null
+  // The jobs of the queue stand in the list (placeJobs()): new files at the top of This
+  // week, a job over a finished recording (transcribed again, speakers identified) in the
+  // recording's place until it is done or deleted.
+  const queueRows = useQueueRows({ selectedJobId: selectedQueueRow, onSelectJob: selectQueued })
+  const placed = useMemo(() => {
+    if (!transcripts.data || !speakers.data) return []
+    return placeJobs(groupRecordings(transcripts.data, api.now(), { firstDay, pinnedIds }), queueRows.jobs)
+  }, [api, transcripts.data, speakers.data, pinnedIds, firstDay, queueRows.jobs])
+  const known = speakers.data
+  const sections: SidebarSection[] = placed.map(({ title, rows }) => ({
+    title,
+    rows: rows.map(row => (row.kind === 'job'
+      ? { kind: 'slot' as const, key: row.job.id, row: queueRows.rowOf(row.job) }
+      : { id: row.item.id, title: row.item.title, speakers: stackSpeakers(row.item.speakers, known ?? []), isNew: !row.item.opened })),
+  }))
   // The job the centre shows, picked or of the open recording: the player follows it while it runs.
   const centreJobId = livePage ? null : jobId ?? (selectedId === null ? null : selectedQueueRow)
-  const listOrder = useMemo(() => sections.flatMap(section => section.recordings.map(recording => recording.id)), [sections])
+  const listOrder = useMemo(() => placed.flatMap(section => section.rows.flatMap(row => (row.kind === 'recording' ? [row.item.id] : []))), [placed])
   const selectedIds = picked === null ? undefined : stillListed(listOrder, picked)
   // Back to the open one alone is no selection of its own: Escape then closes it.
   const changeSelection = useCallback((ids: number[] | null) => {
@@ -558,7 +555,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
               rowMenu={rowMenu}
               renamingId={renamingId}
               onRenameDone={renameDone}
-              top={<><LiveRecordingSection selected={livePage} onOpen={showRecording} /><QueueSection selectedJobId={selectedQueueRow} onSelectJob={selectQueued} /></>}
+              top={<LiveRecordingSection selected={livePage} onOpen={showRecording} />}
               onRetry={() => {
                 if (transcripts.isError) transcripts.refetch()
                 if (speakers.isError) speakers.refetch()
@@ -609,6 +606,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
       <NewRecordingDialog {...newTranscription.record} />
       <ImportDialog {...newTranscription.importer} />
       <StopRecordingDialog open={askStop} onClose={closeAskStop} />
+      {queueRows.dialogs}
       {speakersWindow.value && (
         <SpeakersDialog
           key={speakersWindow.key}

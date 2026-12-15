@@ -161,7 +161,8 @@ export const Recording: Story = recording('live')
 export const RecordingStarting: Story = recording('starting')
 export const RecordingStopping: Story = recording('stopping')
 
-// A recording above a long queue: both share the slot, and only the queue's rows scroll.
+// A recording above a long queue: the Recording row stays above the list, and the jobs
+// scroll with the recordings.
 function OverLongQueue() {
   const api = useApi() as FixtureClient
   useQueueEventsSync()

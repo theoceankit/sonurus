@@ -27,9 +27,10 @@ test('an imported file waits in the queue, can be edited and deleted', async t =
   await dialog.getByRole('button', { name: 'Import', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
 
-  const queue = page.getByRole('region', { name: 'Transcription queue' })
-  await queue.getByText('Paused').waitFor()
-  await queue.getByRole('button', { name: 'Waiting Team call' }).waitFor()
+  // At the top of This week; the queue waits for a manual start, so its job has the Paused dot.
+  const queue = page.getByRole('region', { name: 'This week' })
+  await queue.getByRole('img', { name: 'Paused' }).waitFor()
+  await queue.getByRole('button', { name: 'Paused Team call' }).waitFor()
   const [job] = (await api('GET', '/queue')).jobs
   assert.equal(job.whisper_model, 'small')
   assert.notEqual(job.audio_path, file, 'the queue works on its own copy')
@@ -39,12 +40,12 @@ test('an imported file waits in the queue, can be edited and deleted', async t =
   const settings = page.getByRole('dialog', { name: 'Transcription settings' })
   await settings.getByRole('textbox', { name: 'Title' }).fill('Team call, Monday')
   await settings.getByRole('button', { name: 'Save' }).click()
-  await queue.getByRole('button', { name: 'Waiting Team call, Monday' }).waitFor()
+  await queue.getByRole('button', { name: 'Paused Team call, Monday' }).waitFor()
 
   await queue.getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitem', { name: 'Remove from queue' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
-  await queue.waitFor({ state: 'detached' })
+  await queue.getByRole('button', { name: /Team call/ }).waitFor({ state: 'detached' })
   assert.deepEqual((await api('GET', '/queue')).jobs, [])
   assert.ok(fs.existsSync(file), 'the original file is kept')
 })
@@ -67,8 +68,8 @@ test('a file that is not audio fails in the queue with what to do, before any mo
   await dialog.getByRole('button', { name: 'Import', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
 
-  const queue = page.getByRole('region', { name: 'Transcription queue' })
-  await queue.getByRole('button', { name: 'Waiting Broken call' }).waitFor()
+  const queue = page.getByRole('region', { name: 'This week' })
+  await queue.getByRole('button', { name: 'Paused Broken call' }).waitFor()
   await queue.getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitem', { name: 'Resume queue' }).click()
 

@@ -20,10 +20,24 @@ export interface SidebarRecording {
   isNew: boolean
 }
 
+// A row given whole, such as a job of the queue: its own buttons and menu. It stands
+// among the recordings and the arrows go through it, but it is never selected with them.
+export interface SidebarSlot {
+  kind: 'slot'
+  key: string
+  row: ReactNode
+}
+
+export type SidebarRow = SidebarRecording | SidebarSlot
+
 export interface SidebarSection {
   title: string
-  recordings: SidebarRecording[]
+  rows: SidebarRow[]
 }
+
+const isSlot = (row: SidebarRow): row is SidebarSlot => 'kind' in row && row.kind === 'slot'
+// Every row has a key of its own for the arrows: a recording by its id, a slot by its key.
+const keyOf = (row: SidebarRow) => (isSlot(row) ? `slot:${row.key}` : `rec:${row.id}`)
 
 interface SidebarProps {
   state?: 'loading' | 'error' | 'ready'
@@ -51,18 +65,24 @@ interface SidebarProps {
   className?: string
 }
 
-// The list of recordings. A section with nothing in it is not passed at all.
+// The list of recordings, with rows of others among them. A section with nothing in it
+// is not passed at all.
 export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, className }: SidebarProps) {
   const { area, scrollRef, bottom } = useScrollEdges()
   const [menuOf, setMenuOf] = useState<number | null>(null)
   const rows = useRef(new Map<number, HTMLButtonElement>())
+  // The rows of others, by key: the arrows give the focus to their first button.
+  const slots = useRef(new Map<string, HTMLLIElement>())
   // Where a range with Shift starts: the row last clicked or moved to without Shift.
   // With only the open recording selected, an anchor left from before counts no more:
   // a click starts from the open row and a key from the row in focus.
   const anchor = useRef<number | null>(null)
   const anchorFor = (fallback: number | null) => (selectedIds === undefined ? fallback : anchor.current ?? fallback)
-  const recordings = sections.flatMap(section => section.recordings)
+  const all = sections.flatMap(section => section.rows)
+  const recordings = all.filter((row): row is SidebarRecording => !isSlot(row))
   const order = recordings.map(recording => recording.id)
+  // Where the arrows go: every row, recordings and others.
+  const keys = all.map(keyOf)
   const selected = selectedIds ?? (currentId === null ? [] : [currentId])
   const select = onSelectionChange
   const withToggleKey = (event: { ctrlKey: boolean; metaKey: boolean }) => (currentOs() === 'mac' ? event.metaKey : event.ctrlKey)
@@ -76,32 +96,45 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     onOpen?.(id)
   }
 
-  const rowOf = (element: EventTarget) => {
-    const button = element instanceof Element ? element.closest('button') : null
-    for (const [id, row] of rows.current) if (row === button) return id
+  // The row a key was pressed in: a recording's button, or anywhere in a slot.
+  const rowOf = (element: EventTarget): string | null => {
+    if (!(element instanceof Element)) return null
+    const button = element.closest('button')
+    for (const [id, row] of rows.current) if (row === button) return `rec:${id}`
+    for (const [key, item] of slots.current) if (item.contains(element)) return `slot:${key}`
     return null
   }
+  const idOf = (key: string) => (key.startsWith('rec:') ? Number(key.slice(4)) : null)
+  const focusRow = (key: string) => {
+    const id = idOf(key)
+    if (id !== null) rows.current.get(id)?.focus()
+    else slots.current.get(key.slice(5))?.querySelector('button')?.focus()
+  }
 
-  // Up and Down, Home and End move between the rows, with Shift selecting on the way;
-  // Ctrl or Cmd with A selects them all.
+  // Up and Down, Home and End move between the rows, rows of others too, with Shift
+  // selecting the recordings on the way; Ctrl or Cmd with A selects every recording.
   const keyDown = (event: KeyboardEvent) => {
-    const id = rowOf(event.target)
-    if (id === null || event.altKey || (event.target instanceof Element && isTextField(event.target))) return
+    const key = rowOf(event.target)
+    if (key === null || event.altKey || (event.target instanceof Element && isTextField(event.target))) return
     if (select && withToggleKey(event) && !event.shiftKey && event.key.toLowerCase() === 'a') {
       event.preventDefault()
       select(order)
       return
     }
     if (event.ctrlKey || event.metaKey) return
-    const next = stepFrom(order, id, event.key)
     if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
-    if (next === null) return
-    rows.current.get(next)?.focus()
+    const nextKey = stepFrom(keys, key, event.key)
+    if (nextKey === null) return
+    focusRow(nextKey)
+    const from = idOf(key)
+    const next = idOf(nextKey)
     if (event.shiftKey && select) {
-      anchor.current = anchorFor(id)
-      select(rangeOf(order, anchor.current!, next))
-    } else anchor.current = next
+      // A row of others is passed by: the range goes on from the recordings either side.
+      if (from === null && next === null) return
+      anchor.current = anchorFor(from ?? next!)
+      select(rangeOf(order, anchor.current!, next ?? from!))
+    } else if (next !== null) anchor.current = next
   }
 
   // A click where there is no row clears the selection; one in a row's menu, which
@@ -179,7 +212,22 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
             <section key={section.title} aria-label={section.title} className={styles.section}>
               <SectionHeader title={section.title} />
               <Stack as="ul" gap="half" align="stretch" className={styles.list}>
-                {section.recordings.map(recording => <li key={recording.id}>{recordingRow(recording)}</li>)}
+                {section.rows.map(row => (isSlot(row)
+                  ? (
+                    // A click or a menu of its own is for it alone: the selection goes.
+                    <li
+                      key={keyOf(row)}
+                      ref={item => {
+                        if (item) slots.current.set(row.key, item)
+                        else slots.current.delete(row.key)
+                      }}
+                      onClick={() => select?.(null)}
+                      onContextMenu={() => select?.(null)}
+                    >
+                      {row.row}
+                    </li>
+                  )
+                  : <li key={keyOf(row)}>{recordingRow(row)}</li>))}
               </Stack>
             </section>
           ))}

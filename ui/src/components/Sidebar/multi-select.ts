@@ -23,7 +23,7 @@ export function rangeOf(order: readonly number[], anchor: number, id: number): n
 }
 
 // The row an arrow key, Home or End goes to from id; null at the end of the list.
-export function stepFrom(order: readonly number[], id: number, key: string): number | null {
+export function stepFrom<T>(order: readonly T[], id: T, key: string): T | null {
   if (order.length === 0) return null
   if (key === 'Home') return order[0]
   if (key === 'End') return order[order.length - 1]

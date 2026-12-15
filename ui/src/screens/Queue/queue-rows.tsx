@@ -1,22 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useQueue, useQueueControl, useReorderQueue, useRetryQueueJob, useTranscripts } from '../../api/queries'
 import type { QueueJob, QueueSnapshot } from '../../api/types'
 import { IconButton } from '../../components/IconButton/IconButton'
 import { Menu, MenuAction } from '../../components/Menu/Menu'
 import { QueueRow } from '../../components/QueueRow/QueueRow'
 import { remainingShort, remainingSpoken } from './progress'
-import { ScrollBar } from '../../components/ScrollBar/ScrollBar'
-import { ScrollFade, useScrollEdges } from '../../components/ScrollFade/ScrollFade'
-import { SectionHeader } from '../../components/SectionHeader/SectionHeader'
-import { Stack } from '../../components/Stack/Stack'
 import { Tooltip } from '../../components/Tooltip/Tooltip'
 import { useLingering } from '../../presence'
 import { DeleteJobDialog } from './DeleteJobDialog'
 import { EditJobDialog } from './EditJobDialog'
 import { canEditJob } from './job-settings'
 import { refused } from './queue-toasts'
-import { applyOrder, dropPlace, jobTitle, moveJob, queueStateLabel, queueToggle, reorderJobIds, type DropPlace } from './queue'
-import styles from './QueueSection.module.css'
+import { applyOrder, dropPlace, jobTitle, moveJob, pausedJobId, queueStateLabel, queueToggle, reorderJobIds, type DropPlace } from './queue'
 
 // What a dragged row carries. A drag without it, such as files from outside, is
 // not a row's: the window's drop zone takes files only.
@@ -25,15 +20,29 @@ export const JOB_DRAG_TYPE = 'application/x-sonorus-job'
 const carriesJob = (event: DragEvent) => Array.from(event.dataTransfer.types).includes(JOB_DRAG_TYPE)
 const inActions = (target: EventTarget) => !!(target as HTMLElement).closest('[data-row-actions]')
 
-interface QueueSectionProps {
+interface QueueRowsOptions {
   // The job shown in the centre, if any.
   selectedJobId?: string | null
   onSelectJob?: (jobId: string) => void
 }
 
-// The transcription queue above the recordings list, while it has jobs, in the style
-// of the list's sections. Snapshots come from WS /ws/queue (useQueueEventsSync in App).
-export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSectionProps) {
+export interface QueueRows {
+  // The jobs in the order shown: the queue's, or one sent and not answered yet, or as it
+  // was when a drag began.
+  jobs: readonly QueueJob[]
+  // The row of a job, to stand in the list of recordings where placeJobs() puts it.
+  rowOf: (job: QueueJob) => ReactNode
+  // Its dialogs, rendered once beside the list.
+  dialogs: ReactNode
+}
+
+// Only a new file's job moves in the queue from the list: it stands with the others at
+// the top of This week. A job over a finished recording is in the recording's place.
+const movable = (job: QueueJob) => job.transcript_id === null
+
+// The jobs of the transcription queue as rows of the list of recordings, with their
+// buttons, menu, dialogs and order. Snapshots come from WS /ws/queue (useQueueEventsSync in App).
+export function useQueueRows({ selectedJobId = null, onSelectJob }: QueueRowsOptions = {}): QueueRows {
   const { data: live } = useQueue()
   const control = useQueueControl()
   const reorder = useReorderQueue()
@@ -44,7 +53,6 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
   // The row whose menu is open: from its More button, or by a right click on the row.
   const [menuOf, setMenuOf] = useState<string | null>(null)
   const deleteDialog = useLingering(toDelete)
-  const { area, scrollRef, bottom } = useScrollEdges()
 
   // While a row is dragged the queue stays as it was when the drag began, so the
   // row under the pointer does not move away; the latest one shows after the drop.
@@ -64,6 +72,7 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
     if (button && document.activeElement !== button) button.focus()
   }, [jobs])
 
+  // The dialogs stay for their way out when the last job goes.
   const dialogs = (
     <>
       <EditJobDialog job={editing} onClose={() => setEditing(null)} />
@@ -79,8 +88,7 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
       )}
     </>
   )
-  // The dialogs stay for their way out when the last job goes.
-  if (!snapshot || jobs.length === 0) return dialogs
+  if (!snapshot) return { jobs, rowOf: () => null, dialogs }
 
   // The order as the user sees it: a move builds on one not answered yet.
   const ids = () => applyOrder((live ?? snapshot).jobs, pendingOrder).map(job => job.id)
@@ -99,12 +107,15 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
   }
 
   const toggle = queueToggle(snapshot)
+  const paused = pausedJobId(snapshot)
+  // A step up or down passes over the jobs that do not move from the list.
+  const movableIds = () => ids().filter(id => jobs.some(job => job.id === id && movable(job)))
 
   const keyDown = (job: QueueJob) => (event: KeyboardEvent<HTMLDivElement>) => {
     if (inActions(event.target) || !event.altKey) return
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
-    sendOrder(moveJob(ids(), job.id, event.key === 'ArrowUp' ? -1 : 1), job.id)
+    sendOrder(moveJob(ids(), job.id, event.key === 'ArrowUp' ? -1 : 1, movableIds()), job.id)
   }
 
   const dragProps = (job: QueueJob) => ({
@@ -140,67 +151,54 @@ export function QueueSection({ selectedJobId = null, onSelectJob }: QueueSection
     },
   })
 
-  return (
-    <Stack as="section" aria-label="Transcription queue" gap="half" align="stretch" className={styles.queueSection}>
-      {/* No button here: pausing is in each row's menu, and the header says so. */}
-      <Stack paddingX={2}><SectionHeader title="Queue" meta={snapshot.paused ? queueStateLabel(snapshot) : undefined} /></Stack>
-      {/* Padded inside, as the list of recordings is, so the bar stands at the sidebar's edge. */}
-      <div className={styles.listArea}>
-        <Stack as="ul" ref={scrollRef} gap="half" paddingX={2} align="stretch" className={styles.list}>
-          {jobs.map(job => (
-            <li key={job.id}>
-              <QueueRow
-                ref={element => {
-                  if (element) rows.current.set(job.id, element)
-                  else rows.current.delete(job.id)
-                }}
-                keyShortcuts="Alt+ArrowUp Alt+ArrowDown"
-                title={jobTitle(job, recordings)}
-                status={job.status}
-                meta={job.id === snapshot.running_job_id ? remainingShort(snapshot.progress?.remaining) : null}
-                metaLabel={job.id === snapshot.running_job_id ? remainingSpoken(snapshot.progress?.remaining) : null}
-                selected={job.id === selectedJobId}
-                onClick={() => onSelectJob?.(job.id)}
-                actions={<>
-                  {job.status === 'failed' && (
-                    <Tooltip text="Retry" placement="below">
-                      <IconButton
-                        variant="ghost"
-                        size="xs"
-                        icon="retry"
-                        label="Retry"
-                        disabled={retry.isPending && retry.variables === job.id}
-                        onClick={() => retry.mutate(job.id, { onError: refused })}
-                      />
-                    </Tooltip>
-                  )}
-                  <Menu
-                    align="end"
-                    open={menuOf === job.id}
-                    onOpenChange={open => setMenuOf(open ? job.id : null)}
-                    trigger={<IconButton variant="ghost" size="xs" icon="more" label="More" />}
-                  >
-                    <MenuAction icon={toggle.icon} onSelect={() => control.mutate(toggle.action, { onError: refused })}>{toggle.label}</MenuAction>
-                    {canEditJob(job) && <MenuAction icon="edit" onSelect={() => setEditing(job)}>Transcription settings</MenuAction>}
-                    <MenuAction icon="close" onSelect={() => setToDelete(job)}>Remove from queue</MenuAction>
-                  </Menu>
-                </>}
-                drop={dropAt?.id === job.id ? dropAt.place : null}
-                dragging={drag?.id === job.id}
-                onKeyDown={keyDown(job)}
-                onContextMenu={event => {
-                  event.preventDefault()
-                  setMenuOf(job.id)
-                }}
-                {...dragProps(job)}
-              />
-            </li>
-          ))}
-        </Stack>
-        <ScrollBar area={area} />
-        {bottom && <ScrollFade edge="bottom" surface="sunken" size="lg" />}
-      </div>
-      {dialogs}
-    </Stack>
+  const rowOf = (job: QueueJob) => (
+    <QueueRow
+      ref={element => {
+        if (element) rows.current.set(job.id, element)
+        else rows.current.delete(job.id)
+      }}
+      keyShortcuts={movable(job) ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+      title={jobTitle(job, recordings)}
+      status={job.status}
+      meta={job.id === snapshot.running_job_id ? remainingShort(snapshot.progress?.remaining) : null}
+      metaLabel={job.id === snapshot.running_job_id ? remainingSpoken(snapshot.progress?.remaining) : null}
+      paused={job.id === paused ? queueStateLabel(snapshot) : null}
+      selected={job.id === selectedJobId}
+      onClick={() => onSelectJob?.(job.id)}
+      actions={<>
+        {job.status === 'failed' && (
+          <Tooltip text="Retry" placement="below">
+            <IconButton
+              variant="ghost"
+              size="xs"
+              icon="retry"
+              label="Retry"
+              disabled={retry.isPending && retry.variables === job.id}
+              onClick={() => retry.mutate(job.id, { onError: refused })}
+            />
+          </Tooltip>
+        )}
+        <Menu
+          align="end"
+          open={menuOf === job.id}
+          onOpenChange={open => setMenuOf(open ? job.id : null)}
+          trigger={<IconButton variant="ghost" size="xs" icon="more" label="More" />}
+        >
+          <MenuAction icon={toggle.icon} onSelect={() => control.mutate(toggle.action, { onError: refused })}>{toggle.label}</MenuAction>
+          {canEditJob(job) && <MenuAction icon="edit" onSelect={() => setEditing(job)}>Transcription settings</MenuAction>}
+          <MenuAction icon="close" onSelect={() => setToDelete(job)}>Remove from queue</MenuAction>
+        </Menu>
+      </>}
+      drop={dropAt?.id === job.id ? dropAt.place : null}
+      dragging={drag?.id === job.id}
+      onKeyDown={movable(job) ? keyDown(job) : undefined}
+      onContextMenu={event => {
+        event.preventDefault()
+        setMenuOf(job.id)
+      }}
+      {...(movable(job) ? dragProps(job) : {})}
+    />
   )
+
+  return { jobs, rowOf, dialogs }
 }

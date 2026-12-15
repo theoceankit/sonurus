@@ -27,16 +27,16 @@ test('says so while the backend is away, and stops when it is back', async () =>
   await waitFor(() => expect(screen.queryByText('Backend is not responding')).toBeNull())
 })
 
-test('a finished job is a toast whose Open opens the recording; the queue shows it meanwhile', async () => {
+test('a finished job is a toast whose Open opens the recording; the list shows the job meanwhile', async () => {
   const client = createFixtureClient()
   render(<ApiProvider client={client}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
   await screen.findByRole('region', { name: 'This week' })
   act(() => { client.playEvents({ ...EVENT_SCRIPTS.transcribing, steps: EVENT_SCRIPTS.transcribing.steps.map(s => ({ ...s, afterMs: 10 })) }) })
-  const queue = await screen.findByRole('region', { name: 'Transcription queue' })
-  expect(within(queue).getByRole('button', { name: /Planning call$/ })).toBeTruthy()
+  const queue = await screen.findByRole('region', { name: 'This week' })
+  expect(await within(queue).findByRole('button', { name: /Planning call$/ })).toBeTruthy()
   const open = await toasts().findByRole('button', { name: 'Open' })
   expect(screen.getAllByText('"Planning call" is ready').length).toBeGreaterThan(0)
-  await waitFor(() => expect(screen.queryByLabelText('Transcription queue')).toBeNull())
+  await waitFor(() => expect(within(screen.getByLabelText('Recordings')).queryByRole('button', { name: /^Transcribing Planning call/ })).toBeNull())
   await userEvent.click(open)
   await waitFor(() => expect(currentRows().map(button => button.textContent).join()).toMatch(/^Planning call/))
 })
@@ -70,7 +70,7 @@ test('a failed job is an error toast; one on a missing alignment model opens its
   expect(screen.queryByText('Transcription failed: "Planning call"')).toBeNull()
 })
 
-test('a job picked in the queue takes the centre; a recording picked in the list brings it back', async () => {
+test('a job picked in the list takes the centre; a recording picked in the list brings it back', async () => {
   const client = createFixtureClient()
   render(<ApiProvider client={client}><OverlayProvider><App /></OverlayProvider></ApiProvider>)
   await screen.findByRole('region', { name: 'This week' })
@@ -79,8 +79,8 @@ test('a job picked in the queue takes the centre; a recording picked in the list
       jobs: [{ ...QUEUE_JOB, id: 'f', title: 'Old call', status: 'failed', error: 'Failed to load audio: invalid data\n  more of the log' }],
     }) }] })
   })
-  const queue = await screen.findByRole('region', { name: 'Transcription queue' })
-  await userEvent.click(within(queue).getByRole('button', { name: /Old call$/ }))
+  const queue = await screen.findByRole('region', { name: 'This week' })
+  await userEvent.click(await within(queue).findByRole('button', { name: /Old call$/ }))
   const centre = screen.getByRole('main', { name: 'Transcript' })
   await within(centre).findByRole('heading', { name: 'Old call' })
   expect(within(centre).getByText('Transcription failed')).toBeTruthy()
@@ -93,11 +93,12 @@ test('a job picked in the queue takes the centre; a recording picked in the list
   await userEvent.click(within(centre).getByRole('button', { name: 'Retry' }))
   await within(centre).findByText('Waiting in the queue')
 
-  await userEvent.click(within(screen.getByRole('region', { name: 'This week' })).getAllByRole('button')[0])
+  // The first recording of the week, below the job.
+  await userEvent.click(within(screen.getByRole('region', { name: 'This week' })).getAllByRole('button').find(button => button.hasAttribute('aria-pressed'))!)
   await waitFor(() => expect(within(centre).queryByRole('heading', { name: 'Old call' })).toBeNull())
 
   // Deleted while picked, the job leaves the centre too.
-  await userEvent.click(within(queue).getByRole('button', { name: /Old call$/ }))
+  await userEvent.click(await within(queue).findByRole('button', { name: /Old call$/ }))
   await within(centre).findByRole('heading', { name: 'Old call' })
   act(() => { client.playEvents({ steps: [{ afterMs: 0, event: queueSnapshot() }] }) })
   await waitFor(() => expect(within(centre).queryByRole('heading', { name: 'Old call' })).toBeNull())
