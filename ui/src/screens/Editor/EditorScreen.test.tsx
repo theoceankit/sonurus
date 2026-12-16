@@ -1100,6 +1100,16 @@ describe('the page of a live recording', () => {
     await within(panel).findByRole('heading', { level: 1, name: 'Standup' })
   })
 
+  test('Show recording in the menu of its row opens it again', async () => {
+    const { panel } = await start()
+    await userEvent.click(screen.getByRole('button', { name: /^Weekly product sync/ }))
+    await waitFor(() => expect(within(panel).queryByRole('heading', { level: 1, name: 'Standup' })).toBeNull())
+    fireEvent.contextMenu(row())
+    await userEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Show recording' }))
+    await within(panel).findByRole('heading', { level: 1, name: 'Standup' })
+    expect(row().getAttribute('aria-current')).toBe('true')
+  })
+
   test('stopped, it is the job in the queue, then its transcript once the job is done', async () => {
     const { panel, rerender } = await start()
     const jobId = control.jobId!

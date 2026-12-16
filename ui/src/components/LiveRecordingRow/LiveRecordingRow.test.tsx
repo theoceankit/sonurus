@@ -29,3 +29,17 @@ test('the row opens the recording and says when its page is open', () => {
   rerender(<LiveRecordingRow title="Standup" phase="live" onClick={onClick} selected />)
   expect(row.getAttribute('aria-current')).toBe('true')
 })
+
+test('the row takes the props of a menu trigger and stays tinted while its menu is open', () => {
+  const onContextMenu = vi.fn()
+  let ref: HTMLButtonElement | null = null
+  const { rerender } = render(<LiveRecordingRow title="Standup" phase="live" ref={element => { ref = element }} data-state="closed" onContextMenu={onContextMenu} />)
+  const row = screen.getByRole('button', { name: 'Recording Standup' })
+  expect(ref).toBe(row)
+  expect(row.getAttribute('data-state')).toBe('closed')
+  fireEvent.contextMenu(row)
+  expect(onContextMenu).toHaveBeenCalledOnce()
+  const plain = row.className
+  rerender(<LiveRecordingRow title="Standup" phase="live" menuOpen />)
+  expect(row.className).not.toBe(plain)
+})

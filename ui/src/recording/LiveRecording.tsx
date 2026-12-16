@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { LiveRecordingRow } from '../components/LiveRecordingRow/LiveRecordingRow'
 import { useCaptureSources, useMicInputs } from '../api/queries'
 import type { RecordingSourceKind } from '../api/types'
+import { ContextMenu, MenuAction, MenuDivider } from '../components/Menu/Menu'
 import { RecordingControl, type RecordingSourceState } from '../components/RecordingControl/RecordingControl'
 import { SectionHeader } from '../components/SectionHeader/SectionHeader'
 import { Stack } from '../components/Stack/Stack'
@@ -12,15 +13,53 @@ import { DEFAULT_MIC, formatElapsed, micOptions, NO_SYSTEM_AUDIO, systemOptions 
 import styles from './LiveRecording.module.css'
 
 // The recording in progress above the queue in the sidebar; nothing without one.
-// Its time and Stop are in the title bar; a click opens its page.
+// Its time and Stop are in the title bar; a click opens its page, a right click its
+// menu: the page, its sources and Stop, as in the title bar.
 export function LiveRecordingSection({ selected, onOpen }: { selected?: boolean; onOpen?: () => void }) {
   const { phase, title } = useRecording()
+  const [menuOpen, setMenuOpen] = useState(false)
   if (phase === 'idle') return null
   return (
     <Stack as="section" aria-label="Recording" gap="half" paddingX={2} paddingBottom={3} align="stretch" className={styles.section}>
       <SectionHeader title="Recording" />
-      <LiveRecordingRow title={title} phase={phase} selected={selected} onClick={onOpen} />
+      <ContextMenu content={<LiveRecordingMenu onOpen={onOpen} />} onOpenChange={setMenuOpen}>
+        <LiveRecordingRow title={title} phase={phase} selected={selected} menuOpen={menuOpen} onClick={onOpen} />
+      </ContextMenu>
     </Stack>
+  )
+}
+
+const SOURCE_NAMES: Record<RecordingSourceKind, string> = { mic: 'microphone', system: 'system audio' }
+const SOURCE_ICONS = {
+  mic: { on: 'microphone', off: 'microphone-off' },
+  system: { on: 'system-audio', off: 'system-audio-off' },
+} as const
+
+// Each source mutes or unmutes as its button in the title bar does, one the recording
+// was not started with too. While starting or stopping only the page opens.
+function LiveRecordingMenu({ onOpen }: { onOpen?: () => void }) {
+  const { phase, sources, setSource, stop } = useRecording()
+  const live = phase === 'live'
+  const source = (kind: RecordingSourceKind) => {
+    const { on, available } = sources[kind]
+    // System audio this computer cannot record says so; the whole sentence of its
+    // button's tooltip does not fit the width of a menu.
+    if (!available) return <MenuAction key={kind} icon={SOURCE_ICONS[kind].off} disabled>System audio not available</MenuAction>
+    return (
+      <MenuAction key={kind} icon={on ? SOURCE_ICONS[kind].off : SOURCE_ICONS[kind].on} disabled={!live} onSelect={() => setSource(kind, { on: !on })}>
+        {`${on ? 'Mute' : 'Unmute'} ${SOURCE_NAMES[kind]}`}
+      </MenuAction>
+    )
+  }
+  return (
+    <>
+      <MenuAction icon="eye" onSelect={onOpen}>Show recording</MenuAction>
+      <MenuDivider />
+      {source('mic')}
+      {source('system')}
+      <MenuDivider />
+      <MenuAction icon="stop" disabled={!live} onSelect={stop}>Stop recording</MenuAction>
+    </>
   )
 }
 
