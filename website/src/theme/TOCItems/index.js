@@ -10,17 +10,26 @@ export default function TOCItemsWrapper(props) {
   const {linkActiveClassName} = props;
   const ref = useRef(null);
   const [indicator, setIndicator] = useState(null);
+  const [line, setLine] = useState(null);
 
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root || !linkActiveClassName) return undefined;
+    // The line runs from the first link to the last, not over the padding of
+    // the list around them.
     const place = () => {
+      const box = root.getBoundingClientRect();
+      const links = root.querySelectorAll('a');
+      if (links.length) {
+        const first = links[0].getBoundingClientRect();
+        const last = links[links.length - 1].getBoundingClientRect();
+        setLine({top: first.top - box.top, height: last.bottom - first.top});
+      }
       const link = root.querySelector(`.${linkActiveClassName}`);
       if (!link) {
         setIndicator(null);
         return;
       }
-      const box = root.getBoundingClientRect();
       const rect = link.getBoundingClientRect();
       setIndicator({top: rect.top - box.top, height: rect.height});
     };
@@ -39,6 +48,13 @@ export default function TOCItemsWrapper(props) {
   return (
     <div ref={ref} className="toc-track">
       <TOCItems {...props} />
+      {line && (
+        <span
+          className="toc-track__line"
+          aria-hidden="true"
+          style={{top: line.top, height: line.height}}
+        />
+      )}
       <span
         className="toc-track__indicator"
         aria-hidden="true"

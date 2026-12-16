@@ -37,6 +37,7 @@ const config = {
         docsDir: '../docs',
         highlightSearchTermsOnTargetPage: true,
         explicitSearchResultPath: true,
+        searchBarPosition: 'left',
       },
     ],
   ],

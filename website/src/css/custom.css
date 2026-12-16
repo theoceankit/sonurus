@@ -479,11 +479,8 @@ blockquote {
   position: relative;
 }
 
-.toc-track::before {
-  content: '';
+.toc-track__line {
   position: absolute;
-  top: 0;
-  bottom: 0;
   left: 0;
   width: var(--border-width-default);
   background: var(--color-border-strong);
@@ -693,6 +690,127 @@ table tbody tr:last-child td {
 
 .admonition-heart-content > :last-child {
   margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------------ Search */
+
+/*
+ * The local search (@easyops-cn/docusaurus-search-local) drawn as the app's own:
+ * the field of TextField and SearchField, and the panel of results as the app's
+ * search panel, a match in strong text rather than a colour. On a wide screen it
+ * stands at the top of the sidebar (src/theme/DocSidebar/Desktop/Content), on a
+ * narrow one in the navbar.
+ */
+:root {
+  --search-local-modal-background: var(--color-bg-raised);
+  --search-local-modal-shadow: var(--shadow-md);
+  --search-local-modal-width: var(--size-search-panel);
+  --search-local-spacing: var(--space-1);
+  --search-local-hit-background: transparent;
+  --search-local-hit-shadow: none;
+  --search-local-hit-color: var(--color-text-primary);
+  --search-local-hit-active-color: var(--color-text-primary);
+  --search-local-hit-height: calc(var(--size-control-lg) + var(--space-2));
+  --search-local-highlight-color: var(--color-fill-hover);
+  --search-local-muted-color: var(--color-text-secondary);
+  --search-local-icon-stroke-width: 1.5;
+}
+
+.sidebar-search {
+  flex: none;
+  padding: var(--space-3) var(--space-3) var(--space-1);
+}
+
+.sidebar-search [class*='searchBarContainer'] {
+  margin-left: 0;
+}
+
+/* autocomplete.js wraps the input in an inline block of its own width. */
+.sidebar-search [class*='searchBarContainer'] > [class*='searchBar'] {
+  display: block !important;
+  width: 100%;
+}
+
+/* Docusaurus clips the sidebar to animate hiding it, which this site does not
+   do; unclipped, the panel of results can reach over the page. */
+.theme-doc-sidebar-container {
+  clip-path: none;
+  z-index: var(--ifm-z-index-dropdown);
+}
+
+.sidebar-search .navbar__search-input,
+.navbar .navbar__search-input {
+  width: 100%;
+  height: var(--size-control-md);
+  padding-left: calc(var(--space-2) * 2 + 16px);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-strong);
+  color: var(--color-text-primary);
+  font: var(--font-body);
+}
+
+html .sidebar-search .navbar__search-input:focus,
+html .navbar .navbar__search-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 var(--border-width-focus) var(--color-focus);
+}
+
+.navbar__search-input::placeholder {
+  color: var(--color-text-placeholder);
+}
+
+html [class*='searchIcon'] {
+  left: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+html [class*='searchHint'] {
+  padding-inline: var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  background: var(--color-fill-hover);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+
+html [class*='dropdownMenu'] {
+  border-radius: var(--radius-lg);
+  outline: var(--border-width-default) solid var(--color-border-default);
+  outline-offset: calc(var(--border-width-default) * -1);
+}
+
+html [class*='dropdownMenu'] [class*='suggestion'] {
+  border-radius: var(--radius-md);
+}
+
+html [class*='hitWrapper'] {
+  font-weight: normal;
+}
+
+html [class*='hitTitle'] {
+  font: var(--font-body);
+}
+
+html [class*='hitPath'] {
+  font: var(--font-caption);
+}
+
+/* A match reads as the text it is in, stronger, as in the app. */
+html [class*='hitWrapper'] mark,
+html [class*='suggestion'][class*='cursor'] mark {
+  background: none;
+  color: var(--color-text-primary) !important;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* One field at a time: the sidebar's on a wide screen, the navbar's on a narrow one. */
+@media (min-width: 997px) {
+  .navbar [class*='navbarSearchContainer'] {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------------ Mermaid */
