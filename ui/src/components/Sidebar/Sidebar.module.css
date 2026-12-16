@@ -56,3 +56,35 @@
   color: var(--color-text-secondary);
   font: var(--font-body);
 }
+
+/* A row or header on its way to a new place (flight.ts): it starts off its place by
+   the transform set inline and goes back to none. A row that moved of its own passes
+   over the others, on the sidebar's own surface, so the rows under it do not show
+   through. With reduced motion none travels. */
+.scroll [data-flying='fly'] {
+  transition: transform var(--duration-move) var(--ease-standard);
+}
+
+.scroll [data-raised] {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sunken);
+}
+
+/* What was not there, and with reduced motion a row that moved: it fades in. */
+.scroll [data-flying='arrive'] {
+  animation: arrive var(--duration-slow) var(--ease-enter);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll [data-flying='fly'] {
+    transition: none;
+  }
+}

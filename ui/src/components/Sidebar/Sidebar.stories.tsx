@@ -179,3 +179,39 @@ export const ReorderingPinned: Story = {
     )
   },
 }
+
+// Pin and Unpin from a row's menu: the row flies to Pinned or back to its place by date,
+// and the rows between make room. Moves within Pinned fly too.
+export const PinningFlight: Story = {
+  render: () => {
+    const all = [...WEEK.rows, ...earlier(4).rows] as SidebarRecording[]
+    const [pinned, setPinned] = useState<number[]>([2])
+    const unpinned = (section: SidebarSection): SidebarSection => ({ ...section, rows: section.rows.filter(row => !('id' in row && pinned.includes(row.id))) })
+    const byId = new Map([...all, recording(2, 'Design review', true, true)].map(row => [row.id, row]))
+    const sections = [
+      ...(pinned.length > 0 ? [{ title: 'Pinned', reorderable: true, rows: pinned.map(id => byId.get(id)!) }] : []),
+      unpinned({ ...WEEK, rows: [byId.get(2)!, ...WEEK.rows] }),
+      unpinned(earlier(4)),
+    ].filter(section => section.rows.length > 0)
+    return (
+      <Sidebar
+        sections={sections}
+        currentId={1}
+        rowMenu={targets => {
+          const ids = targets.map(target => target.id)
+          const pin = ids.some(id => !pinned.includes(id))
+          return (
+            <MenuAction icon="pin" onSelect={() => setPinned(current => (pin ? [...ids.filter(id => !current.includes(id)), ...current] : current.filter(id => !ids.includes(id))))}>
+              {pin ? 'Pin' : 'Unpin'}
+            </MenuAction>
+          )
+        }}
+        onMove={(id, targetId, place) => setPinned(current => {
+          const rest = current.filter(other => other !== id)
+          const at = rest.indexOf(targetId) + (place === 'after' ? 1 : 0)
+          return [...rest.slice(0, at), id, ...rest.slice(at)]
+        })}
+      />
+    )
+  },
+}

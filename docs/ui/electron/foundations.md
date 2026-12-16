@@ -165,7 +165,7 @@ One standard for everything that moves, seen in Storybook under Foundations/Moti
 1. Motion says where a thing came from and where it went. It decorates nothing.
 2. An action shows on the first frame, and input does not wait for an animation to end. What is opening can be closed.
 3. Most of the way is covered at the start: the curves decelerate hard, so a thing is nearly in place after the first few frames.
-4. Nothing takes longer than 200 ms, except panels (250 ms, the furthest travel), a change of theme (250 ms, the whole window), the spinner and the bar of the playing segment.
+4. Nothing takes longer than 200 ms, except panels (250 ms, the furthest travel) and a recording flying to or from Pinned (250 ms, as far), a change of theme (250 ms, the whole window), the spinner and the bar of the playing segment.
 5. Closing is shorter than opening, except for what travels as far as a panel, which takes the panel's time both ways. Duration follows distance.
 6. Only `opacity` and `transform` move. Size changes only for a panel, for what opens in place, for the bubble of the player and for a tooltip passing to its neighbour.
 7. Nothing loops unless it reports a process, as the spinner does.
@@ -216,6 +216,7 @@ One standard for everything that moves, seen in Storybook under Foundations/Moti
 | Text being worked on: the running job's title and status | — | — | a lighter band crosses it, then it rests, over and over (`shimmer.module.css`, over the element's `--shimmer-color`, primary text unless set); plain in that colour with reduced motion |
 | The live dot of a recording | — | — | its opacity breathes, never its size: a 6 px dot that scales lands on half pixels (`live.module.css`); still with reduced motion |
 | Stop on the recording's row | 150 | 150 | its room opens as the time moves aside, and it fades and slides in 2 px |
+| A recording pinned, unpinned or moved in Pinned | 250 | — | the row flies from where it was to its new place over the rows it passes, which slide aside with the section headers; a header that was not there fades in (200). With reduced motion the row fades in at its place: see [Order of Pinned](overview.md#order-of-pinned) |
 | A change of theme | 250 | — | the whole page cross-fades from the old theme to the new on `--ease-standard` (View Transitions, `base.css`), and the strip of the window buttons moves to the new colours on the same timing; the first theme at start comes at once. Still with reduced motion: it only fades |
 
 Pressed and the focus ring change at once. So do the text and data of the transcript, the playhead and the waveform, scrolling, changing recording, tabs and editing a paragraph.

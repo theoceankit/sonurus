@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { isTextField } from '../../keys'
 import { dropPlace, stepTarget, type DropPlace } from '../../reorder'
 import { currentOs } from '../../platform/os'
+import { prefersReducedMotion } from '../../presence'
 import { cx } from '../../styles/cx'
+import { flights, fly, land, movedKeys, placesIn, type Layout, type Place } from './flight'
 import type { StackSpeaker } from '../AvatarStack/AvatarStack'
 import { Button } from '../Button/Button'
 import { ContextMenu } from '../Menu/Menu'
@@ -138,6 +140,29 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     }
   }
   const movableWith = (id: number): number[] => movable.get(id) ?? []
+
+  // A recording pinned, unpinned or moved in a reorderable section: its row flies to its
+  // new place and the others make room (flight.ts). Only such a change is played; a new
+  // recording, a job or a section that folds take their places at once. Where the rows
+  // are seen is taken as the page still shows the old order, before it changes.
+  const layout: Layout = sections.map(section => ({ title: section.title, keys: section.rows.map(keyOf) }))
+  const reorderedKey = state === 'ready'
+    ? sections.filter(section => section.reorderable).map(section => `${section.title}:${section.rows.filter(row => !isSlot(row)).map(keyOf).join(',')}`).join('|')
+    : null
+  const shown = useRef<{ key: string; layout: Layout } | null>(null)
+  const leaving = useRef<Map<string, Place> | null>(null)
+  if (reorderedKey !== null && shown.current && shown.current.key !== reorderedKey && !leaving.current) leaving.current = placesIn(area)
+  useLayoutEffect(() => {
+    if (leaving.current && area && shown.current) {
+      fly(area, flights(leaving.current, placesIn(area), movedKeys(shown.current.layout, layout), prefersReducedMotion()))
+    }
+    leaving.current = null
+    if (reorderedKey !== null) shown.current = { key: reorderedKey, layout }
+  })
+  const landed = (event: { target: EventTarget }, kind: 'fly' | 'arrive') => {
+    const element = event.target as HTMLElement
+    if (element.dataset?.flying === kind) land(element)
+  }
   useEffect(() => {
     if (!moved.current || order.indexOf(moved.current.id) === moved.current.at) return
     const row = rows.current.get(moved.current.id)
@@ -401,7 +426,15 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     <div className={cx(styles.sidebar, className)}>
       {top && <Stack paddingTop={3} className={styles.top}>{top}</Stack>}
       <div className={styles.listArea}>
-        <div ref={scrollRef} className={styles.scroll} onKeyDown={keyDown} onClick={clickAround}>
+        <div
+          ref={scrollRef}
+          className={styles.scroll}
+          onKeyDown={keyDown}
+          onClick={clickAround}
+          onTransitionEnd={event => { if (event.propertyName === 'transform') landed(event, 'fly') }}
+          onTransitionCancel={event => { if (event.propertyName === 'transform') landed(event, 'fly') }}
+          onAnimationEnd={event => landed(event, 'arrive')}
+        >
           {state === 'error' && (
             <Stack gap={2} align="start" paddingX={2}>
               <span className={styles.message}>Could not load recordings</span>
@@ -421,6 +454,7 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
                     // the row is one of the selection.
                     <li
                       key={keyOf(row)}
+                      data-flight={keyOf(row)}
                       ref={item => {
                         if (item) slots.current.set(row.key, item)
                         else slots.current.delete(row.key)
@@ -431,14 +465,14 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
                       {slotRow(row)}
                     </li>
                   )
-                  : <li key={keyOf(row)}>{recordingRow(row)}</li>))}
+                  : <li key={keyOf(row)} data-flight={keyOf(row)}>{recordingRow(row)}</li>))}
               </Stack>
             )
             return (
               <section key={section.title} aria-label={section.title} className={styles.section}>
                 {folds
-                  ? <SectionHeader title={section.title} meta={folded ? String(section.rows.length) : undefined} expanded={!folded} onExpandedChange={expanded => fold(section, expanded)} />
-                  : <SectionHeader title={section.title} />}
+                  ? <SectionHeader data-flight={`head:${section.title}`} title={section.title} meta={folded ? String(section.rows.length) : undefined} expanded={!folded} onExpandedChange={expanded => fold(section, expanded)} />
+                  : <SectionHeader data-flight={`head:${section.title}`} title={section.title} />}
                 {folds ? <Reveal open={!folded}>{list}</Reveal> : list}
               </section>
             )

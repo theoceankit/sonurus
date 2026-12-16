@@ -733,3 +733,83 @@ test('without onMove a reorderable section does not drag', () => {
   expect(pinRow(/Design review/).getAttribute('draggable')).not.toBe('true')
   expect(pinRow(/Design review/).getAttribute('aria-keyshortcuts')).toBeNull()
 })
+
+// jsdom lays nothing out: every row and header stands 30 px under the one before it,
+// in the order of the page, so a row that changes place changes its top.
+function withLayout() {
+  const original = Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const all = Array.from(document.querySelectorAll('[data-flight]'))
+    const top = all.indexOf(this) * 30
+    return { top, left: 0, bottom: top + 28, right: 200, width: 200, height: 28, x: 0, y: top, toJSON: () => ({}) } as DOMRect
+  }
+  return () => { Element.prototype.getBoundingClientRect = original }
+}
+const flying = () => Array.from(document.querySelectorAll<HTMLElement>('[data-flying]'))
+  .map(element => `${element.dataset.flight} ${element.dataset.flying}${element.dataset.raised !== undefined ? ' raised' : ''}`)
+
+const BEFORE_PIN: SidebarSection[] = [
+  { title: 'This week', rows: [recording(4, 'Old notes'), recording(5, 'Older notes'), recording(6, 'Oldest notes')] },
+]
+const AFTER_PIN: SidebarSection[] = [
+  { title: 'Pinned', reorderable: true, rows: [recording(6, 'Oldest notes')] },
+  { title: 'This week', rows: [recording(4, 'Old notes'), recording(5, 'Older notes')] },
+]
+
+test('a recording that is pinned flies to Pinned above the rows it passes, the header fades in', () => {
+  const restore = withLayout()
+  const { rerender } = render(<Sidebar sections={BEFORE_PIN} onMove={vi.fn()} />)
+  expect(flying()).toEqual([])
+  rerender(<Sidebar sections={AFTER_PIN} onMove={vi.fn()} />)
+  expect(flying()).toEqual([
+    'head:Pinned arrive',
+    'rec:6 fly raised',
+    'head:This week fly',
+    'rec:4 fly',
+    'rec:5 fly',
+  ])
+  restore()
+})
+
+test('a recording that is unpinned flies back', () => {
+  const restore = withLayout()
+  const { rerender } = render(<Sidebar sections={AFTER_PIN} onMove={vi.fn()} />)
+  rerender(<Sidebar sections={BEFORE_PIN} onMove={vi.fn()} />)
+  expect(flying()).toEqual(['head:This week fly', 'rec:4 fly', 'rec:5 fly', 'rec:6 fly raised'])
+  restore()
+})
+
+test('a move within Pinned flies the rows that changed place', () => {
+  const restore = withLayout()
+  const sections = (ids: number[]): SidebarSection[] => [
+    { title: 'Pinned', reorderable: true, rows: ids.map(id => recording(id, `Recording ${id}`)) },
+  ]
+  const { rerender } = render(<Sidebar sections={sections([1, 2, 3])} onMove={vi.fn()} />)
+  rerender(<Sidebar sections={sections([2, 1, 3])} onMove={vi.fn()} />)
+  expect(flying()).toEqual(['rec:2 fly raised', 'rec:1 fly raised'])
+  restore()
+})
+
+test('nothing flies when what changed is not where a recording is pinned', () => {
+  const restore = withLayout()
+  const { rerender } = render(<Sidebar sections={AFTER_PIN} currentId={4} onMove={vi.fn()} />)
+  rerender(<Sidebar sections={AFTER_PIN} currentId={5} onMove={vi.fn()} />)
+  rerender(<Sidebar sections={[AFTER_PIN[0], { title: 'This week', rows: [recording(9, 'New one'), recording(4, 'Old notes'), recording(5, 'Older notes')] }]} currentId={5} onMove={vi.fn()} />)
+  expect(flying()).toEqual([])
+  restore()
+})
+
+test('a flight ends: the row is let go once its move is over', () => {
+  const restore = withLayout()
+  const { rerender } = render(<Sidebar sections={BEFORE_PIN} onMove={vi.fn()} />)
+  rerender(<Sidebar sections={AFTER_PIN} onMove={vi.fn()} />)
+  const moved = document.querySelector<HTMLElement>('[data-flight="rec:6"]')!
+  fireEvent.transitionEnd(moved, { propertyName: 'transform' })
+  expect(moved.dataset.flying).toBeUndefined()
+  expect(moved.style.transform).toBe('')
+  const header = document.querySelector<HTMLElement>('[data-flight="head:Pinned"]')!
+  // jsdom has no AnimationEvent, so React listens for the prefixed name there.
+  fireEvent(header, new Event(typeof AnimationEvent === 'undefined' ? 'webkitAnimationEnd' : 'animationend', { bubbles: true }))
+  expect(header.dataset.flying).toBeUndefined()
+  restore()
+})
