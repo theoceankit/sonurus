@@ -75,9 +75,12 @@ def service(tmp_path_factory):
     {"q": "план", "date_from": "2025-03-01", "date_to": "2025-03-31"},
     {"q": "план", "recording_id": 500, "hits_per_recording": 50, "offset": 100},
     {"q": "мы"},                                         # a two-letter prefix of very common words
+    {"q": "проек"},                                      # every hit only the beginning of a longer word
     {"q": "план", "offset": 980},                        # the last page: the oldest recordings
 ])
-def test_search_answers_within_budget(service, params):
+@pytest.mark.parametrize("sort", ["relevance", "newest"])
+def test_search_answers_within_budget(service, params, sort):
+    params = {**params, "sort": sort}
     service.search(**params)  # warm the page cache, as a running app has it
     timings = []
     for _ in range(5):

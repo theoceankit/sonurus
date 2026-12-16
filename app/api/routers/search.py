@@ -1,5 +1,5 @@
 """Search of recordings by transcript, title and note (SearchService)."""
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -31,12 +31,14 @@ def search(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
     hits_per_recording: Annotated[int, Query(ge=1, le=50)] = 3,
+    sort: Annotated[Literal["relevance", "newest"], Query(
+        description="relevance: most relevant recordings first; newest: newest first")] = "relevance",
     service: SearchService = Depends(get_search_service),
 ):
     try:
         return service.search(q, speaker=speaker, date_from=date_from, date_to=date_to,
                               recording_id=recording_id, limit=limit, offset=offset,
-                              hits_per_recording=hits_per_recording)
+                              hits_per_recording=hits_per_recording, sort=sort)
     except (SearchQueryError, SearchRefused) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RecordingNotFound as exc:

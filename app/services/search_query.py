@@ -21,6 +21,7 @@ class SearchQueryError(ValueError):
 class ParsedQuery:
     match: str          # the FTS5 expression
     words: list[str]    # the words looked for, normalized, in order; not the excluded ones
+    exact: str | None = None  # match with every word whole, not by its beginning; None if no word is
 
 
 @dataclass
@@ -36,7 +37,10 @@ def parse_query(query: str) -> ParsedQuery:
     if not tokens:
         raise SearchQueryError("Nothing to search for in the query: type at least one word.")
     _check(tokens)
-    return ParsedQuery(match=" ".join(_fts(t) for t in tokens), words=_positive_words(tokens))
+    exact = None
+    if any(t.kind == "word" for t in tokens):
+        exact = " ".join(_fts(t, whole=True) for t in tokens)
+    return ParsedQuery(match=" ".join(_fts(t) for t in tokens), words=_positive_words(tokens), exact=exact)
 
 
 def _tokens(query: str) -> list[_Token]:
@@ -131,9 +135,9 @@ def _operator_alone(op: str) -> SearchQueryError:
     return SearchQueryError(f'{op} needs words on both sides in the search query: write "budget {op} plan".')
 
 
-def _fts(token: _Token) -> str:
+def _fts(token: _Token, whole: bool = False) -> str:
     if token.kind == "word":
-        return _quoted(token.text) + "*"
+        return _quoted(token.text) + ("" if whole else "*")
     if token.kind == "phrase":
         return _quoted(token.text)
     return token.kind

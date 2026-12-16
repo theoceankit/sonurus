@@ -281,12 +281,19 @@ async def test_get_transcript_refuses_in_one_line(base, arguments, message):
 async def test_search_finds_segments_titles_and_notes_with_labels(base):
     text = await _ok("search", {"query": "release"})
     sync = base["sync"]
-    assert text.startswith("4 hits in 2 recordings, newest first:")
+    assert text.startswith("4 hits in 2 recordings, most relevant first:")
     assert f"recording_id {sync}: Weekly sync, 2026-11-20 (3 hits)" in text
     assert "00:00 Anna Petrova @anna: Good morning, we ship the **release** on Friday." in text
     assert "00:20 Unknown speaker 1: Who is driving the **release** notes?" in text
     assert "note: **Release** checklist" in text
     assert f"recording_id {base['interview']}: Interview, 2026-11-02 (1 hit)" in text
+
+
+@pytest.mark.anyio
+async def test_search_by_date_puts_the_newest_recordings_first(base):
+    text = await _ok("search", {"query": "release", "sort": "newest"})
+    assert text.startswith("4 hits in 2 recordings, newest first:")
+    assert text.index(f"recording_id {base['sync']}:") < text.index(f"recording_id {base['interview']}:")
 
 
 @pytest.mark.anyio

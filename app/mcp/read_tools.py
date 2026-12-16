@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Annotated
+from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp_types import CallToolResult, TextContent
@@ -104,12 +104,12 @@ def transcript(storage, memory, recording_id: int, start=None, end=None) -> str:
 
 
 def found(storage, memory, search, query, speaker=None, date_from=None, date_to=None, recording_id=None,
-          limit=10, offset=0) -> str:
+          limit=10, offset=0, sort="relevance") -> str:
     _check_handle(search, speaker)
     try:
         result = search.search(query, speaker=speaker or None, date_from=date_from or None, date_to=date_to or None,
                                recording_id=recording_id, limit=limit, offset=offset,
-                               hits_per_recording=20 if recording_id is not None else 3)
+                               hits_per_recording=20 if recording_id is not None else 3, sort=sort)
     except (SearchQueryError, SearchRefused) as refusal:
         raise Refused(str(refusal))
     except RecordingNotFound:
@@ -120,7 +120,7 @@ def found(storage, memory, search, query, speaker=None, date_from=None, date_to=
             segments = storage.load(recording["recording_id"], with_embeddings=False).segments
             named = {spk_id for spk_id in dict.fromkeys(map(effective_speaker, segments)) if memory.get_name(spk_id)}
             labels[recording["recording_id"]] = unknown_speaker_names(segments, named)
-    return format_search(result, labels, recording_id=recording_id, offset=offset, limit=limit)
+    return format_search(result, labels, recording_id=recording_id, offset=offset, limit=limit, sort=sort)
 
 
 def register_read_tools(server: MCPServer, storage: Callable[[], TranscriptStorageService],
@@ -165,11 +165,15 @@ def register_read_tools(server: MCPServer, storage: Callable[[], TranscriptStora
                speaker: Speaker = None, date_from: DateFrom = None, date_to: DateTo = None,
                recording_id: Annotated[int | None, Field(description="Only this recording; offset then pages its hits.")] = None,
                limit: Annotated[int, Field(ge=1, le=50, description="Recordings per page.")] = 10,
-               offset: Offset = 0) -> CallToolResult:
-        """Search the recordings' transcripts, titles and notes; newest recordings first, up to 3 hits each with
-        the time and speaker of a hit, matches in **bold**. Read around a hit with get_transcript and a start a
+               offset: Offset = 0,
+               sort: Annotated[Literal["relevance", "newest"], Field(
+                   description="relevance: recordings most about the query first; newest: newest first.")] = "relevance",
+               ) -> CallToolResult:
+        """Search the recordings' transcripts, titles and notes; most relevant recordings first (matches in the
+        title or the note, whole words, and many matches in a short recording count most) or, with
+        sort="newest", newest first; up to 3 hits each with the time and speaker of a hit, matches in **bold**. Read around a hit with get_transcript and a start a
         little before its time. Query: words match by their beginning (releas finds release, released);
         "a phrase" in double quotes matches word for word; AND (the default between words), OR and NOT in
         capitals, and parentheses, e.g. (budget OR price) NOT draft. Case and ё/е do not matter."""
         return run(lambda: found(storage(), memory(), search_service(), query, speaker, date_from, date_to,
-                                 recording_id, limit, offset))
+                                 recording_id, limit, offset, sort))

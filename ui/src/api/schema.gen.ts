@@ -4133,6 +4133,8 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 hits_per_recording?: number;
+                /** @description relevance: most relevant recordings first; newest: newest first */
+                sort?: "relevance" | "newest";
             };
             header?: never;
             path?: never;

@@ -313,7 +313,7 @@ def test_search_hits_are_grouped_by_recording_with_matches_in_bold():
         "speakers": [{"id": "anna", "name": "Anna Petrova", "handle": "anna"}],
     }
     labels = {42: {"u1": "Unknown speaker 2"}}
-    assert format_search(result, labels, recording_id=None, offset=0, limit=10) == (
+    assert format_search(result, labels, recording_id=None, offset=0, limit=10, sort="newest") == (
         "7 hits in 2 recordings, newest first:\n\n"
         "recording_id 42: Weekly sync, 2026-11-20 (5 hits)\n"
         "  title: **Release** planning\n"
@@ -331,11 +331,11 @@ def test_search_says_how_to_read_more_recordings_and_more_hits_of_one():
     recording = {"recording_id": 42, "title": "Weekly sync", "created_at": "2026-11-20T14:05:00", "duration_sec": 3733,
                  "hit_count": 30, "hits": [_hit("segment", "x", [[0, 1]], 1, "anna", "Anna", "anna")] * 20}
     page = format_search({"total_hits": 300, "total_recordings": 25, "recordings": [recording] * 10, "speakers": []},
-                         {}, recording_id=None, offset=10, limit=10)
-    assert page.splitlines()[0] == "300 hits in 25 recordings, newest first; recordings 11–20 shown:"
+                         {}, recording_id=None, offset=10, limit=10, sort="relevance")
+    assert page.splitlines()[0] == "300 hits in 25 recordings, most relevant first; recordings 11–20 shown:"
     assert page.splitlines()[-1] == "More recordings: call search with offset=20."
     one = format_search({"total_hits": 30, "total_recordings": 1, "recordings": [recording], "speakers": []},
-                        {}, recording_id=42, offset=0, limit=10)
+                        {}, recording_id=42, offset=0, limit=10, sort="relevance")
     assert one.splitlines()[0] == "30 hits in recording 42; 1–20 shown:"
     assert one.splitlines()[-1] == "More hits: call search with recording_id=42 and offset=20."
     assert "more: call search" not in one
@@ -343,6 +343,6 @@ def test_search_says_how_to_read_more_recordings_and_more_hits_of_one():
 
 def test_search_without_hits_says_so():
     empty = {"total_hits": 0, "total_recordings": 0, "recordings": [], "speakers": []}
-    assert format_search(empty, {}, recording_id=None, offset=0, limit=10) == (
+    assert format_search(empty, {}, recording_id=None, offset=0, limit=10, sort="relevance") == (
         "No hits. Try other words, a word's beginning, or OR between words."
     )
