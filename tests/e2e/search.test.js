@@ -2,7 +2,8 @@
 
 // The search of the title bar on the seeded library: Ctrl K, a word said in the older
 // recording, its paragraph opened and marked, Back to where the search started with the
-// query still in the field; then a word of a note, opened in the Notes tab.
+// query still in the field; then a word of a note, opened in the Notes tab; then a
+// speaker by @ with no words, listing the recordings they speak in.
 
 const test   = require('node:test')
 const assert = require('node:assert/strict')
@@ -57,4 +58,31 @@ test('a match in a note opens the Notes tab at its paragraph', async t => {
   const block = inspector.getByRole('paragraph').filter({ hasText: 'Mark drafts the onboarding copy' })
   const [over, under] = await Promise.all([mark.boundingBox(), block.boundingBox()])
   assert.ok(over && under && over.y <= under.y && over.y + over.height >= under.y + under.height && over.height - under.height < 10, 'the mark covers the block')
+})
+
+test('a speaker by @ alone lists the recordings they speak in, and one opens', async t => {
+  const app = await startApp({ seed: 'long' })
+  t.after(app.stop)
+  const { page } = app
+  const main = page.getByRole('main', { name: 'Transcript' })
+  await main.getByRole('heading').first().waitFor()
+
+  await page.keyboard.press('Control+k')
+  const field = page.getByRole('combobox', { name: 'Search transcripts' })
+  await field.waitFor()
+  await field.pressSequentially('@len')
+  const speakers = page.getByRole('listbox', { name: 'Speakers' })
+  await speakers.getByRole('option', { name: /Lena Kovacs/ }).waitFor()
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Speaker: Lena Kovacs' }).waitFor()
+  assert.equal(await field.inputValue(), '')
+
+  const results = page.getByRole('listbox', { name: 'Search results' })
+  const recording = results.getByRole('option', { name: /Long meeting/ })
+  await recording.waitFor()
+  assert.equal(await results.getByRole('option').count(), 1, 'only the recording Lena speaks in')
+  assert.equal(await page.getByRole('button', { name: /^Sort/ }).count(), 0, 'no order to pick without words')
+
+  await recording.click()
+  await main.getByRole('heading', { name: 'Long meeting' }).waitFor()
 })

@@ -98,6 +98,46 @@ class SearchService:
             "speakers": self._speakers(parsed.words),
         }
 
+    def recordings(
+        self,
+        speaker: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict:
+        """The recordings the filters keep, without a query: newest first, in the
+        form of search() with no hits. Raises SearchRefused for a filter that
+        cannot run."""
+        speaker_id, day_from, day_to = self.filters(speaker, date_from, date_to)
+        where = []
+        if day_from:
+            where.append(f"substr({RECORDED_AT}, 1, 10) >= :day_from")
+        if day_to:
+            where.append(f"substr({RECORDED_AT}, 1, 10) <= :day_to")
+        if speaker_id:
+            where.append(
+                "EXISTS (SELECT 1 FROM segments x WHERE x.transcription_id = t.id AND x.speaker_id = :speaker)"
+            )
+        params = {"day_from": day_from, "day_to": day_to, "speaker": speaker_id}
+        conn = sqlite3.connect(self.db_path)
+        try:
+            ids = [tid for (tid,) in conn.execute(f"""
+                SELECT t.id FROM transcriptions t
+                {"WHERE " + " AND ".join(where) if where else ""}
+                ORDER BY {RECORDED_AT} DESC, t.id DESC
+            """, params).fetchall()]
+            page = ids[offset:offset + limit]
+            info = self._recording_info(conn, page)
+        finally:
+            conn.close()
+        return {
+            "total_hits": 0,
+            "total_recordings": len(ids),
+            "recordings": [{"recording_id": tid, **info[tid], "hit_count": 0, "hits": []} for tid in page],
+            "speakers": [],
+        }
+
     # ── Filters ───────────────────────────────────────────────────────────────
 
     def filters(self, speaker: str | None, date_from: str | None, date_to: str | None) -> tuple:

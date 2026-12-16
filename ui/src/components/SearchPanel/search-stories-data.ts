@@ -28,6 +28,7 @@ const hit = (key: string, kind: PanelHit['kind'], snippet: string, extra: Partia
 export const RECORDINGS: PanelRecording[] = [
   {
     id: 1,
+    key: '1',
     title: 'Weekly product sync',
     date: '4 Oct 2026',
     duration: '52:10',
@@ -40,6 +41,7 @@ export const RECORDINGS: PanelRecording[] = [
   },
   {
     id: 2,
+    key: '2',
     title: 'Interview: onboarding feedback',
     date: '2 Oct 2026',
     duration: '38:02',
@@ -51,6 +53,7 @@ export const RECORDINGS: PanelRecording[] = [
   },
   {
     id: 3,
+    key: '3',
     title: 'Roadmap planning, Q4',
     date: '28 Sep 2026',
     duration: '1:14:40',
@@ -61,6 +64,7 @@ export const RECORDINGS: PanelRecording[] = [
   },
   {
     id: 4,
+    key: '4',
     title: 'Customer call, Acme',
     date: '21 Sep 2026',
     duration: '24:18',
@@ -77,7 +81,11 @@ export const RECORDINGS: PanelRecording[] = [
 export const MANY_RECORDINGS: PanelRecording[] = Array.from({ length: 4 }, (_, round) => RECORDINGS.map(recording => ({
   ...recording,
   id: recording.id + round * 10,
+  key: String(recording.id + round * 10),
   hits: recording.hits.map(item => ({ ...item, key: `${round}-${item.key}` })),
 }))).flat()
+
+// Without words: the recordings the filters keep, newest first, with no matches.
+export const BARE_RECORDINGS: PanelRecording[] = RECORDINGS.map(recording => ({ ...recording, hitCount: 0, hits: [] }))
 
 export const SUGGESTIONS = [anna, SPEAKERS[1]]

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from app.db.search_index import normalize
 
 OPERATORS = ("AND", "OR", "NOT")
+MIN_QUERY = 2  # characters, spaces at the ends aside
 
 
 class SearchQueryError(ValueError):
@@ -31,7 +32,7 @@ class _Token:
 
 
 def parse_query(query: str) -> ParsedQuery:
-    if len(query.strip()) < 2:
+    if len(query.strip()) < MIN_QUERY:
         raise SearchQueryError("The search query is too short: type at least two characters.")
     tokens = _with_implicit_and(_tokens(query))
     if not tokens:

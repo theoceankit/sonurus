@@ -1,9 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import css from './SearchPanel.module.css?raw'
-import { SearchPanel, type SearchPanelState, type SearchSort } from './SearchPanel'
-import { RECORDINGS, SPEAKERS, SUGGESTIONS } from './search-stories-data'
+import { SearchPanel, type PanelRecording, type SearchPanelState, type SearchSort } from './SearchPanel'
+import { BARE_RECORDINGS, RECORDINGS, SPEAKERS, SUGGESTIONS } from './search-stories-data'
 
 function rule(selector: string) {
   const start = css.indexOf(`${selector} {`)
@@ -13,12 +13,16 @@ function rule(selector: string) {
 
 function renderPanel(state: SearchPanelState, {
   speakerFilter = null as (typeof SPEAKERS)[number] | null, sort = 'relevance' as SearchSort, onSort = () => {},
+  byFilters = false, query = 'launch', activeHit = null as string | null, onOpenRecording = (() => {}) as (recording: PanelRecording) => void,
 } = {}) {
   return render(
     <SearchPanel
       field={<input aria-label="Search transcripts" />}
       state={state}
-      query="launch"
+      query={query}
+      byFilters={byFilters}
+      activeHit={activeHit}
+      onOpenRecording={onOpenRecording}
       speakers={SPEAKERS}
       suggestions={SUGGESTIONS}
       speakerFilter={speakerFilter}
@@ -58,7 +62,7 @@ test('the filters have as much room above as below', () => {
 
 test('the hint and Searching… read as a hint: centred, plain, quiet, not for selecting', () => {
   renderPanel({ status: 'hint' })
-  expect(screen.getByText('Search transcripts, titles and notes').classList.contains('hint')).toBe(true)
+  expect(screen.getByText('Search transcripts, titles and notes', { exact: false }).classList.contains('hint')).toBe(true)
   renderPanel({ status: 'loading' })
   expect(screen.getByText('Searching…').classList.contains('hint')).toBe(true)
   const hint = rule('.hint')
@@ -108,4 +112,32 @@ test('Clear filters leaves the order as it is', async () => {
 test('a failure keeps its words on the left', () => {
   renderPanel({ status: 'failed' })
   expect(screen.getByText('Could not search').parentElement!.classList.contains('centred')).toBe(false)
+})
+
+describe('without words', () => {
+  test('a recording is an option of its own, opened by a click, with no count of matches', async () => {
+    const onOpenRecording = vi.fn()
+    renderPanel({ status: 'results', recordings: BARE_RECORDINGS, more: 'none' }, { byFilters: true, query: '', activeHit: BARE_RECORDINGS[0].key, onOpenRecording })
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(BARE_RECORDINGS.length)
+    expect(options[0].id).toBe(`results-${BARE_RECORDINGS[0].key}`)
+    expect(options[0].getAttribute('aria-selected')).toBe('true')
+    expect(options[1].getAttribute('aria-selected')).toBe('false')
+    expect(options[0].textContent).toContain(BARE_RECORDINGS[0].title)
+    expect(options[0].textContent).toContain(BARE_RECORDINGS[0].date)
+    expect(screen.queryByLabelText(/match/)).toBeNull()
+    await userEvent.click(options[1])
+    expect(onOpenRecording).toHaveBeenCalledWith(BARE_RECORDINGS[1])
+  })
+
+  test('the order is not offered: the newest come first', () => {
+    renderPanel({ status: 'results', recordings: BARE_RECORDINGS, more: 'none' }, { byFilters: true, query: '' })
+    expect(screen.queryByRole('button', { name: /^Sort/ })).toBeNull()
+  })
+
+  test('nothing found says the filters keep nothing, with Clear filters', () => {
+    renderPanel({ status: 'empty' }, { byFilters: true, query: 'l', speakerFilter: SPEAKERS[0] })
+    expect(screen.getByText('No recordings match the filters').classList.contains('lead')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeTruthy()
+  })
 })

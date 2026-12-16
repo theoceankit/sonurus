@@ -39,6 +39,13 @@ export function suggestionsOf(answer: SearchResponse | undefined, known: readonl
 
 // A hit's key, unique among those on the screen: its recording and its place there.
 export const hitKey = (recordingId: number, index: number) => `${recordingId}-${index}`
+// The key of a recording shown without hits, an option itself: unlike any hit's.
+export const recordingKey = (recordingId: number) => `${recordingId}`
+
+// The options of the results in their order: the hits, or a recording with none.
+export function optionKeys(recordings: readonly PanelRecording[]): string[] {
+  return recordings.flatMap(recording => recording.hits.length ? recording.hits.map(hit => hit.key) : [recording.key])
+}
 
 function hitSpeaker(hit: SearchHit, known: readonly Speaker[]) {
   if (hit.kind !== 'segment') return undefined
@@ -53,6 +60,7 @@ function hitSpeaker(hit: SearchHit, known: readonly Speaker[]) {
 export function panelRecording(recording: SearchRecording, known: readonly Speaker[]): PanelRecording {
   return {
     id: recording.recording_id,
+    key: recordingKey(recording.recording_id),
     title: recording.title,
     date: formatDay(recording.created_at.slice(0, 10)),
     duration: formatDuration(recording.duration_sec),
@@ -79,6 +87,8 @@ export function moveActive(keys: readonly string[], active: string | null, by: 1
 
 export interface SearchStatus {
   query: string
+  // A speaker or a date is chosen: without words, the recordings they keep are shown.
+  filtered: boolean
   pages: readonly SearchResponse[] | undefined
   pending: boolean
   error: unknown
@@ -91,7 +101,7 @@ export interface SearchStatus {
 // What the panel shows: the hint under two characters, then the first answer, its
 // refusal or its failure, then the recordings with what comes after them.
 export function panelState(status: SearchStatus, known: readonly Speaker[]): SearchPanelState {
-  if (status.query.trim().length < MIN_QUERY) return { status: 'hint' }
+  if (status.query.trim().length < MIN_QUERY && !status.filtered) return { status: 'hint' }
   if (status.error && !status.nextPageError) {
     return status.error instanceof ApiError && status.error.status === 400 ? { status: 'refused', message: status.error.message } : { status: 'failed' }
   }

@@ -669,6 +669,22 @@ describe('searching', () => {
     expect(search).toHaveBeenCalledWith({ q: 'launch', speaker: 'anna', from: '2026-11-01', to: '2026-11-30', limit: SEARCH_PAGE, offset: 0 })
   })
 
+  test('without words, a filter alone asks for its recordings, the newest first whatever the order', async () => {
+    const search = vi.fn(() => Promise.resolve(page([1], 1)))
+    const client = createFixtureClient({ overrides: { search } })
+    const { result } = renderHook(() => useSearch({ q: ' l ', speaker: 'anna', sort: 'relevance' }, true), { wrapper: wrapperFor(client) })
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1))
+    expect(search).toHaveBeenCalledWith({ q: '', speaker: 'anna', limit: SEARCH_PAGE, offset: 0 })
+  })
+
+  test('without words or a filter, nothing is asked', async () => {
+    const search = vi.fn(() => Promise.resolve(page([], 0)))
+    const client = createFixtureClient({ overrides: { search } })
+    renderHook(() => useSearch({ q: '', speaker: undefined, from: undefined }, true), { wrapper: wrapperFor(client) })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(search).not.toHaveBeenCalled()
+  })
+
   test('another order is another search, from the first page', async () => {
     const search = vi.fn(() => Promise.resolve(page([1], 1)))
     const client = createFixtureClient({ overrides: { search } })

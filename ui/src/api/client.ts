@@ -40,8 +40,9 @@ export type NewQueueJob = { audioPath: string; whisperModel: string | null; lang
 // A finished recording to transcribe again, as a new one would be.
 export type TranscribeAgain = { whisperModel: string | null; language: string | null; diarize?: boolean }
 
-// A search: the query, at least two characters; a speaker by handle; local days
-// YYYY-MM-DD, both included; the order, most relevant first by default; a page of recordings.
+// A search: the query, at least two characters, or none with a speaker or a date to
+// list the recordings they keep; a speaker by handle; local days YYYY-MM-DD, both
+// included; the order, most relevant first by default; a page of recordings.
 export type SearchSort = 'relevance' | 'newest'
 export type SearchParams = { q: string; speaker?: string; from?: string; to?: string; sort?: SearchSort; limit?: number; offset?: number }
 

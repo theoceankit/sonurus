@@ -29,7 +29,7 @@ const results = () => within(screen.getByRole('listbox', { name: 'Search results
 async function typeQuery(text: string) {
   await userEvent.click(titlebarField())
   await waitFor(() => expect(document.activeElement).toBe(panelField()))
-  await userEvent.type(panelField(), text)
+  if (text) await userEvent.type(panelField(), text)
 }
 
 describe('opening', () => {
@@ -42,7 +42,7 @@ describe('opening', () => {
   test('less than two characters: what the query language can do, and no search', async () => {
     const { search } = setup()
     await typeQuery('r')
-    expect(within(panel()).getByText('Search transcripts, titles and notes')).toBeTruthy()
+    expect(within(panel()).getByText('Search transcripts, titles and notes', { exact: false })).toBeTruthy()
     await new Promise(resolve => setTimeout(resolve, 400))
     expect(search).not.toHaveBeenCalled()
   })
@@ -172,6 +172,118 @@ describe('filters', () => {
   })
 })
 
+describe('a speaker by @', () => {
+  const mentions = () => within(screen.getByRole('listbox', { name: 'Speakers' }))
+  const chip = (name: string) => within(panel()).getByRole('button', { name: `Speaker: ${name}` })
+
+  test('@ offers the speakers it fits in place of the results, and Enter makes the first the filter', async () => {
+    const { search } = setup()
+    await typeQuery('release @an')
+    expect(mentions().getAllByRole('option').map(option => option.querySelector('[class*="name"]')?.textContent)).toEqual(['Anna Petrova'])
+    expect(screen.queryByRole('listbox', { name: 'Search results' })).toBeNull()
+    expect(panelField().getAttribute('aria-activedescendant')).toBe(mentions().getAllByRole('option')[0].id)
+    await userEvent.keyboard('{Enter}')
+    expect(chip('Anna Petrova')).toBeTruthy()
+    expect(panelField().value).toBe('release ')
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'release', speaker: 'anna.petrova' })))
+    expect(search).not.toHaveBeenCalledWith(expect.objectContaining({ q: expect.stringContaining('@') }))
+  })
+
+  test('the arrows move over the speakers; Tab and a click pick one too', async () => {
+    setup()
+    await typeQuery('@')
+    const options = mentions().getAllByRole('option')
+    expect(options.length).toBeGreaterThan(2)
+    await userEvent.keyboard('{ArrowDown}')
+    expect(panelField().getAttribute('aria-activedescendant')).toBe(options[1].id)
+    await userEvent.keyboard('{Tab}')
+    expect(chip(options[1].querySelector('[class*="name"]')!.textContent!)).toBeTruthy()
+    expect(document.activeElement).toBe(panelField())
+    await userEvent.type(panelField(), '@ma')
+    await userEvent.click(mentions().getByRole('option', { name: /Mark Ellis/ }))
+    expect(chip('Mark Ellis')).toBeTruthy()
+    expect(panelField().value).toBe('')
+  })
+
+  test('Escape closes the speakers first, then the panel', async () => {
+    setup()
+    await typeQuery('@an')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox', { name: 'Speakers' })).toBeNull()
+    expect(panel()).toBeTruthy()
+    expect(panelField().value).toBe('@an')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(queryPanel()).toBeNull())
+  })
+
+  test('a handle written out and a space after it is the speaker', async () => {
+    const { search } = setup()
+    await typeQuery('@MARK.ELLIS release')
+    expect(chip('Mark Ellis')).toBeTruthy()
+    expect(panelField().value).toBe('release')
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'release', speaker: 'mark.ellis' })))
+  })
+
+  test('an @ no speaker has is searched as text', async () => {
+    const { search } = setup()
+    await typeQuery('@nobody release')
+    expect(within(panel()).queryByRole('button', { name: /^Speaker: / })).toBeNull()
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ q: '@nobody release', speaker: undefined })))
+  })
+
+  test('another @ takes the place of the speaker chosen', async () => {
+    setup()
+    await typeQuery('@mark.ellis @an')
+    await userEvent.keyboard('{Enter}')
+    expect(chip('Anna Petrova')).toBeTruthy()
+    expect(within(panel()).queryByRole('button', { name: 'Speaker: Mark Ellis' })).toBeNull()
+  })
+
+  test('Backspace in the empty field takes the speaker off', async () => {
+    setup()
+    await typeQuery('@an')
+    await userEvent.keyboard('{Enter}')
+    expect(chip('Anna Petrova')).toBeTruthy()
+    await userEvent.keyboard('{Backspace}')
+    expect(within(panel()).getByRole('button', { name: 'Speaker' })).toBeTruthy()
+  })
+
+  test('the hint says @ is there', async () => {
+    setup()
+    await typeQuery('r')
+    expect(within(panel()).getByText('Type @ to filter by speaker', { exact: false })).toBeTruthy()
+  })
+})
+
+describe('without words', () => {
+  test('a speaker alone lists the recordings they speak in, newest first, and one opens by a click', async () => {
+    const { search, onOpenHit } = setup()
+    await typeQuery('')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Speaker' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Anna Petrova/ }))
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith({ q: '', speaker: 'anna.petrova', limit: 20, offset: 0 }))
+    const recordings = await results().findAllByRole('option')
+    expect(recordings.length).toBeGreaterThan(0)
+    expect(within(panel()).queryByRole('button', { name: /^Sort/ })).toBeNull()
+    await userEvent.click(panelField())
+    await userEvent.keyboard('{ArrowDown}')
+    expect(panelField().getAttribute('aria-activedescendant')).toBe(recordings[0].id)
+    await userEvent.click(recordings[0])
+    expect(onOpenHit).toHaveBeenCalledWith({ recordingId: expect.any(Number), kind: 'title' })
+  })
+
+  test('words again bring the hits and the order back', async () => {
+    setup()
+    await typeQuery('')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Speaker' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Anna Petrova/ }))
+    await results().findAllByRole('option')
+    await userEvent.type(panelField(), 'release')
+    expect(await screen.findByRole('group', { name: 'Weekly product sync' })).toBeTruthy()
+    expect(within(panel()).getByRole('button', { name: 'Sort: Relevant' })).toBeTruthy()
+  })
+})
+
 describe('the order', () => {
   test('is by relevance until Newest is picked, which asks again from the first page', async () => {
     const { search } = setup()
@@ -245,6 +357,6 @@ describe('the clear button of the panel', () => {
     await userEvent.click(within(panel()).getByRole('button', { name: 'Clear search' }))
     expect(panelField().value).toBe('')
     expect(document.activeElement).toBe(panelField())
-    expect(within(panel()).getByText('Search transcripts, titles and notes')).toBeTruthy()
+    expect(within(panel()).getByText('Search transcripts, titles and notes', { exact: false })).toBeTruthy()
   })
 })

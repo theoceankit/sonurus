@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/client'
 import type { SearchRecording, SearchResponse, Speaker } from '../api/types'
-import { dateRange, filterSpeakers, hitKey, moveActive, panelRecording, panelState, suggestionsOf, type SearchStatus } from './search-state'
+import { dateRange, filterSpeakers, hitKey, moveActive, optionKeys, panelRecording, panelState, recordingKey, suggestionsOf, type SearchStatus } from './search-state'
 
 const ANNA: Speaker = { id: 'anna', name: 'Anna Petrova', handle: 'anna', handle_manual: false, color_index: 4, photo: null, photo_url: null, emails: [], segments: 3, transcripts: 1, duration_sec: 30, last_seen: '' }
 const NONAME: Speaker = { ...ANNA, id: 'noname', name: null, handle: null }
@@ -64,6 +64,15 @@ describe('a recording in the panel', () => {
   })
 })
 
+describe('the options of the results', () => {
+  it('are the hits, or a recording itself when it has none', () => {
+    const withHits = panelRecording(RECORDING, [])
+    const bare = panelRecording({ ...RECORDING, recording_id: 8, hit_count: 0, hits: [] }, [])
+    expect(optionKeys([withHits, bare])).toEqual([0, 1, 2, 3, 4].map(i => hitKey(7, i)).concat(recordingKey(8)))
+    expect(new Set([recordingKey(7), ...withHits.hits.map(hit => hit.key)]).size).toBe(6)
+  })
+})
+
 describe('arrow keys', () => {
   const keys = ['a', 'b', 'c']
   it('start at an end and stop at the other', () => {
@@ -79,11 +88,19 @@ describe('arrow keys', () => {
 
 describe('what the panel shows', () => {
   const status = (over: Partial<SearchStatus>): SearchStatus => ({
-    query: 'launch', pages: undefined, pending: false, error: null, nextPageError: false, hasNextPage: false, fetchingNextPage: false, ...over,
+    query: 'launch', filtered: false, pages: undefined, pending: false, error: null, nextPageError: false, hasNextPage: false, fetchingNextPage: false, ...over,
   })
 
   it('a hint under two characters, whatever came before', () => {
     expect(panelState(status({ query: ' l ', pages: [answer([RECORDING])] }), [])).toEqual({ status: 'hint' })
+  })
+
+  it('without words, the recordings a filter keeps', () => {
+    const bare = { ...RECORDING, hit_count: 0, hits: [] }
+    expect(panelState(status({ query: ' l ', filtered: true, pending: true }), [])).toEqual({ status: 'loading' })
+    expect(panelState(status({ query: '', filtered: true, pages: [answer([])] }), [])).toEqual({ status: 'empty' })
+    const results = panelState(status({ query: '', filtered: true, pages: [answer([bare])] }), [])
+    expect(results).toMatchObject({ status: 'results', recordings: [{ id: 7, key: recordingKey(7), hitCount: 0, hits: [] }] })
   })
 
   it('loading until the first answer', () => {

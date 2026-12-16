@@ -4119,9 +4119,9 @@ export interface operations {
     };
     search_search_get: {
         parameters: {
-            query: {
-                /** @description Words, AND / OR / NOT in capitals, (groups), "phrases" */
-                q: string;
+            query?: {
+                /** @description Words, AND / OR / NOT in capitals, (groups), "phrases". Shorter than two characters, with a speaker or a date and no recording_id: the recordings the filters keep, newest first, without hits */
+                q?: string;
                 /** @description Handle of a named speaker, with or without @ */
                 speaker?: string | null;
                 /** @description YYYY-MM-DD, local, inclusive */

@@ -29,6 +29,8 @@ export interface PanelHit {
 
 export interface PanelRecording {
   id: number
+  // The id of its option when it is shown without hits; unlike any hit's key.
+  key: string
   title: string
   date: string
   duration: string
@@ -37,7 +39,7 @@ export interface PanelRecording {
 }
 
 export type SearchPanelState =
-  // Less than two characters typed.
+  // Less than two characters typed, and no filter.
   | { status: 'hint' }
   // The first page is on its way; a new query keeps the last results instead.
   | { status: 'loading' }
@@ -60,6 +62,8 @@ type SearchPanelProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   field?: ReactNode
   state: SearchPanelState
   query: string
+  // No words, only filters: the recordings they keep, newest first, with no order to pick.
+  byFilters?: boolean
   // The named speakers, for the Speaker filter.
   speakers: readonly FilterSpeaker[]
   // Named speakers whose name or handle starts with a word of the query.
@@ -78,8 +82,12 @@ type SearchPanelProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   activeHit?: string | null
   onActiveHit?: (key: string) => void
   onOpenHit?: (recording: PanelRecording, hit: PanelHit) => void
+  // A recording shown without hits.
+  onOpenRecording?: (recording: PanelRecording) => void
   onRetry?: () => void
   onLoadMore?: () => void
+  // The speakers offered for an @ in the field, shown in place of the results.
+  mentions?: ReactNode
   // For a story: a filter's menu open.
   initialMenu?: 'speaker' | 'date'
 }
@@ -94,13 +102,13 @@ function Message({ centred, children }: { centred?: boolean; children: ReactNode
 // What a search finds, under the field it is typed in: the filters, the speakers the
 // query names, then the recordings with their matches.
 export function SearchPanel({
-  field, state, query, speakers, suggestions = [], speakerFilter, dateFilter, firstDay, onSpeakerFilter, onDateFilter, sort, onSort, listId,
-  activeHit, onActiveHit, onOpenHit, onRetry, onLoadMore, initialMenu, className, ...props
+  field, state, query, byFilters = false, speakers, suggestions = [], speakerFilter, dateFilter, firstDay, onSpeakerFilter, onDateFilter, sort, onSort, listId,
+  activeHit, onActiveHit, onOpenHit, onOpenRecording, onRetry, onLoadMore, mentions, initialMenu, className, ...props
 }: SearchPanelProps) {
   const [menu, setMenu] = useState<'speaker' | 'date' | null>(initialMenu ?? null)
   const { area, scrollRef, top, bottom } = useScrollEdges()
   const filtered = speakerFilter !== null || dateFilter !== null
-  const shownSuggestions = speakerFilter ? [] : suggestions
+  const shownSuggestions = speakerFilter || mentions ? [] : suggestions
 
   const scrolled = (event: UIEvent<HTMLDivElement>) => {
     if (state.status !== 'results' || state.more !== 'idle') return
@@ -113,7 +121,7 @@ export function SearchPanel({
     case 'hint':
       body = (
         <Message>
-          <span className={styles.hint}>Search transcripts, titles and notes</span>
+          <span className={styles.hint}>Search transcripts, titles and notes. Type @ to filter by speaker.</span>
         </Message>
       )
       break
@@ -123,7 +131,7 @@ export function SearchPanel({
     case 'empty':
       body = (
         <Message centred>
-          <span className={styles.lead}>No matches for "{query.trim()}"</span>
+          <span className={styles.lead}>{byFilters ? 'No recordings match the filters' : `No matches for "${query.trim()}"`}</span>
           {filtered && (
             <Button size="small" onClick={() => { onSpeakerFilter(null); onDateFilter(null) }}>Clear filters</Button>
           )}
@@ -149,7 +157,22 @@ export function SearchPanel({
     case 'results':
       body = (
         <>
-          {state.recordings.map(recording => (
+          {state.recordings.map(recording => recording.hits.length === 0 ? (
+            <SearchResult
+              key={recording.id}
+              id={`${listId}-${recording.key}`}
+              title={recording.title}
+              date={recording.date}
+              duration={recording.duration}
+              hitCount={recording.hitCount}
+              active={recording.key === activeHit}
+              data-active={recording.key === activeHit ? '' : undefined}
+              onPointerMove={() => { if (recording.key !== activeHit) onActiveHit?.(recording.key) }}
+              // The field keeps the focus.
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => onOpenRecording?.(recording)}
+            />
+          ) : (
             <SearchResult
               key={recording.id}
               title={recording.title}
@@ -244,22 +267,24 @@ export function SearchPanel({
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
-        <Menu
-          align="end"
-          size="compact"
-          trigger={(
-            <button type="button" className={styles.sort} aria-label={`Sort: ${SORT_LABELS[sort]}`}>
-              <span>{SORT_LABELS[sort]}</span>
-              <Icon name="chevron-down" size={12} className={styles.sortIcon} />
-            </button>
-          )}
-        >
-          <MenuOptions value={sort} onValueChange={value => onSort(value as SearchSort)}>
-            {(Object.keys(SORT_LABELS) as SearchSort[]).map(value => (
-              <MenuOption key={value} value={value}>{SORT_LABELS[value]}</MenuOption>
-            ))}
-          </MenuOptions>
-        </Menu>
+        {!byFilters && (
+          <Menu
+            align="end"
+            size="compact"
+            trigger={(
+              <button type="button" className={styles.sort} aria-label={`Sort: ${SORT_LABELS[sort]}`}>
+                <span>{SORT_LABELS[sort]}</span>
+                <Icon name="chevron-down" size={12} className={styles.sortIcon} />
+              </button>
+            )}
+          >
+            <MenuOptions value={sort} onValueChange={value => onSort(value as SearchSort)}>
+              {(Object.keys(SORT_LABELS) as SearchSort[]).map(value => (
+                <MenuOption key={value} value={value}>{SORT_LABELS[value]}</MenuOption>
+              ))}
+            </MenuOptions>
+          </Menu>
+        )}
       </div>
       {shownSuggestions.length > 0 && (
         <div className={styles.suggestions}>
@@ -273,9 +298,13 @@ export function SearchPanel({
         </div>
       )}
       <div className={styles.listArea}>
-        <div ref={scrollRef} id={listId} role="listbox" aria-label="Search results" className={styles.list} onScroll={scrolled}>
-          {body}
-        </div>
+        {mentions
+          ? <div ref={scrollRef} className={styles.list}>{mentions}</div>
+          : (
+            <div ref={scrollRef} id={listId} role="listbox" aria-label="Search results" className={styles.list} onScroll={scrolled}>
+              {body}
+            </div>
+          )}
         {top && <ScrollFade edge="top" surface="raised" />}
         {bottom && <ScrollFade edge="bottom" surface="raised" />}
         <ScrollBar area={area} />

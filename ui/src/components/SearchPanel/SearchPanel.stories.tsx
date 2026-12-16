@@ -4,10 +4,11 @@ import { useId, useState, type ComponentProps } from 'react'
 import type { DateFilter } from '../DateFilterMenu/DateFilterMenu'
 import { SearchField } from '../SearchField/SearchField'
 import type { FilterSpeaker } from '../SpeakerFilterMenu/SpeakerFilterMenu'
+import { SpeakerMentionList } from '../SpeakerMentionList/SpeakerMentionList'
 import { Titlebar } from '../Titlebar/Titlebar'
 import { scaleValue } from '../../styles/scale'
 import { SearchPanel, type SearchPanelState, type SearchSort } from './SearchPanel'
-import { MANY_RECORDINGS, RECORDINGS, SPEAKERS, SUGGESTIONS } from './search-stories-data'
+import { BARE_RECORDINGS, MANY_RECORDINGS, RECORDINGS, SPEAKERS, SUGGESTIONS } from './search-stories-data'
 import styles from './SearchPanel.stories.module.css'
 
 type PanelArgs = Partial<ComponentProps<typeof SearchPanel>>
@@ -18,7 +19,8 @@ function Panel({ state, speakerFilter: initialSpeaker = null, dateFilter: initia
   const [sort, setSort] = useState<SearchSort>(initialSort)
   const [speakerFilter, setSpeakerFilter] = useState<FilterSpeaker | null>(initialSpeaker)
   const [dateFilter, setDateFilter] = useState<DateFilter | null>(initialDate)
-  const [active, setActive] = useState<string | null>(state.status === 'results' ? state.recordings[0]?.hits[0]?.key ?? null : null)
+  const first = state.status === 'results' ? state.recordings[0] : undefined
+  const [active, setActive] = useState<string | null>(first ? first.hits[0]?.key ?? first.key : null)
   return (
     <SearchPanel
       query="launch"
@@ -62,6 +64,16 @@ export const ShortQuery: Story = { args: { state: { status: 'hint' }, query: 'l'
 export const Loading: Story = { args: { state: { status: 'loading' } } }
 export const NoMatches: Story = { args: { state: { status: 'empty' }, query: 'zeppelin' } }
 export const NoMatchesWithFilters: Story = { args: { state: { status: 'empty' }, query: 'zeppelin', speakerFilter: SPEAKERS[0], dateFilter: { preset: 'today' } } }
+// No words, a speaker chosen: the recordings they speak in, newest first, no order to pick.
+export const ByFiltersAlone: Story = { args: { state: { status: 'results', recordings: BARE_RECORDINGS, more: 'none' }, query: '', byFilters: true, speakerFilter: SPEAKERS[0] } }
+export const ByFiltersAloneNothing: Story = { args: { state: { status: 'empty' }, query: '', byFilters: true, speakerFilter: SPEAKERS[0], dateFilter: { preset: 'today' } } }
+// @an typed: the speakers it fits stand in place of the results.
+export const MentionOffered: Story = {
+  args: {
+    state: results(), query: 'launch @an',
+    mentions: <SpeakerMentionList id="mentions" speakers={SPEAKERS.slice(0, 2)} activeId="anna" onSelect={() => {}} />,
+  },
+}
 // The backend's own words for a query it cannot run.
 export const QueryRefused: Story = { args: { state: { status: 'refused', message: 'Unclosed quote: close it with " or remove it' }, query: '"launch plan' } }
 export const BackendDown: Story = { args: { state: { status: 'failed' } } }
