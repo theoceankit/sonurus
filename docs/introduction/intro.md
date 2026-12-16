@@ -36,7 +36,9 @@ Connect Claude Code, Codex, Grok Build or any other agent that supports [MCP](..
 
 ### Keeps everything on your computer
 
-Recording, transcription and speaker recognition all run on your computer, and the recordings, transcripts and notes are stored there. Nothing you record is sent anywhere. The one exception is an AI agent you connect: the connection is off until you turn it on, and what the agent does with what it reads is up to the agent ([Privacy](../privacy.md#agents-connected-over-mcp)).
+Recording, transcription and speaker recognition all run on your computer, and everything stays there. The speech recognition models are downloaded once and then work offline. The speaker recognition model comes with the app.
+
+The one exception is an AI agent, if you connect one: it reads your transcripts and may send them to its provider. The [Privacy](../privacy.md) page has the details.
 
 ### Also in the app
 
