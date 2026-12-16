@@ -78,6 +78,8 @@ const config = {
           path: '../docs',
           sidebarPath: './sidebars.js',
           routeBasePath: '/',
+          // :::heart is the site's own kind of admonition (src/theme/Admonition/Types.js).
+          admonitions: {keywords: ['heart'], extendDefaults: true},
         },
         blog: false,
         // Icons come straight from the app's set (src/theme/, AppIcon); SVGO
