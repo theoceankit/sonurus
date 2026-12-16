@@ -504,6 +504,7 @@ Returns all transcripts for the sidebar, newest recording first.
     "section": "Today",
     "status": "draft",
     "opened": false,
+    "pinned": null,
     "has_note": false,
     "event_title": null,
     "speakers": ["385dbc1d-ec85-4486-9b91-f80b7dfdf1ca"],
@@ -515,7 +516,7 @@ Returns all transcripts for the sidebar, newest recording first.
 ]
 ```
 
-`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `event_title` is the title of the calendar event the recording is linked to, `null` without one (`event` in `GET /transcripts/{id}`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
+`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `pinned` is the recording's place in Pinned, the smallest on top, and `null` for one not pinned (`POST /transcripts/pinned`); the numbers say only the order. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `event_title` is the title of the calendar event the recording is linked to, `null` without one (`event` in `GET /transcripts/{id}`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
 
 ### `GET /transcripts/{id}`
 
@@ -647,6 +648,22 @@ Marks the transcript as not opened, as Mark as unread in the recordings list ask
 
 Marks several transcripts as opened (`true`) or not (`false`) at once, as Mark as read and Mark as unread do for recordings selected in the sidebar. Only this flag changes, as with `POST` and `DELETE /transcripts/{id}/opened`. Ids that are not there are skipped. `ids` holds at least one id. Returns `204`.
 
+### `POST /transcripts/pinned`
+
+```json
+{ "ids": [12, 15], "pinned": true }
+```
+
+Pins several transcripts (`true`) or takes their pins away (`false`), as Pin and Unpin do in the header of a transcript and in the menu of the recordings selected in the sidebar. Newly pinned ones go on top of Pinned in the order of `ids`; one pinned already keeps its place. Only the pins change. Ids that are not there are skipped. `ids` holds at least one id. Returns `204`.
+
+### `PUT /transcripts/pinned/order`
+
+```json
+{ "ids": [15, 12, 9] }
+```
+
+Sets the order of Pinned, top first, as dragging a pinned recording in the sidebar does. `ids` lists every pinned transcript once. Returns `204`, or `409` with `code` `pin_order_stale` when the list is not exactly the transcripts pinned now (one was deleted, pinned or unpinned since it was read); nothing changes then.
+
 ### `GET /transcripts/{id}/note`
 
 The note of the recording:
@@ -698,7 +715,7 @@ While a recording has a job (`transcribe_again` or `identify_speakers`) that wai
 
 Queues the recording to be transcribed again, with the fields of `POST /queue/jobs` (all optional, same defaults) and the same model guards (`400`, same codes). Returns the job (`kind: "transcribe_again"`). `404` unknown recording, `409 transcript_busy` if it has a job already, `400 audio_not_found` if its audio is gone.
 
-When the job is done the recording's segments, speaker matches, language and `diarized` are replaced in one transaction with the job's removal; its id, title, note, opened flag and creation time stay. Text edits and speaker corrections of the old version go. Speakers are resolved against memory while the old version still feeds the profiles, so the same voices find the same speakers. Then `CommitService.commit_replaced()`: speakers of the old version missing from the new one are recomputed as after deleting a recording, the recognized ones as after any job. A failed job leaves the recording as it was.
+When the job is done the recording's segments, speaker matches, language and `diarized` are replaced in one transaction with the job's removal; its id, title, note, opened flag, pin and creation time stay. Text edits and speaker corrections of the old version go. Speakers are resolved against memory while the old version still feeds the profiles, so the same voices find the same speakers. Then `CommitService.commit_replaced()`: speakers of the old version missing from the new one are recomputed as after deleting a recording, the recognized ones as after any job. A failed job leaves the recording as it was.
 
 ### `POST /transcripts/{id}/identify-speakers`
 

@@ -363,6 +363,28 @@ def test_an_email_belongs_to_one_speaker_whatever_its_case(fresh):
             conn.execute("INSERT INTO speaker_emails (email, speaker_id) VALUES ('ANNA@example.com', 's2')")
 
 
+# ── Step 10: pinned recordings ──────────────────────────────────────────────
+
+def test_step_10_adds_the_pin_of_a_recording_and_keeps_the_data(tmp_path, monkeypatch):
+    path = tmp_path / "v9.db"
+    monkeypatch.setattr(migrations, "LATEST", 9)
+    ensure_schema(str(path))
+    with _connect(path) as conn:
+        conn.execute("INSERT INTO transcriptions (audio_file, created_at, title) "
+                     "VALUES ('/rec/a.wav', '2026-12-01T10:00:00', 'a')")
+    assert "pin_position" not in _columns(path, "transcriptions")
+    monkeypatch.undo()
+
+    ensure_schema(str(path))
+    assert _version(path) >= 10
+    with _connect(path) as conn:
+        assert conn.execute("SELECT title, pin_position FROM transcriptions").fetchall() == [("a", None)]
+
+
+def test_a_new_database_has_the_pin_of_a_recording(fresh):
+    assert "pin_position" in _columns(fresh, "transcriptions")
+
+
 def test_every_version_has_its_step():
     assert sorted(migrations.STEPS) == list(range(1, LATEST + 1))
 

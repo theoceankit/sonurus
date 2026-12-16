@@ -33,6 +33,8 @@ class TranscriptListItem(BaseModel):
     status: str
     # False until the user opens the transcript: the UI marks it as new.
     opened: bool
+    # The place in Pinned, the smallest on top; null when not pinned.
+    pinned: int | None = None
     # The recording has a note; the delete dialog says it goes too.
     has_note: bool
     # The title of the calendar event the recording is linked to, or null.
@@ -131,6 +133,15 @@ class TranscriptIdsRequest(BaseModel):
 
 class TranscriptsOpenedRequest(TranscriptIdsRequest):
     opened: bool
+
+
+class TranscriptsPinnedRequest(TranscriptIdsRequest):
+    pinned: bool
+
+
+class PinOrderRequest(BaseModel):
+    """Every pinned recording, top first."""
+    ids: list[int] = Field(max_length=10000)
 
 
 class TranscriptUpdateRequest(BaseModel):
@@ -273,6 +284,7 @@ RefusalCode = Literal[
     "transcript_not_diarized", "note_version_conflict",
     "transcript_busy", "transcript_already_diarized", "transcript_without_language", "job_settings_fixed",
     "mic_permission_denied", "mic_permission_unanswered",
+    "pin_order_stale",
 ]
 
 HandleFormat = Literal["first.last", "f.last", "first.l"]

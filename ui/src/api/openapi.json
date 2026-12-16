@@ -1446,6 +1446,24 @@
         "title": "NoteWriterResponse",
         "type": "object"
       },
+      "PinOrderRequest": {
+        "description": "Every pinned recording, top first.",
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "PinOrderRequest",
+        "type": "object"
+      },
       "QueueJob": {
         "description": "kind: transcribe a new recording, transcribe the finished recording\ntranscript_id again (replacing its transcript), or identify the speakers\nof transcript_id, transcribed without them (its text kept; whisper_model\nis empty, no Whisper runs). title: the recording's title when the job was\nmade.",
         "properties": {
@@ -2032,7 +2050,8 @@
               "transcript_without_language",
               "job_settings_fixed",
               "mic_permission_denied",
-              "mic_permission_unanswered"
+              "mic_permission_unanswered",
+              "pin_order_stale"
             ],
             "title": "Code",
             "type": "string"
@@ -3157,6 +3176,17 @@
             "title": "Opened",
             "type": "boolean"
           },
+          "pinned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned"
+          },
           "section": {
             "title": "Section",
             "type": "string"
@@ -3377,6 +3407,29 @@
           "opened"
         ],
         "title": "TranscriptsOpenedRequest",
+        "type": "object"
+      },
+      "TranscriptsPinnedRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ids",
+          "pinned"
+        ],
+        "title": "TranscriptsPinnedRequest",
         "type": "object"
       },
       "UnknownSpeakerCandidates": {
@@ -5959,6 +6012,86 @@
           }
         },
         "summary": "Set Transcripts Opened",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/pinned": {
+      "post": {
+        "description": "Pin several transcripts or take their pins away. Newly pinned ones go on\ntop of Pinned in the order given; one pinned already keeps its place. Ids\nthat are not there are skipped. Only the pins change.",
+        "operationId": "set_transcripts_pinned_transcripts_pinned_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptsPinnedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Transcripts Pinned",
+        "tags": [
+          "transcripts"
+        ]
+      }
+    },
+    "/transcripts/pinned/order": {
+      "put": {
+        "description": "The order of Pinned, top first: every pinned transcript once. A list that\nis not exactly those pinned now is refused with pin_order_stale.",
+        "operationId": "set_pin_order_transcripts_pinned_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Pin Order",
         "tags": [
           "transcripts"
         ]

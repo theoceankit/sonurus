@@ -39,6 +39,10 @@ class HighlightRefused(Exception):
     """A highlight asked for words of a segment the transcript does not have."""
 
 
+class PinOrderStale(Exception):
+    """An order of the pinned transcripts that does not list exactly those pinned."""
+
+
 class _Layout:
     """The words of a transcript in reading order: each segment (by start) with
     its id, start and words, and where its words begin in the whole."""
@@ -146,7 +150,7 @@ class TranscriptStorageService:
         """Put a new version of a finished transcript in place of its segments:
         transcribed again, or with its speakers identified. Its segments and
         speaker matches are replaced, its language and whether it was diarized
-        set; its id, title, note, opened flag and creation time stay. Sets
+        set; its id, title, note, opened flag, pin and creation time stay. Sets
         transcript.db_id.
 
         job_id: the job that made the new version leaves the queue in the same
@@ -251,6 +255,33 @@ class TranscriptStorageService:
             conn.executemany(
                 "UPDATE transcriptions SET opened = ? WHERE id = ?", [(int(opened), db_id) for db_id in db_ids]
             )
+
+    def set_pinned_many(self, db_ids: list[int], pinned: bool) -> None:
+        """Pin the transcripts or take their pins away, as the user asked. Newly
+        pinned ones go on top of the pinned, in the order given; one pinned
+        already keeps its place. Unknown ids are skipped."""
+        with self._connect() as conn:
+            if not pinned:
+                conn.executemany("UPDATE transcriptions SET pin_position = NULL WHERE id = ?",
+                                 [(db_id,) for db_id in db_ids])
+                return
+            unpinned = {row[0] for row in conn.execute("SELECT id FROM transcriptions WHERE pin_position IS NULL")}
+            new = [db_id for db_id in dict.fromkeys(db_ids) if db_id in unpinned]
+            top = conn.execute("SELECT MIN(pin_position) FROM transcriptions").fetchone()[0]
+            first = (0 if top is None else top) - len(new)
+            conn.executemany("UPDATE transcriptions SET pin_position = ? WHERE id = ?",
+                             [(first + i, db_id) for i, db_id in enumerate(new)])
+
+    def set_pin_order(self, db_ids: list[int]) -> None:
+        """Set the order of the pinned transcripts, top first. db_ids must be
+        exactly the pinned ones, each once (PinOrderStale otherwise): one
+        deleted, pinned or unpinned since the list was read refuses it."""
+        with self._connect() as conn:
+            current = {row[0] for row in conn.execute("SELECT id FROM transcriptions WHERE pin_position IS NOT NULL")}
+            if len(db_ids) != len(set(db_ids)) or set(db_ids) != current:
+                raise PinOrderStale("The pinned recordings changed: read them again")
+            conn.executemany("UPDATE transcriptions SET pin_position = ? WHERE id = ?",
+                             [(i, db_id) for i, db_id in enumerate(db_ids)])
 
     def update_segment_text(self, db_id: int, start: float, end: float, new_text: str) -> None:
         """Highlights keep the words of the segment left as they were; changed
@@ -726,6 +757,7 @@ class TranscriptStorageService:
                           t.language,
                           t.started_at,
                           t.ended_at,
+                          t.pin_position,
                           COUNT(s.id) > 0                     AS has_speech,
                           MAX(s.end)                         AS duration_sec,
                           GROUP_CONCAT(DISTINCT s.speaker_id) AS speaker_ids,
@@ -744,7 +776,7 @@ class TranscriptStorageService:
         records = []
         for r in rows:
             (db_id, audio_file, title_db, created_at_str, status, opened, diarized, language, started_at,
-             ended_at, has_speech, duration_sec, speaker_ids_str, has_note, event_title) = r
+             ended_at, pin_position, has_speech, duration_sec, speaker_ids_str, has_note, event_title) = r
 
             created = date.fromisoformat(created_at_str[:10]) if created_at_str else today
             if created == today:
@@ -769,6 +801,7 @@ class TranscriptStorageService:
                 "section":    section,
                 "status":     status,
                 "opened":     bool(opened),
+                "pinned":     pin_position,
                 "has_note":   bool(has_note),
                 "event_title": event_title,
                 "diarized":   bool(diarized),
