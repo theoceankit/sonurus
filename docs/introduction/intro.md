@@ -58,14 +58,14 @@ Download the latest version for your system from [GitHub Releases](https://githu
 
 Windows and macOS may not let Sonorus open the first time, because it comes from an independent developer. The guide for [macOS](../build-and-install/macos.md#install), [Windows](../build-and-install/windows.md#install) or [Linux](../build-and-install/linux.md#install) shows how to open it anyway.
 
-## Found a bug or have an idea?
-
-If something doesn't work or you're missing something, [open an issue on GitHub](https://github.com/theoceankit/sonurus/issues). For a bug, say which version of Sonorus and which system you use, what you did and what happened. Ideas and feature requests are welcome there too.
-
-Recordings often hold private conversations, so please don't attach them to an issue.
-
 :::heart
 
 Please let everyone in the call know you're recording: it's a matter of respect, and in some places a legal requirement.
 
 :::
+
+## Found a bug or have an idea?
+
+If something doesn't work or you're missing something, [open an issue on GitHub](https://github.com/theoceankit/sonurus/issues). For a bug, say which version of Sonorus and which system you use, what you did and what happened. Ideas and feature requests are welcome there too.
+
+Recordings often hold private conversations, so please don't attach them to an issue.
