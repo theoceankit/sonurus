@@ -24,11 +24,11 @@ Four things set Sonorus apart:
 
 Sonorus records your microphone and the system audio itself, so it works with Zoom, Google Meet, Teams or any other call app, and no bot joins the meeting. It notices when a call starts and offers to record it. Recordings you already have can be imported as audio files.
 
-Before you record, let the others in the call know: in many places you need their consent.
+Please let everyone in the call know you're recording: it's a matter of respect, and in some places a legal requirement.
 
 ### Knows who is speaking
 
-Sonorus builds a memory of the voices you meet. The first time, you name a speaker; after that, it names them for you in every new recording. Corrections teach it, so it gets more accurate with each call.
+Sonorus builds a memory of the voices you meet. You name a speaker the first time, and from then on it names them for you in every new recording. Corrections teach it, so it gets more accurate with each call.
 
 ### Works with your AI agents
 
