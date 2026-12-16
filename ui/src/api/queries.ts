@@ -47,7 +47,7 @@ export const queryKeys = {
   connected: ['connected'],
   // Read only while the search panel is open: stale at once, so opening it again
   // asks again, after whatever was edited meanwhile.
-  search: ({ q, speaker, from, to }: SearchFilters) => ['search', q, speaker ?? null, from ?? null, to ?? null],
+  search: ({ q, speaker, from, to, sort }: SearchFilters) => ['search', q, speaker ?? null, from ?? null, to ?? null, sort ?? null],
 } satisfies Record<string, QueryKey | ((...args: never[]) => QueryKey)>
 
 export type SearchFilters = Omit<SearchParams, 'limit' | 'offset'>

@@ -41,8 +41,9 @@ export type NewQueueJob = { audioPath: string; whisperModel: string | null; lang
 export type TranscribeAgain = { whisperModel: string | null; language: string | null; diarize?: boolean }
 
 // A search: the query, at least two characters; a speaker by handle; local days
-// YYYY-MM-DD, both included; a page of recordings.
-export type SearchParams = { q: string; speaker?: string; from?: string; to?: string; limit?: number; offset?: number }
+// YYYY-MM-DD, both included; the order, most relevant first by default; a page of recordings.
+export type SearchSort = 'relevance' | 'newest'
+export type SearchParams = { q: string; speaker?: string; from?: string; to?: string; sort?: SearchSort; limit?: number; offset?: number }
 
 // Bars evenly over a stretch of a recording, in seconds.
 export type WaveformStretch = { bars: number; start: number; end: number }

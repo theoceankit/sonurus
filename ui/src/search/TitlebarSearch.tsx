@@ -6,7 +6,7 @@ import type { SearchHit } from '../api/types'
 import { localDay } from '../components/Calendar/calendar-days'
 import type { DateFilter } from '../components/DateFilterMenu/DateFilterMenu'
 import { SearchField } from '../components/SearchField/SearchField'
-import { SearchPanel, type PanelHit, type PanelRecording } from '../components/SearchPanel/SearchPanel'
+import { SearchPanel, type PanelHit, type PanelRecording, type SearchSort } from '../components/SearchPanel/SearchPanel'
 import type { FilterSpeaker } from '../components/SpeakerFilterMenu/SpeakerFilterMenu'
 import { useFirstDayOfWeek } from '../platform/settings'
 import { SEARCH_DELAY } from '../styles/motion'
@@ -59,6 +59,7 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
   const [open, setOpen] = useState(initialOpen)
   const [speakerFilter, setSpeakerFilter] = useState<FilterSpeaker | null>(null)
   const [dateFilter, setDateFilter] = useState<DateFilter | null>(null)
+  const [sort, setSort] = useState<SearchSort>('relevance')
   const [active, setActive] = useState<string | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   // Focus given back to the field of the title bar as the panel closes does not open it again.
@@ -69,7 +70,7 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
   const leftForPress = useRef(false)
 
   const settled = useDebounced(query, SEARCH_DELAY)
-  const filters = { q: settled, speaker: speakerFilter?.handle, ...dateRange(dateFilter, localDay(api.now())) }
+  const filters = { q: settled, speaker: speakerFilter?.handle, ...dateRange(dateFilter, localDay(api.now())), sort }
   const search = useSearch(filters, open)
   const speakers = useSpeakers().data
   const known = useMemo(() => speakers ?? [], [speakers])
@@ -203,6 +204,8 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
             firstDay={firstDay}
             onSpeakerFilter={setSpeakerFilter}
             onDateFilter={setDateFilter}
+            sort={sort}
+            onSort={setSort}
             listId={listId}
             activeHit={shownActive}
             onActiveHit={setActive}

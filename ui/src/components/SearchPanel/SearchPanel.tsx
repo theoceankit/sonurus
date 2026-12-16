@@ -8,6 +8,7 @@ import type { Weekday } from '../Calendar/calendar-days'
 import { dateFilterLabel, DateFilterMenu, type DateFilter } from '../DateFilterMenu/DateFilterMenu'
 import { FilterChip } from '../FilterChip/FilterChip'
 import { Icon } from '../Icon/Icon'
+import { Menu, MenuOption, MenuOptions } from '../Menu/Menu'
 import { ScrollBar } from '../ScrollBar/ScrollBar'
 import { ScrollFade, useScrollEdges } from '../ScrollFade/ScrollFade'
 import { SearchHit, type SearchHitKind } from '../SearchHit/SearchHit'
@@ -48,6 +49,11 @@ export type SearchPanelState =
   // The backend did not answer.
   | { status: 'failed' }
 
+// The order of the recordings: most relevant first, or newest first.
+export type SearchSort = 'relevance' | 'newest'
+
+const SORT_LABELS: Record<SearchSort, string> = { relevance: 'Relevant', newest: 'Newest' }
+
 type SearchPanelProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   // The search field, at the top: the panel opens over the field of the title bar
   // and grows out of it, so the field typed in stays where it was.
@@ -64,6 +70,8 @@ type SearchPanelProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   firstDay: Weekday
   onSpeakerFilter: (speaker: FilterSpeaker | null) => void
   onDateFilter: (filter: DateFilter | null) => void
+  sort: SearchSort
+  onSort: (sort: SearchSort) => void
   // The id of the listbox, for the field's aria-controls.
   listId: string
   // The key of the hit under the arrow keys or the pointer.
@@ -86,7 +94,7 @@ function Message({ centred, children }: { centred?: boolean; children: ReactNode
 // What a search finds, under the field it is typed in: the filters, the speakers the
 // query names, then the recordings with their matches.
 export function SearchPanel({
-  field, state, query, speakers, suggestions = [], speakerFilter, dateFilter, firstDay, onSpeakerFilter, onDateFilter, listId,
+  field, state, query, speakers, suggestions = [], speakerFilter, dateFilter, firstDay, onSpeakerFilter, onDateFilter, sort, onSort, listId,
   activeHit, onActiveHit, onOpenHit, onRetry, onLoadMore, initialMenu, className, ...props
 }: SearchPanelProps) {
   const [menu, setMenu] = useState<'speaker' | 'date' | null>(initialMenu ?? null)
@@ -236,6 +244,22 @@ export function SearchPanel({
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
+        <Menu
+          align="end"
+          size="compact"
+          trigger={(
+            <button type="button" className={styles.sort} aria-label={`Sort: ${SORT_LABELS[sort]}`}>
+              <span>{SORT_LABELS[sort]}</span>
+              <Icon name="chevron-down" size={12} className={styles.sortIcon} />
+            </button>
+          )}
+        >
+          <MenuOptions value={sort} onValueChange={value => onSort(value as SearchSort)}>
+            {(Object.keys(SORT_LABELS) as SearchSort[]).map(value => (
+              <MenuOption key={value} value={value}>{SORT_LABELS[value]}</MenuOption>
+            ))}
+          </MenuOptions>
+        </Menu>
       </div>
       {shownSuggestions.length > 0 && (
         <div className={styles.suggestions}>

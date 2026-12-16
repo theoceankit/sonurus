@@ -669,6 +669,18 @@ describe('searching', () => {
     expect(search).toHaveBeenCalledWith({ q: 'launch', speaker: 'anna', from: '2026-11-01', to: '2026-11-30', limit: SEARCH_PAGE, offset: 0 })
   })
 
+  test('another order is another search, from the first page', async () => {
+    const search = vi.fn(() => Promise.resolve(page([1], 1)))
+    const client = createFixtureClient({ overrides: { search } })
+    const { result, rerender } = renderHook(({ sort }) => useSearch({ q: 'launch', sort }, true), {
+      wrapper: wrapperFor(client), initialProps: { sort: 'relevance' as 'relevance' | 'newest' },
+    })
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1))
+    expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'relevance', offset: 0 }))
+    rerender({ sort: 'newest' })
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'newest', offset: 0 })))
+  })
+
   test('the next page starts after the recordings loaded, until all are there', async () => {
     const search = vi.fn(({ offset = 0 }: { offset?: number }) => Promise.resolve(page(
       Array.from({ length: Math.min(SEARCH_PAGE, 25 - offset) }, (_, i) => offset + i), 25,
