@@ -1,0 +1,7 @@
+{
+  "label": "API",
+  "link": {
+    "type": "generated-index",
+    "description": "The REST and WebSocket API of the backend and its MCP server."
+  }
+}
