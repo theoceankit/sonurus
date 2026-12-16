@@ -35,3 +35,7 @@
   min-height: 0;
   overflow: hidden;
 }
+
+.reveal[data-unclipped] > .inner {
+  overflow: visible;
+}

@@ -9,7 +9,7 @@ from starlette.background import BackgroundTask
 import app.config as config
 from app.logger import get_logger
 from app.services.transcript_storage_service import (
-    ANY_VERSION, HighlightRefused, NoteVersionConflict, TranscriptStorageService,
+    ANY_VERSION, HighlightRefused, NoteVersionConflict, PinOrderStale, TranscriptStorageService,
 )
 from app.services.speaker_memory_service import PALETTE_SIZE, SpeakerMemoryService
 from app.services.commit_service import CommitService
@@ -22,7 +22,7 @@ from app.models.segment import UNASSIGNED
 from app.api.refusals import Refusal
 from app.api.schemas import (
     QueueJob, RecordingEvent, RecordingEventRequest, TranscribeAgainManyRequest, TranscribeAgainRequest, TranscriptListItem, TranscriptResponse, SegmentResponse, TranscriptUpdateRequest,
-    TranscriptIdsRequest, TranscriptsOpenedRequest,
+    TranscriptIdsRequest, TranscriptsOpenedRequest, TranscriptsPinnedRequest, PinOrderRequest,
     SegmentTextRequest, HighlightAdded, HighlightCommentRequest, HighlightRangeRequest, HighlightResponse,
     SpeakerCandidate, UnknownSpeakerCandidates, VoiceClip, SpeakerAssignmentRequest,
     SpeakerAssignmentResponse, SpeakerAssignmentUndoRequest, WaveformResponse, RefusalResponse,
@@ -140,6 +140,7 @@ def list_transcripts(storage: TranscriptStorageService = Depends(get_storage_ser
             ended_at=row["ended_at"],
             status=row["status"],
             opened=row["opened"],
+            pinned=row["pinned"],
             has_note=row["has_note"],
             event_title=row.get("event_title"),
             speakers=row.get("speakers", []),
@@ -419,6 +420,30 @@ def set_transcripts_opened(
     """Mark several transcripts as opened or not, as Mark as read and Mark as
     unread do for one. Ids that are not there are skipped. Only this flag changes."""
     storage.set_opened_many(list(dict.fromkeys(body.ids)), body.opened)
+
+
+@router.post("/pinned", status_code=204)
+def set_transcripts_pinned(
+    body: TranscriptsPinnedRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+):
+    """Pin several transcripts or take their pins away. Newly pinned ones go on
+    top of Pinned in the order given; one pinned already keeps its place. Ids
+    that are not there are skipped. Only the pins change."""
+    storage.set_pinned_many(list(dict.fromkeys(body.ids)), body.pinned)
+
+
+@router.put("/pinned/order", status_code=204, responses={409: {"model": RefusalResponse}})
+def set_pin_order(
+    body: PinOrderRequest,
+    storage: TranscriptStorageService = Depends(get_storage_service),
+):
+    """The order of Pinned, top first: every pinned transcript once. A list that
+    is not exactly those pinned now is refused with pin_order_stale."""
+    try:
+        storage.set_pin_order(body.ids)
+    except PinOrderStale as exc:
+        raise Refusal("pin_order_stale", str(exc), status_code=409) from exc
 
 
 @router.delete("/{transcript_id}/opened", status_code=204)

@@ -950,6 +950,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transcripts/pinned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Transcripts Pinned
+         * @description Pin several transcripts or take their pins away. Newly pinned ones go on
+         *     top of Pinned in the order given; one pinned already keeps its place. Ids
+         *     that are not there are skipped. Only the pins change.
+         */
+        post: operations["set_transcripts_pinned_transcripts_pinned_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transcripts/pinned/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Pin Order
+         * @description The order of Pinned, top first: every pinned transcript once. A list that
+         *     is not exactly those pinned now is refused with pin_order_stale.
+         */
+        put: operations["set_pin_order_transcripts_pinned_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transcripts/transcribe-again": {
         parameters: {
             query?: never;
@@ -1982,6 +2025,14 @@ export interface components {
             name: string | null;
         };
         /**
+         * PinOrderRequest
+         * @description Every pinned recording, top first.
+         */
+        PinOrderRequest: {
+            /** Ids */
+            ids: number[];
+        };
+        /**
          * QueueJob
          * @description kind: transcribe a new recording, transcribe the finished recording
          *     transcript_id again (replacing its transcript), or identify the speakers
@@ -2223,7 +2274,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered";
+            code: "whisper_model_missing" | "whisper_model_unknown" | "diarization_model_missing" | "alignment_model_missing" | "language_not_supported" | "audio_not_found" | "audio_not_readable" | "audio_copy_failed" | "job_running" | "handle_invalid" | "handle_taken" | "handle_needs_name" | "photo_needs_name" | "merge_into_self" | "email_invalid" | "email_taken" | "email_needs_name" | "transcript_not_diarized" | "note_version_conflict" | "transcript_busy" | "transcript_already_diarized" | "transcript_without_language" | "job_settings_fixed" | "mic_permission_denied" | "mic_permission_unanswered" | "pin_order_stale";
             /** Detail */
             detail: string;
         };
@@ -2676,6 +2727,8 @@ export interface components {
             language: string;
             /** Opened */
             opened: boolean;
+            /** Pinned */
+            pinned?: number | null;
             /** Section */
             section: string;
             /** Speakers */
@@ -2744,6 +2797,13 @@ export interface components {
             ids: number[];
             /** Opened */
             opened: boolean;
+        };
+        /** TranscriptsPinnedRequest */
+        TranscriptsPinnedRequest: {
+            /** Ids */
+            ids: number[];
+            /** Pinned */
+            pinned: boolean;
         };
         /**
          * UnknownSpeakerCandidates
@@ -4703,6 +4763,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_transcripts_pinned_transcripts_pinned_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscriptsPinnedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_pin_order_transcripts_pinned_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

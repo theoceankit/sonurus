@@ -38,9 +38,29 @@ test('leaves out what it does not know', () => {
   expect(screen.queryByText('English')).toBeNull()
 })
 
-test.each([false, true])('sticky %s: Pin is not available yet', sticky => {
-  setup({ sticky })
-  expect(screen.getByRole('button', { name: 'Pin' }).getAttribute('aria-disabled')).toBe('true')
+test.each([false, true])('sticky %s: Pin pins the recording, and shows it is not pinned', async sticky => {
+  const onTogglePin = vi.fn()
+  setup({ sticky, onTogglePin })
+  const pin = screen.getByRole('button', { name: 'Pin' })
+  expect(pin.getAttribute('aria-pressed')).toBe('false')
+  expect(pin.dataset.notImplemented).toBeUndefined()
+  await userEvent.click(pin)
+  expect(onTogglePin).toHaveBeenCalledOnce()
+})
+
+test.each([false, true])('sticky %s: a pinned recording has Unpin, pressed', async sticky => {
+  const onTogglePin = vi.fn()
+  setup({ sticky, pinned: true, onTogglePin })
+  expect(screen.queryByRole('button', { name: 'Pin' })).toBeNull()
+  const unpin = screen.getByRole('button', { name: 'Unpin' })
+  expect(unpin.getAttribute('aria-pressed')).toBe('true')
+  await userEvent.click(unpin)
+  expect(onTogglePin).toHaveBeenCalledOnce()
+})
+
+test('without a recording to pin, Pin is disabled', () => {
+  setup()
+  expect(screen.getByRole('button', { name: 'Pin' }).hasAttribute('disabled')).toBe(true)
 })
 
 const exporting = (onExport = vi.fn()) => ({
@@ -78,7 +98,7 @@ test.each([false, true])('sticky %s: More offers to delete the recording', async
 
 // The header stands at the top of the transcript: its tooltips hang below the buttons.
 test.each([false, true])('sticky %s: the tooltips of the buttons show below them', async sticky => {
-  setup({ sticky, onCopy: vi.fn(), exporting: exporting() })
+  setup({ sticky, onCopy: vi.fn(), exporting: exporting(), onTogglePin: vi.fn() })
   for (const name of ['Pin', 'Copy transcript', 'Export', 'More']) {
     fireEvent.pointerMove(screen.getByRole('button', { name }))
     await waitFor(() => expect(screen.getByRole('tooltip').textContent).toBe(name))
@@ -154,7 +174,7 @@ test.each([false, true])('sticky %s: with nothing to copy, Copy transcript is th
 })
 
 test.each([false, true])('sticky %s: Pin, Copy transcript, Export and More name themselves in tooltips', async sticky => {
-  setup({ sticky, onCopy: () => {}, exporting: exporting() })
+  setup({ sticky, onCopy: () => {}, exporting: exporting(), onTogglePin: () => {} })
   for (const name of ['Pin', 'Copy transcript', 'Export', 'More']) {
     await userEvent.hover(screen.getByRole('button', { name }))
     await waitFor(() => expect(screen.getByRole('tooltip').textContent).toContain(name))

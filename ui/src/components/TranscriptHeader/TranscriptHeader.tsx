@@ -28,6 +28,10 @@ type TranscriptHeaderProps = Omit<ComponentPropsWithRef<'header'>, 'title' | 'ch
   onDelete?: () => void
   // Copies the whole transcript; without it there is nothing to copy and the button is disabled.
   onCopy?: () => void
+  // The recording is in Pinned: the button is Unpin, pressed.
+  pinned?: boolean
+  // Pin or Unpin; without it there is no recording to pin and the button is disabled.
+  onTogglePin?: () => void
   // The menu of Export: the formats to save in and the options. Without it there is
   // nothing to save and the button is disabled.
   exporting?: Omit<ExportSheetProps, 'trigger'>
@@ -58,13 +62,13 @@ const Action = ({ label, ...props }: IconButtonProps) => (
   </Tooltip>
 )
 
-type ActionsProps = Pick<TranscriptHeaderProps, 'onDelete' | 'onCopy' | 'exporting' | 'onTranscribeAgain' | 'onIdentifySpeakers' | 'inQueue' | 'jobMenu'>
+type ActionsProps = Pick<TranscriptHeaderProps, 'onDelete' | 'onCopy' | 'pinned' | 'onTogglePin' | 'exporting' | 'onTranscribeAgain' | 'onIdentifySpeakers' | 'inQueue' | 'jobMenu'>
 
 // A disabled button gets no pointer events, so Copy transcript and Export have no tooltip with nothing to copy or save.
-const Actions = ({ onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu }: ActionsProps) => (
+const Actions = ({ onDelete, onCopy, pinned = false, onTogglePin, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu }: ActionsProps) => (
   <TooltipGroup>
     <div className={styles.actions}>
-      <Action icon="pin" label="Pin" {...markNotImplemented('transcript.pin')} />
+      <Action icon="pin" label={pinned ? 'Unpin' : 'Pin'} selected={pinned} disabled={!onTogglePin} onClick={onTogglePin} />
       <Action icon="copy" label="Copy transcript" disabled={!onCopy} onClick={onCopy} />
       {exporting
         ? <ExportSheet {...exporting} trigger={<Tooltip text="Export" placement="below"><IconButton icon="export" label="Export" /></Tooltip>} />
@@ -110,10 +114,10 @@ function EventButton({ event, onLinkEvent, onChangeEvent, onUnlinkEvent }: Pick<
 }
 
 export function TranscriptHeader({
-  title, date, language, sticky, status, onRename, onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu,
+  title, date, language, sticky, status, onRename, onDelete, onCopy, pinned, onTogglePin, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu,
   event, onLinkEvent, onChangeEvent, onUnlinkEvent, initialRenaming = false, className, ...props
 }: TranscriptHeaderProps) {
-  const actions = { onDelete, onCopy, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu }
+  const actions = { onDelete, onCopy, pinned, onTogglePin, exporting, onTranscribeAgain, onIdentifySpeakers, inQueue, jobMenu }
   const [renaming, setRenaming] = useState(initialRenaming)
   const button = useRef<HTMLButtonElement>(null)
 

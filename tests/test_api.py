@@ -487,6 +487,17 @@ def test_reset_deletes_transcripts_and_all_speakers(reset_env):
     assert fresh.known_names == {}
 
 
+def test_reset_takes_every_pin_away(reset_env):
+    client, *_ = reset_env
+    a = _saved_id(client)
+    client.post("/transcripts/pinned", json={"ids": [a], "pinned": True})
+
+    assert client.post("/data/reset").status_code == 200
+
+    _saved_id(client)
+    assert [row["pinned"] for row in client.get("/transcripts").json()] == [None]
+
+
 def test_reset_clears_the_api_memory_singleton(reset_env):
     """The DI memory instance itself must be emptied, not only the DB."""
     client, *_ = reset_env
@@ -1883,3 +1894,112 @@ def test_post_opened_for_several_needs_ids_and_a_value(client):
     a = _saved_id(client)
     assert client.post("/transcripts/opened", json={"ids": [], "opened": True}).status_code == 422
     assert client.post("/transcripts/opened", json={"ids": [a]}).status_code == 422
+
+
+# ── Pinned recordings ─────────────────────────────────────────────────────────
+
+def _pinned(client) -> list[int]:
+    """The pinned transcripts, top first."""
+    rows = [row for row in client.get("/transcripts").json() if row["pinned"] is not None]
+    return [row["id"] for row in sorted(rows, key=lambda row: row["pinned"])]
+
+
+def _pin(client, ids, pinned=True):
+    return client.post("/transcripts/pinned", json={"ids": ids, "pinned": pinned})
+
+
+def test_a_new_transcript_is_not_pinned(client):
+    db_id = _saved_id(client)
+    assert client.get("/transcripts").json()[0]["id"] == db_id
+    assert client.get("/transcripts").json()[0]["pinned"] is None
+
+
+def test_pinned_transcripts_go_on_top_in_the_order_given(client):
+    a, b, c, d = (_saved_id(client) for _ in range(4))
+
+    assert _pin(client, [a]).status_code == 204
+    assert _pinned(client) == [a]
+    assert _pin(client, [c, b]).status_code == 204
+    assert _pinned(client) == [c, b, a]
+    assert d not in _pinned(client)
+
+
+def test_pinning_an_already_pinned_transcript_keeps_its_place(client):
+    a, b, c = (_saved_id(client) for _ in range(3))
+    _pin(client, [a])
+    _pin(client, [b])
+
+    assert _pin(client, [c, a]).status_code == 204
+
+    assert _pinned(client) == [c, b, a]
+
+
+def test_unpinning_takes_transcripts_out_and_keeps_the_order_of_the_rest(client):
+    a, b, c = (_saved_id(client) for _ in range(3))
+    _pin(client, [a, b, c])
+
+    assert _pin(client, [b, 999], pinned=False).status_code == 204
+    assert _pin(client, [b], pinned=False).status_code == 204
+
+    assert _pinned(client) == [a, c]
+
+
+def test_pinning_skips_unknown_ids(client):
+    a = _saved_id(client)
+    assert _pin(client, [999, a]).status_code == 204
+    assert _pinned(client) == [a]
+
+
+def test_pinning_needs_ids_and_a_value(client):
+    a = _saved_id(client)
+    assert client.post("/transcripts/pinned", json={"ids": [], "pinned": True}).status_code == 422
+    assert client.post("/transcripts/pinned", json={"ids": [a]}).status_code == 422
+
+
+def test_pinning_changes_nothing_else(client):
+    a = _saved_id(client)
+    before = {k: v for k, v in client.get("/transcripts").json()[0].items() if k != "pinned"}
+    _pin(client, [a])
+    after = {k: v for k, v in client.get("/transcripts").json()[0].items() if k != "pinned"}
+    assert after == before
+
+
+def test_put_pinned_order_sets_the_order(client):
+    a, b, c, other = (_saved_id(client) for _ in range(4))
+    _pin(client, [a, b, c])
+
+    assert client.put("/transcripts/pinned/order", json={"ids": [c, a, b]}).status_code == 204
+
+    assert _pinned(client) == [c, a, b]
+    _pin(client, [other])
+    assert _pinned(client) == [other, c, a, b]
+
+
+@pytest.mark.parametrize("order", ["missing", "extra", "repeated", "unknown"])
+def test_put_pinned_order_refuses_a_list_that_is_not_the_pinned_ones(client, order):
+    a, b, other = (_saved_id(client) for _ in range(3))
+    _pin(client, [a, b])
+    ids = {"missing": [b], "extra": [b, a, other], "repeated": [b, a, a], "unknown": [b, a, 999]}[order]
+
+    r = client.put("/transcripts/pinned/order", json={"ids": ids})
+
+    assert r.status_code == 409
+    assert r.json()["code"] == "pin_order_stale"
+    assert _pinned(client) == [a, b]
+
+
+def test_put_pinned_order_with_nothing_pinned(client):
+    _saved_id(client)
+    assert client.put("/transcripts/pinned/order", json={"ids": []}).status_code == 204
+    assert client.put("/transcripts/pinned/order", json={"ids": [1]}).status_code == 409
+
+
+def test_a_deleted_pinned_transcript_leaves_the_order(client):
+    a, b, c = (_saved_id(client) for _ in range(3))
+    _pin(client, [a, b, c])
+
+    assert client.delete(f"/transcripts/{b}").status_code in (200, 204)
+
+    assert _pinned(client) == [a, c]
+    assert client.put("/transcripts/pinned/order", json={"ids": [c, a]}).status_code == 204
+    assert _pinned(client) == [c, a]

@@ -16,7 +16,7 @@ const exporting: Omit<ExportSheetProps, 'trigger'> = {
 
 const meta: Meta<typeof TranscriptHeader> = {
   component: TranscriptHeader,
-  args: { title: 'Weekly product sync', date: '4 Oct 2026, 02:33', language: 'English', onRename: () => {}, onDelete: () => {}, onCopy: () => {}, exporting },
+  args: { title: 'Weekly product sync', date: '4 Oct 2026, 02:33', language: 'English', onRename: () => {}, onDelete: () => {}, onCopy: () => {}, onTogglePin: () => {}, exporting },
   decorators: [Story => <div className={styles.panel}><Story /></div>],
 }
 export default meta
@@ -25,6 +25,11 @@ type Story = StoryObj<typeof TranscriptHeader>
 
 export const Default: Story = {}
 export const Sticky: Story = { args: { sticky: true } }
+// In Pinned: the button is Unpin, pressed.
+export const Pinned: Story = { args: { pinned: true } }
+export const PinnedSticky: Story = { args: { pinned: true, sticky: true } }
+// No recording to pin, as for a new file in the queue.
+export const NothingToPin: Story = { args: { onTogglePin: undefined } }
 // A recording transcribed again: the step of its job and how long it has run.
 export const StickyWithJob: Story = {
   args: { sticky: true, inQueue: true, status: <span className={styles.stickyStatus}>Transcribing audio… 1m 12s</span> },

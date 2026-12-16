@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 9
+LATEST = 10
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -510,6 +510,15 @@ def _step_9(conn) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_speaker_emails_speaker ON speaker_emails(speaker_id)")
 
 
+def _step_10(conn) -> None:
+    """Pinned recordings (TranscriptStorageService.set_pinned_many): the place
+    of a recording in the section Pinned of the sidebar, the smallest on top.
+    NULL for a recording that is not pinned, every recording before this step
+    included. It goes with the recording's row."""
+    if "pin_position" not in _columns(conn, "transcriptions"):
+        conn.execute("ALTER TABLE transcriptions ADD COLUMN pin_position INTEGER")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -525,4 +534,5 @@ STEPS = {
     7: _step_7,
     8: _step_8,
     9: _step_9,
+    10: _step_10,
 }

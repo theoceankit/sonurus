@@ -16,7 +16,7 @@ import boards from './EditorScreen.stories.module.css'
 function AppNotes({ id = WEEKLY_SYNC_ID, tab, inCentre }: { id?: number; tab?: 'speakers' | 'notes' | 'transcript'; inCentre?: boolean }) {
   return (
     <div className={boards.board}>
-      <EditorScreen pinnedIds={[WEEKLY_SYNC_ID, 2]} initialSelectedId={id} initialNotes={{ tab, inCentre }} />
+      <EditorScreen initialSelectedId={id} initialNotes={{ tab, inCentre }} />
     </div>
   )
 }
@@ -82,7 +82,7 @@ function CopyStand() {
 const meta: Meta<typeof AppNotes> = {
   title: 'Screens/Editor/Notes',
   component: AppNotes,
-  parameters: { layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen', api: { pinned: [WEEKLY_SYNC_ID, 2] } },
 }
 export default meta
 

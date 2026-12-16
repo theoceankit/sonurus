@@ -12,7 +12,8 @@ import { DeleteJobDialog } from './DeleteJobDialog'
 import { EditJobDialog } from './EditJobDialog'
 import { canEditJob } from './job-settings'
 import { refused } from './queue-toasts'
-import { applyOrder, dropPlace, jobTitle, moveJob, pausedJobId, queueStateLabel, queueToggle, reorderJobIds, type DropPlace } from './queue'
+import { dropPlace, moveId, reorderIds, type DropPlace } from '../../reorder'
+import { applyOrder, jobTitle, pausedJobId, queueStateLabel, queueToggle } from './queue'
 
 // What a dragged row carries. A drag without it, such as files from outside, is
 // not a row's: the window's drop zone takes files only.
@@ -118,7 +119,7 @@ export function useQueueRows({ selectedJobId = null, onSelectJob }: QueueRowsOpt
     if (inActions(event.target) || !event.altKey) return
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
-    sendOrder(moveJob(ids(), job.id, event.key === 'ArrowUp' ? -1 : 1, movableIds()), job.id)
+    sendOrder(moveId(ids(), job.id, event.key === 'ArrowUp' ? -1 : 1, movableIds()), job.id)
   }
 
   const dragProps = (job: QueueJob) => ({
@@ -145,7 +146,7 @@ export function useQueueRows({ selectedJobId = null, onSelectJob }: QueueRowsOpt
       if (!carriesJob(event)) return
       event.preventDefault()
       const dragged = event.dataTransfer.getData(JOB_DRAG_TYPE)
-      sendOrder(reorderJobIds(ids(), dragged, job.id, dropPlace(event.currentTarget.getBoundingClientRect(), event.clientY)))
+      sendOrder(reorderIds(ids(), dragged, job.id, dropPlace(event.currentTarget.getBoundingClientRect(), event.clientY)))
       setDropAt(null)
     },
     onDragEnd: () => {

@@ -157,3 +157,61 @@ export const Folding: Story = {
     )
   },
 }
+
+// Pinned in another order: drag a pinned row onto another, or focus it and press Alt
+// with Up or Down. A line shows where it lands; the other sections do not move.
+export const ReorderingPinned: Story = {
+  render: () => {
+    const [pinned, setPinned] = useState<SidebarRecording[]>([
+      recording(1, 'Weekly product sync', false, true), recording(2, 'Design review', true, true), recording(6, 'Roadmap planning, Q4'),
+    ])
+    return (
+      <Sidebar
+        sections={[{ title: 'Pinned', reorderable: true, rows: pinned }, WEEK, earlier(4)]}
+        currentId={1}
+        onMove={(id, targetId, place) => setPinned(current => {
+          const moving = current.find(row => row.id === id)!
+          const rest = current.filter(row => row.id !== id)
+          const at = rest.findIndex(row => row.id === targetId) + (place === 'after' ? 1 : 0)
+          return [...rest.slice(0, at), moving, ...rest.slice(at)]
+        })}
+      />
+    )
+  },
+}
+
+// Pin and Unpin from a row's menu: the row flies to Pinned or back to its place by date,
+// and the rows between make room. Moves within Pinned fly too.
+export const PinningFlight: Story = {
+  render: () => {
+    const all = [...WEEK.rows, ...earlier(4).rows] as SidebarRecording[]
+    const [pinned, setPinned] = useState<number[]>([2])
+    const unpinned = (section: SidebarSection): SidebarSection => ({ ...section, rows: section.rows.filter(row => !('id' in row && pinned.includes(row.id))) })
+    const byId = new Map([...all, recording(2, 'Design review', true, true)].map(row => [row.id, row]))
+    const sections = [
+      ...(pinned.length > 0 ? [{ title: 'Pinned', reorderable: true, rows: pinned.map(id => byId.get(id)!) }] : []),
+      unpinned({ ...WEEK, rows: [byId.get(2)!, ...WEEK.rows] }),
+      unpinned(earlier(4)),
+    ].filter(section => section.rows.length > 0)
+    return (
+      <Sidebar
+        sections={sections}
+        currentId={1}
+        rowMenu={targets => {
+          const ids = targets.map(target => target.id)
+          const pin = ids.some(id => !pinned.includes(id))
+          return (
+            <MenuAction icon="pin" onSelect={() => setPinned(current => (pin ? [...ids.filter(id => !current.includes(id)), ...current] : current.filter(id => !ids.includes(id))))}>
+              {pin ? 'Pin' : 'Unpin'}
+            </MenuAction>
+          )
+        }}
+        onMove={(id, targetId, place) => setPinned(current => {
+          const rest = current.filter(other => other !== id)
+          const at = rest.indexOf(targetId) + (place === 'after' ? 1 : 0)
+          return [...rest.slice(0, at), id, ...rest.slice(at)]
+        })}
+      />
+    )
+  },
+}

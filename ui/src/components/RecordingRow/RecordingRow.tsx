@@ -19,11 +19,15 @@ interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title
   renaming?: boolean
   // What was typed, or null when the edit was cancelled. Checking it is up to the caller.
   onRenameDone?: (next: string | null) => void
+  // A row dragged over this one lands before or after it: a line shows where.
+  drop?: 'before' | 'after' | null
+  // The row being dragged: paler while it is.
+  dragging?: boolean
 }
 
 const MAX_AVATARS = 3
 
-export function RecordingRow({ title, speakers = [], isNew, current, selected, menuOpen, renaming, onRenameDone, type = 'button', className, ...props }: RecordingRowProps) {
+export function RecordingRow({ title, speakers = [], isNew, current, selected, menuOpen, renaming, onRenameDone, drop, dragging, type = 'button', className, ...props }: RecordingRowProps) {
   const content = (title: ReactNode) => (
     <>
       <span className={styles.status}>
@@ -46,10 +50,11 @@ export function RecordingRow({ title, speakers = [], isNew, current, selected, m
       type={type}
       aria-current={current ? 'true' : undefined}
       aria-pressed={selected === undefined ? undefined : selected}
-      className={cx(styles.recordingRow, current && styles.current, selected && styles.selected, menuOpen && styles.menuOpen, className)}
+      className={cx(styles.recordingRow, current && styles.current, selected && styles.selected, menuOpen && styles.menuOpen, dragging && styles.dragging, className)}
       {...props}
     >
       {content(<span className={styles.title}>{title}</span>)}
+      {drop && <span className={styles.dropLine} data-place={drop} aria-hidden />}
     </button>
   )
 }

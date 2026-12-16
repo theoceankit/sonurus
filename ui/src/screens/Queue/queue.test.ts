@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { QueueJob } from '../../api/types'
 import { canEditJob } from './job-settings'
-import { applyOrder, deleteJobPrompt, deleteJobsPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, pausedJobId, queueBadge, queueStateLabel, queueToggle, reorderJobIds } from './queue'
+import { applyOrder, deleteJobPrompt, deleteJobsPrompt, jobAdvice, jobStatusText, jobTitle, pausedJobId, queueBadge, queueStateLabel, queueToggle } from './queue'
 
 const job = (changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id: 'j1', audio_path: '/data/recordings/sonorus-import-1.wav', title: 'Weekly sync', ...changes,
@@ -183,55 +183,6 @@ describe('a job over a finished recording', () => {
   test('identifying speakers has no settings to change', () => {
     expect(canEditJob(again)).toBe(true)
     expect(canEditJob(identify)).toBe(false)
-  })
-})
-
-describe('order', () => {
-  test('reorderJobIds: before / after the target', () => {
-    const ids = ['a', 'b', 'c', 'd']
-    expect(reorderJobIds(ids, 'd', 'b', 'before')).toEqual(['a', 'd', 'b', 'c'])
-    expect(reorderJobIds(ids, 'a', 'c', 'after')).toEqual(['b', 'c', 'a', 'd'])
-    expect(reorderJobIds(ids, 'a', 'd', 'after')).toEqual(['b', 'c', 'd', 'a'])
-    expect(reorderJobIds(ids, 'c', 'a', 'before')).toEqual(['c', 'a', 'b', 'd'])
-  })
-
-  test('reorderJobIds: onto itself or an unknown id, the same order', () => {
-    const ids = ['a', 'b', 'c']
-    expect(reorderJobIds(ids, 'b', 'b', 'after')).toEqual(ids)
-    expect(reorderJobIds(ids, 'x', 'b', 'after')).toEqual(ids)
-    expect(reorderJobIds(ids, 'a', 'x', 'after')).toEqual(ids)
-  })
-
-  test('reorderJobIds: does not change the input', () => {
-    const ids = ['a', 'b']
-    reorderJobIds(ids, 'a', 'b', 'after')
-    expect(ids).toEqual(['a', 'b'])
-  })
-
-  test('dropPlace: upper half before, lower half after', () => {
-    expect(dropPlace({ top: 100, height: 40 }, 110)).toBe('before')
-    expect(dropPlace({ top: 100, height: 40 }, 119)).toBe('before')
-    expect(dropPlace({ top: 100, height: 40 }, 120)).toBe('after')
-    expect(dropPlace({ top: 100, height: 40 }, 139)).toBe('after')
-  })
-
-  test('moveJob: a step up or down, not past the ends', () => {
-    const ids = ['a', 'b', 'c']
-    expect(moveJob(ids, 'b', -1)).toEqual(['b', 'a', 'c'])
-    expect(moveJob(ids, 'b', 1)).toEqual(['a', 'c', 'b'])
-    expect(moveJob(ids, 'a', -1)).toBeNull()
-    expect(moveJob(ids, 'c', 1)).toBeNull()
-    expect(moveJob(ids, 'x', 1)).toBeNull()
-    expect(ids).toEqual(['a', 'b', 'c'])
-  })
-
-  test('moveJob among some jobs passes over the others', () => {
-    const ids = ['a', 'x', 'b', 'y', 'c']
-    const among = ['a', 'b', 'c']
-    expect(moveJob(ids, 'b', -1, among)).toEqual(['b', 'a', 'x', 'y', 'c'])
-    expect(moveJob(ids, 'b', 1, among)).toEqual(['a', 'x', 'y', 'c', 'b'])
-    expect(moveJob(ids, 'a', -1, among)).toBeNull()
-    expect(moveJob(ids, 'x', 1, among)).toBeNull()
   })
 })
 

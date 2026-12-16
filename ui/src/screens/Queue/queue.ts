@@ -178,17 +178,6 @@ export function deleteJobsPrompt(jobs: readonly QueueJob[], runningJobId: string
 
 // ── Order ──────────────────────────────────────────────────────────────────────
 
-export type DropPlace = 'before' | 'after'
-
-// The order after dropping one job before or after another. Onto itself or an
-// unknown id it stays as it was. The input is not changed.
-export function reorderJobIds(ids: readonly string[], draggedId: string, targetId: string, place: DropPlace): string[] {
-  if (draggedId === targetId || !ids.includes(draggedId) || !ids.includes(targetId)) return [...ids]
-  const rest = ids.filter(id => id !== draggedId)
-  const at = rest.indexOf(targetId) + (place === 'after' ? 1 : 0)
-  return [...rest.slice(0, at), draggedId, ...rest.slice(at)]
-}
-
 // The jobs of a snapshot in an order sent to the backend and not answered yet, so a
 // moved job does not jump back while the request is on its way. A job gone since
 // drops out; one added since comes last, in the snapshot's order.
@@ -198,18 +187,4 @@ export function applyOrder(jobs: readonly QueueJob[], order: readonly string[] |
   const placed = order.flatMap(id => byId.get(id) ?? [])
   const known = new Set(order)
   return [...placed, ...jobs.filter(job => !known.has(job.id))]
-}
-
-// Where a dragged card lands next to the card under the pointer.
-export function dropPlace(rect: { top: number; height: number }, clientY: number): DropPlace {
-  return clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-}
-
-// The order with one job a step up or down (Alt+Up and Alt+Down): past its neighbour
-// among the jobs given, by default all of them, the others staying where they are. null
-// when it cannot move that way.
-export function moveJob(ids: readonly string[], jobId: string, step: -1 | 1, among: readonly string[] = ids): string[] | null {
-  const neighbour = among[among.indexOf(jobId) + step]
-  if (!among.includes(jobId) || neighbour === undefined) return null
-  return reorderJobIds(ids, jobId, neighbour, step < 0 ? 'before' : 'after')
 }

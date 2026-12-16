@@ -62,7 +62,7 @@ class Segment:
 
 ### A new version of a transcript
 
-A finished recording can get a new version from a queued job: transcribed again with another model or language, or, without speakers, given them (its text aligned again and diarized). `TranscriptStorageService.replace()` swaps its segments and speaker matches and sets `language` and `diarized`; the row in `transcriptions` stays, so its id, title, note, opened flag and creation time do too. Text edits and speaker corrections of the old version go with it. The job's row in `transcription_jobs` has `kind` (`transcribe_again`, `identify_speakers`; `transcribe` for a new recording) and `transcript_id`.
+A finished recording can get a new version from a queued job: transcribed again with another model or language, or, without speakers, given them (its text aligned again and diarized). `TranscriptStorageService.replace()` swaps its segments and speaker matches and sets `language` and `diarized`; the row in `transcriptions` stays, so its id, title, note, opened flag, pin and creation time do too. Text edits and speaker corrections of the old version go with it. The job's row in `transcription_jobs` has `kind` (`transcribe_again`, `identify_speakers`; `transcribe` for a new recording) and `transcript_id`.
 
 ### Speaker ID priority
 
@@ -169,6 +169,7 @@ Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`
 - **Step 7.** The tables `calendars` and `calendar_events` ([Calendar](#calendar)).
 - **Step 8.** The table `recording_events`: the calendar event a recording is linked to ([Calendar](#calendar)).
 - **Step 9.** The table `speaker_emails`: the email addresses of speakers ([Speaker](#speaker)).
+- **Step 10.** The column `transcriptions.pin_position`: the place of a pinned recording in Pinned of the sidebar, the smallest on top; NULL for one not pinned, every recording before this step included. A recording newly pinned gets one less than the smallest (`set_pinned_many()`), a new order numbers them from 0 (`set_pin_order()`). It goes with the recording's row, so deleting a recording or Reset data takes its pin away; Transcribe again and Identify speakers keep it.
 - **Refused databases.** The backend does not start on a database it cannot bring up, and leaves the file as it was: one of a newer version of Sonorus (`user_version` above `LATEST`), or one older than 0.2.0 or with counters that do not fit together. It writes `SONORUS_DB_REFUSED newer` or `SONORUS_DB_REFUSED unsupported` to stderr, and the app says why in its start-up dialog instead of a generic backend error ([Electron](ui/electron/overview.md)).
 
 `_meta` keeps values that are not the schema: `embedding_model` (the model that computed the voices; another one resets them, see [SpeakerMemoryService](services/SpeakerMemoryService.md)), `voice_averaging` (how the stored profiles were averaged; another way recomputes them at start-up, see [CommitService](services/CommitService.md) → `recompute_outdated_profiles()`) and `handle_format`.
