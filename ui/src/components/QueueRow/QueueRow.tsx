@@ -25,7 +25,8 @@ interface QueueRowProps extends Omit<ComponentPropsWithRef<'div'>, 'title' | 'ch
   // What a screen reader says for it, after the state; without it, the meta as shown.
   metaLabel?: string | null
   // While the queue is paused, on the job whose turn it is: why it stands (Paused,
-  // Paused while recording). A grey dot that says it in a tooltip and stands for the state.
+  // Paused while recording). A grey dot that stands for the state, and a tooltip over
+  // the row that says it.
   paused?: string | null
 }
 
@@ -41,20 +42,24 @@ export function QueueRow({ title, status, actions, selected, onClick, drop, drag
   // The time left is said with the state, so the row's name starts with what it is.
   const label = meta ? `${state}, ${metaLabel ?? meta}` : state
   const dot = status === 'failed' ? styles.dot : paused ? cx(styles.dot, styles.pausedDot) : undefined
-  const slot = <span role="img" aria-label={label} className={dot} />
+  // The tooltip of the pause is on the main button, so it comes over the whole row
+  // but its buttons; a paused row has no Retry, the one of them with a tooltip.
+  const row = (
+    <button type="button" aria-keyshortcuts={keyShortcuts} aria-current={selected ? 'true' : undefined} className={styles.row} onClick={onClick}>
+      <span className={styles.status}>
+        <span role="img" aria-label={label} className={dot} />
+      </span>
+      <span className={cx(styles.title, status !== 'running' && styles.pale, status === 'running' && shimmer.shimmer)}>{title}</span>
+      {meta && <span className={styles.meta} aria-hidden>{meta}</span>}
+    </button>
+  )
   return (
     <div
       className={cx(styles.queueRow, selected && styles.selected, dragging && styles.dragging, className)}
       {...props}
     >
       {drop && <span className={styles.dropLine} data-place={drop} aria-hidden />}
-      <button type="button" aria-keyshortcuts={keyShortcuts} aria-current={selected ? 'true' : undefined} className={styles.row} onClick={onClick}>
-        <span className={styles.status}>
-          {paused && status !== 'failed' ? <Tooltip text={paused}>{slot}</Tooltip> : slot}
-        </span>
-        <span className={cx(styles.title, status !== 'running' && styles.pale, status === 'running' && shimmer.shimmer)}>{title}</span>
-        {meta && <span className={styles.meta} aria-hidden>{meta}</span>}
-      </button>
+      {paused && status !== 'failed' ? <Tooltip text={paused}>{row}</Tooltip> : row}
       {actions != null && <span className={styles.actions} data-row-actions>{actions}</span>}
     </div>
   )

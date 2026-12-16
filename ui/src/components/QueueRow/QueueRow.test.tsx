@@ -38,3 +38,15 @@ test('while the queue is paused, the job whose turn it is has a grey dot that sa
   await userEvent.hover(dot)
   expect((await screen.findByRole('tooltip')).textContent).toBe('Paused while recording')
 })
+
+test('the paused tooltip comes over the whole row, not only its dot; a row not paused has none', async () => {
+  const { rerender } = render(<OverlayProvider><QueueRow title="Weekly sync" status="waiting" paused="Paused" actions={<button type="button">More</button>} /></OverlayProvider>)
+  await userEvent.hover(screen.getByText('Weekly sync'))
+  expect((await screen.findByRole('tooltip')).textContent).toBe('Paused')
+  screen.getByRole('img', { name: 'Paused' })
+  await userEvent.unhover(screen.getByText('Weekly sync'))
+  rerender(<OverlayProvider><QueueRow title="Weekly sync" status="waiting" actions={<button type="button">More</button>} /></OverlayProvider>)
+  await userEvent.hover(screen.getByText('Weekly sync'))
+  await new Promise(resolve => setTimeout(resolve, 400))
+  expect(screen.queryByRole('tooltip')).toBeNull()
+})
