@@ -58,7 +58,7 @@ Download the file for your system from [GitHub Releases](https://github.com/theo
 - **Windows** 10 or 11: `Sonorus.Setup.<version>.exe`
 - **Linux** (x86_64): `Sonorus-<version>.AppImage`
 
-Sonorus is not signed by Apple or Microsoft, so the first launch takes an extra step or two. The guide for [macOS](../build-and-install/macos.md#install), [Windows](../build-and-install/windows.md#install) or [Linux](../build-and-install/linux.md#install) walks you through it.
+macOS and Windows may not let Sonorus open the first time, because it comes from an independent developer. The guide for [macOS](../build-and-install/macos.md#install), [Windows](../build-and-install/windows.md#install) or [Linux](../build-and-install/linux.md#install) shows how to open it anyway.
 
 ## Where to go next
 
