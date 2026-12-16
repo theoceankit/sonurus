@@ -1,5 +1,7 @@
 # Contributing to Sonorus
 
+<!-- The docs site has a copy in docs/introduction/contributing.md; change both. -->
+
 Thanks for your interest in Sonorus. This guide covers how to set up a development environment, what a
 good change looks like and how to get it merged. If you use an AI coding tool, also point it at
 [AGENTS.md](AGENTS.md) — it holds the same rules in a form agents read automatically.
