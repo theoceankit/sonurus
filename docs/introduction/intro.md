@@ -54,11 +54,11 @@ Read more on the [Privacy](../privacy.md) page.
 
 Download the latest version for your system from [GitHub Releases](https://github.com/theoceankit/sonurus/releases/latest):
 
-- **macOS** (Apple Silicon): the `.dmg` file
-- **Windows** 10 or 11: the `.exe` file
-- **Linux** (x86_64): the `.AppImage` file
+- **macOS** (Apple Silicon): `.dmg` file
+- **Windows** 10 or 11: `.exe` file
+- **Linux** (x86_64): `.AppImage` file
 
-macOS and Windows may not let Sonorus open the first time, because it comes from an independent developer. The guide for [macOS](../build-and-install/macos.md#install), [Windows](../build-and-install/windows.md#install) or [Linux](../build-and-install/linux.md#install) shows how to open it anyway.
+Windows and macOS may not let Sonorus open the first time, because it comes from an independent developer. The guide for [macOS](../build-and-install/macos.md#install), [Windows](../build-and-install/windows.md#install) or [Linux](../build-and-install/linux.md#install) shows how to open it anyway.
 
 ## Where to go next
 
