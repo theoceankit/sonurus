@@ -62,7 +62,7 @@ Sonorus is not signed by Apple or Microsoft, so the first launch takes an extra 
 
 ## Where to go next
 
-- [Privacy](../privacy.md): every network request Sonorus makes, and where your data lives.
+- [Privacy](../privacy.md): when Sonorus goes online, and where your data lives.
 - [Known issues](../known-issues.md): known problems and how to get around them.
 - [For developers](for-developers.md): how Sonorus is built, to build it from source or change it.
 - Something missing or not working? [Open an issue](https://github.com/theoceankit/sonurus/issues) on GitHub.
