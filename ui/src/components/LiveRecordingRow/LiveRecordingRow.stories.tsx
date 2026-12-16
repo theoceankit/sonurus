@@ -28,6 +28,7 @@ export const Matrix: Story = {
         row('Starting', { phase: 'starting' }),
         row('Stopping', { phase: 'stopping' }),
         row('Selected', { selected: true }),
+        row('Menu open', { menuOpen: true }),
       ]}
     />
   ),
@@ -40,4 +41,6 @@ export const Starting: Story = { args: { phase: 'starting' } }
 export const Stopping: Story = { args: { phase: 'stopping' } }
 // Its page is open in the centre.
 export const Selected: Story = { args: { selected: true } }
+// Its menu, from a right click, is open.
+export const MenuOpen: Story = { args: { menuOpen: true } }
 export const LongTitle: Story = { args: { title: 'Quarterly planning with the whole product and design group, second half' } }

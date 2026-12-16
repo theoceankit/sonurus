@@ -25,6 +25,11 @@
   background: var(--color-fill-pressed);
 }
 
+/* Its menu is open: the row stays as under the pointer. */
+.menuOpen::before {
+  background: var(--color-fill-hover);
+}
+
 .status {
   flex: none;
   display: flex;
