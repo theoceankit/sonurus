@@ -24,7 +24,22 @@ const config = {
     mermaid: true,
   },
 
-  themes: ['@docusaurus/theme-mermaid'],
+  themes: [
+    '@docusaurus/theme-mermaid',
+    // Search runs in the browser on an index built with the site: no query
+    // leaves the page, as nothing of the app does (docs/privacy.md).
+    [
+      '@easyops-cn/docusaurus-search-local',
+      {
+        hashed: true,
+        indexBlog: false,
+        docsRouteBasePath: '/',
+        docsDir: '../docs',
+        highlightSearchTermsOnTargetPage: true,
+        explicitSearchResultPath: true,
+      },
+    ],
+  ],
 
   plugins: [
     // Mermaid's parser pulls in vscode-languageserver-types, whose UMD build
@@ -119,6 +134,7 @@ const config = {
             position: 'left',
             label: 'Docs',
           },
+          {type: 'search', position: 'right'},
           {
             type: 'html',
             position: 'right',
