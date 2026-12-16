@@ -62,7 +62,7 @@ test('the filters have as much room above as below', () => {
 
 test('the hint and Searching… read as a hint: centred, plain, quiet, not for selecting', () => {
   renderPanel({ status: 'hint' })
-  expect(screen.getByText('Search transcripts, titles and notes').classList.contains('hint')).toBe(true)
+  expect(screen.getByText('Search transcripts, titles and notes', { exact: false }).classList.contains('hint')).toBe(true)
   renderPanel({ status: 'loading' })
   expect(screen.getByText('Searching…').classList.contains('hint')).toBe(true)
   const hint = rule('.hint')

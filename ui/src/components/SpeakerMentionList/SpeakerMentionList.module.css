@@ -1,0 +1,39 @@
+.speakerMentionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+}
+
+.row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font: var(--font-body);
+  cursor: pointer;
+  user-select: none;
+}
+
+.active {
+  background: var(--color-fill-hover);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.handle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentPropsWithoutRef } from 'react'
+import { useEffect, useRef, type ComponentPropsWithoutRef, type RefObject } from 'react'
 import { cx } from '../../styles/cx'
 import field from '../../styles/field.module.css'
 import { Icon } from '../Icon/Icon'
@@ -19,9 +19,11 @@ interface SearchFieldProps extends Omit<ComponentPropsWithoutRef<'input'>, 'valu
   // False leaves Escape to what is around the field, such as the panel it stands in,
   // which closes first.
   clearOnEscape?: boolean
+  // The input itself, for what reads its caret.
+  inputRef?: RefObject<HTMLInputElement | null>
 }
 
-export function SearchField({ value, onValueChange, shortcut, error, bare, clearOnEscape = true, disabled, className, ...props }: SearchFieldProps) {
+export function SearchField({ value, onValueChange, shortcut, error, bare, clearOnEscape = true, inputRef, disabled, className, ...props }: SearchFieldProps) {
   const input = useRef<HTMLInputElement>(null)
   const filled = value !== ''
 
@@ -45,7 +47,10 @@ export function SearchField({ value, onValueChange, shortcut, error, bare, clear
       <div className={cx(field.field, error && field.error, styles.box, bare && styles.bare)}>
         <Icon name="search" size={12} className={styles.icon} />
         <input
-          ref={input}
+          ref={node => {
+            input.current = node
+            if (inputRef) inputRef.current = node
+          }}
           type="search"
           className={cx(field.input, styles.input)}
           value={value}

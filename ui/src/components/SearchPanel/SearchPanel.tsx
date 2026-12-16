@@ -86,6 +86,8 @@ type SearchPanelProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
   onOpenRecording?: (recording: PanelRecording) => void
   onRetry?: () => void
   onLoadMore?: () => void
+  // The speakers offered for an @ in the field, shown in place of the results.
+  mentions?: ReactNode
   // For a story: a filter's menu open.
   initialMenu?: 'speaker' | 'date'
 }
@@ -101,12 +103,12 @@ function Message({ centred, children }: { centred?: boolean; children: ReactNode
 // query names, then the recordings with their matches.
 export function SearchPanel({
   field, state, query, byFilters = false, speakers, suggestions = [], speakerFilter, dateFilter, firstDay, onSpeakerFilter, onDateFilter, sort, onSort, listId,
-  activeHit, onActiveHit, onOpenHit, onOpenRecording, onRetry, onLoadMore, initialMenu, className, ...props
+  activeHit, onActiveHit, onOpenHit, onOpenRecording, onRetry, onLoadMore, mentions, initialMenu, className, ...props
 }: SearchPanelProps) {
   const [menu, setMenu] = useState<'speaker' | 'date' | null>(initialMenu ?? null)
   const { area, scrollRef, top, bottom } = useScrollEdges()
   const filtered = speakerFilter !== null || dateFilter !== null
-  const shownSuggestions = speakerFilter ? [] : suggestions
+  const shownSuggestions = speakerFilter || mentions ? [] : suggestions
 
   const scrolled = (event: UIEvent<HTMLDivElement>) => {
     if (state.status !== 'results' || state.more !== 'idle') return
@@ -119,7 +121,7 @@ export function SearchPanel({
     case 'hint':
       body = (
         <Message>
-          <span className={styles.hint}>Search transcripts, titles and notes</span>
+          <span className={styles.hint}>Search transcripts, titles and notes. Type @ to filter by speaker.</span>
         </Message>
       )
       break
@@ -296,9 +298,13 @@ export function SearchPanel({
         </div>
       )}
       <div className={styles.listArea}>
-        <div ref={scrollRef} id={listId} role="listbox" aria-label="Search results" className={styles.list} onScroll={scrolled}>
-          {body}
-        </div>
+        {mentions
+          ? <div ref={scrollRef} className={styles.list}>{mentions}</div>
+          : (
+            <div ref={scrollRef} id={listId} role="listbox" aria-label="Search results" className={styles.list} onScroll={scrolled}>
+              {body}
+            </div>
+          )}
         {top && <ScrollFade edge="top" surface="raised" />}
         {bottom && <ScrollFade edge="bottom" surface="raised" />}
         <ScrollBar area={area} />

@@ -4,6 +4,7 @@ import { useId, useState, type ComponentProps } from 'react'
 import type { DateFilter } from '../DateFilterMenu/DateFilterMenu'
 import { SearchField } from '../SearchField/SearchField'
 import type { FilterSpeaker } from '../SpeakerFilterMenu/SpeakerFilterMenu'
+import { SpeakerMentionList } from '../SpeakerMentionList/SpeakerMentionList'
 import { Titlebar } from '../Titlebar/Titlebar'
 import { scaleValue } from '../../styles/scale'
 import { SearchPanel, type SearchPanelState, type SearchSort } from './SearchPanel'
@@ -66,6 +67,13 @@ export const NoMatchesWithFilters: Story = { args: { state: { status: 'empty' },
 // No words, a speaker chosen: the recordings they speak in, newest first, no order to pick.
 export const ByFiltersAlone: Story = { args: { state: { status: 'results', recordings: BARE_RECORDINGS, more: 'none' }, query: '', byFilters: true, speakerFilter: SPEAKERS[0] } }
 export const ByFiltersAloneNothing: Story = { args: { state: { status: 'empty' }, query: '', byFilters: true, speakerFilter: SPEAKERS[0], dateFilter: { preset: 'today' } } }
+// @an typed: the speakers it fits stand in place of the results.
+export const MentionOffered: Story = {
+  args: {
+    state: results(), query: 'launch @an',
+    mentions: <SpeakerMentionList id="mentions" speakers={SPEAKERS.slice(0, 2)} activeId="anna" onSelect={() => {}} />,
+  },
+}
 // The backend's own words for a query it cannot run.
 export const QueryRefused: Story = { args: { state: { status: 'refused', message: 'Unclosed quote: close it with " or remove it' }, query: '"launch plan' } }
 export const BackendDown: Story = { args: { state: { status: 'failed' } } }
