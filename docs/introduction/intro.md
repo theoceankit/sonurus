@@ -60,11 +60,11 @@ Windows and macOS may not let Sonorus open the first time, because it comes from
 
 ## Found a bug or have an idea?
 
-Check [Known issues](../known-issues.md) first: your problem may already be there, with a workaround. If it is not, search the [GitHub issues](https://github.com/theoceankit/sonurus/issues), and if no one has reported it yet, open a new one. For a bug, say which version of Sonorus and which system you use, what you did and what happened. Ideas and feature requests are welcome there too.
+If something doesn't work or you're missing something, [open an issue on GitHub](https://github.com/theoceankit/sonurus/issues). For a bug, say which version of Sonorus and which system you use, what you did and what happened. Ideas and feature requests are welcome there too.
 
 Recordings often hold private conversations, so please don't attach them to an issue.
 
-:::tip
+:::heart
 
 Please let everyone in the call know you're recording: it's a matter of respect, and in some places a legal requirement.
 
