@@ -232,6 +232,7 @@ const DEFAULT_SETTINGS = {
   liveTranscription: false,
   liveTranscriptionModel: 'base',
   firstDayOfWeek: 'auto',
+  collapsedSections: [],
 }
 
 // The theme: 'system' follows the OS. themeSource also sets prefers-color-scheme in

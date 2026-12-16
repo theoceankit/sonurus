@@ -349,3 +349,95 @@ test('a click or a right click on a row of others clears the selection and is it
   expect(screen.queryByRole('menuitem')).toBeNull()
   expect(selectedTitles()).toEqual(['Design review'])
 })
+
+
+// ── Folded sections ───────────────────────────────────────────────────────────
+
+const header = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title}`) })
+
+// The folded sections as EditorScreen keeps them.
+function Foldable({ initial = [], sections = WITH_JOBS, onCollapsedChange = vi.fn() }: { initial?: string[]; sections?: SidebarSection[]; onCollapsedChange?: (title: string, collapsed: boolean) => void }) {
+  const [collapsed, setCollapsed] = useState<string[]>(initial)
+  const [selected, setSelected] = useState<number[] | null>(null)
+  return (
+    <Sidebar
+      sections={sections}
+      currentId={1}
+      selectedIds={selected ?? undefined}
+      onSelectionChange={setSelected}
+      collapsed={collapsed}
+      onCollapsedChange={(title, fold) => {
+        onCollapsedChange(title, fold)
+        setCollapsed(current => (fold ? [...current, title] : current.filter(other => other !== title)))
+      }}
+    />
+  )
+}
+
+test('a click on a section header folds it and reports it; another unfolds it', async () => {
+  const onCollapsedChange = vi.fn()
+  render(<Foldable onCollapsedChange={onCollapsedChange} />)
+  expect(header('Earlier').getAttribute('aria-expanded')).toBe('true')
+  await userEvent.click(header('Earlier'))
+  expect(onCollapsedChange).toHaveBeenLastCalledWith('Earlier', true)
+  expect(header('Earlier').getAttribute('aria-expanded')).toBe('false')
+  await userEvent.click(header('Earlier'))
+  expect(onCollapsedChange).toHaveBeenLastCalledWith('Earlier', false)
+  expect(header('Earlier').getAttribute('aria-expanded')).toBe('true')
+})
+
+test('a folded section hides its rows, jobs too, and counts them in its header', () => {
+  render(<Foldable initial={['This week']} />)
+  const [week, earlier] = screen.getAllByRole('region')
+  expect(within(week).queryByRole('button', { name: 'Job A' })).toBeNull()
+  expect(within(week).queryByRole('button', { name: /Design review/ })).toBeNull()
+  expect(header('This week').textContent).toContain('3')
+  // An unfolded one has no count.
+  expect(header('Earlier').textContent).toBe('Earlier')
+  expect(within(earlier).getByRole('button', { name: 'Job B' })).toBeTruthy()
+})
+
+test('the arrows, Home and End pass over the rows of a folded section and never stop on a header', async () => {
+  render(<Foldable initial={['This week']} sections={SECTIONS.concat([{ title: 'Pinned', rows: [recording(4, 'Pinned one')] }])} />)
+  row('Quarterly numbers').focus()
+  await userEvent.keyboard('{Home}')
+  expect(document.activeElement).toBe(row('Quarterly numbers'))
+  await userEvent.keyboard('{ArrowDown}')
+  expect(document.activeElement).toBe(row('Pinned one'))
+  await userEvent.keyboard('{ArrowUp}{ArrowUp}')
+  expect(document.activeElement).toBe(row('Quarterly numbers'))
+})
+
+test('Ctrl or Cmd with A and a range with Shift leave out the rows of a folded section', async () => {
+  const user = userEvent.setup()
+  const sections = SECTIONS.concat([{ title: 'Pinned', rows: [recording(4, 'Pinned one')] }])
+  render(<Foldable initial={['Earlier']} sections={sections} />)
+  row('Design review').focus()
+  await user.keyboard(`{${ctrl}>}a{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Pinned one'])
+  await user.click(row('Design review'))
+  await user.keyboard('{Shift>}')
+  await user.click(row('Pinned one'))
+  await user.keyboard('{/Shift}')
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Pinned one'])
+})
+
+test('folding a section takes its rows out of the selection', async () => {
+  const user = userEvent.setup()
+  render(<Foldable sections={SECTIONS} />)
+  await user.keyboard(`{${ctrl}>}`)
+  await user.click(row('Call with Mark'))
+  await user.click(row('Quarterly numbers'))
+  await user.keyboard(`{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
+  await user.click(header('Earlier'))
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark'])
+  // The open recording stays open when its own section folds.
+  await user.click(header('This week'))
+  expect(header('This week').getAttribute('aria-expanded')).toBe('false')
+})
+
+test('without onCollapsedChange the headers do not fold', () => {
+  render(<Sidebar sections={SECTIONS} />)
+  expect(screen.queryByRole('button', { name: /^This week/ })).toBeNull()
+})

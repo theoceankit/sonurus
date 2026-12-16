@@ -16,3 +16,45 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The button takes the whole header, its padding with it. */
+.foldable {
+  padding-inline: 0;
+}
+
+.fold {
+  composes: reset stateLayer from '../../styles/control.module.css';
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  height: 100%;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-md);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  outline: none;
+}
+
+/* Headers sit next to rows, so the ring stays inside, as theirs does. */
+.fold:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus);
+  outline-offset: calc(var(--border-width-strong) * -1);
+}
+
+.chevron {
+  flex: none;
+  display: flex;
+  transition: transform var(--duration-slow) var(--ease-standard);
+}
+
+.chevron[data-folded] {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

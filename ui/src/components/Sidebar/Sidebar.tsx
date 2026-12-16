@@ -6,6 +6,7 @@ import type { StackSpeaker } from '../AvatarStack/AvatarStack'
 import { Button } from '../Button/Button'
 import { ContextMenu } from '../Menu/Menu'
 import { RecordingRow } from '../RecordingRow/RecordingRow'
+import { Reveal } from '../Reveal/Reveal'
 import { ScrollBar } from '../ScrollBar/ScrollBar'
 import { ScrollFade, useScrollEdges } from '../ScrollFade/ScrollFade'
 import { SectionHeader } from '../SectionHeader/SectionHeader'
@@ -62,12 +63,17 @@ interface SidebarProps {
   // The recording whose title is a field, and what was typed in it (null: cancelled).
   renamingId?: number | null
   onRenameDone?: (id: number, next: string | null) => void
+  // The sections folded, by title. With onCollapsedChange a click on a header folds
+  // its section or unfolds it; the rows of a folded one are out of the arrows' way and
+  // of the selection, and folding takes them out of it.
+  collapsed?: readonly string[]
+  onCollapsedChange?: (title: string, collapsed: boolean) => void
   className?: string
 }
 
 // The list of recordings, with rows of others among them. A section with nothing in it
 // is not passed at all.
-export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, className }: SidebarProps) {
+export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, className }: SidebarProps) {
   const { area, scrollRef, bottom } = useScrollEdges()
   const [menuOf, setMenuOf] = useState<number | null>(null)
   const rows = useRef(new Map<number, HTMLButtonElement>())
@@ -78,7 +84,10 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   // a click starts from the open row and a key from the row in focus.
   const anchor = useRef<number | null>(null)
   const anchorFor = (fallback: number | null) => (selectedIds === undefined ? fallback : anchor.current ?? fallback)
-  const all = sections.flatMap(section => section.rows)
+  const folds = onCollapsedChange !== undefined
+  const isFolded = (title: string) => folds && collapsed.includes(title)
+  // The rows to be seen: those of folded sections are neither moved to nor selected.
+  const all = sections.flatMap(section => (isFolded(section.title) ? [] : section.rows))
   const recordings = all.filter((row): row is SidebarRecording => !isSlot(row))
   const order = recordings.map(recording => recording.id)
   // Where the arrows go: every row, recordings and others.
@@ -150,6 +159,16 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     setMenuOf(current => (open ? id : current === id ? null : current))
   }
 
+  // What was selected in a section goes as it folds; null when the open one is all that is left.
+  const fold = (section: SidebarSection, expanded: boolean) => {
+    if (!expanded && selectedIds !== undefined && select) {
+      const inside = new Set(section.rows.filter((row): row is SidebarRecording => !isSlot(row)).map(row => row.id))
+      const left = selectedIds.filter(id => !inside.has(id))
+      if (left.length !== selectedIds.length) select(left.length === 0 ? null : left)
+    }
+    onCollapsedChange?.(section.title, !expanded)
+  }
+
   // The focus goes back to the row unless it already went somewhere else.
   const renameDone = (id: number, next: string | null) => {
     onRenameDone?.(id, next)
@@ -208,9 +227,9 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
           {state === 'ready' && sections.length === 0 && (
             <Stack paddingX={2}><span className={styles.message}>No recordings yet</span></Stack>
           )}
-          {state === 'ready' && sections.map(section => (
-            <section key={section.title} aria-label={section.title} className={styles.section}>
-              <SectionHeader title={section.title} />
+          {state === 'ready' && sections.map(section => {
+            const folded = isFolded(section.title)
+            const list = (
               <Stack as="ul" gap="half" align="stretch" className={styles.list}>
                 {section.rows.map(row => (isSlot(row)
                   ? (
@@ -229,8 +248,16 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
                   )
                   : <li key={keyOf(row)}>{recordingRow(row)}</li>))}
               </Stack>
-            </section>
-          ))}
+            )
+            return (
+              <section key={section.title} aria-label={section.title} className={styles.section}>
+                {folds
+                  ? <SectionHeader title={section.title} meta={folded ? String(section.rows.length) : undefined} expanded={!folded} onExpandedChange={expanded => fold(section, expanded)} />
+                  : <SectionHeader title={section.title} />}
+                {folds ? <Reveal open={!folded}>{list}</Reveal> : list}
+              </section>
+            )
+          })}
         </div>
         <ScrollBar area={area} />
         {bottom && <ScrollFade edge="bottom" surface="sunken" size="lg" />}

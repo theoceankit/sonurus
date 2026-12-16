@@ -36,13 +36,20 @@
   display: flex;
   flex-direction: column;
   flex: none;
-  gap: var(--space-half);
 }
 
+/* The gap under the header is the list's own padding, and one as deep at its end, so
+   the line where a dragged job would drop, which stands in the gap beside a row, is
+   not cut by the box a folding section opens and closes in. */
 .list {
   margin: 0;
-  padding: 0;
+  padding: var(--space-half) 0;
   list-style: none;
+}
+
+/* The padding at the end is taken back from the gap between sections. */
+.section + .section {
+  margin-top: calc(var(--space-half) * -1);
 }
 
 .message {
