@@ -400,6 +400,44 @@ def test_delete_unknown_job(env):
     assert make().delete("nope") is False
 
 
+def test_delete_many_removes_them_with_their_audio_and_publishes_once(env):
+    make, _, _, recordings = env
+    q = make()
+    a, b, c = (_add(q, recordings, t) for t in "abc")
+    original = recordings.parent / "kept.wav"
+    original.write_bytes(b"x")
+    over = q.add(audio_path=str(original), title="over", whisper_model="small", language=None,
+                 kind="transcribe_again", transcript_id=7)
+    events = []
+    q.subscribe(events.append)
+    assert q.delete_many([a["id"], c["id"], over["id"], "nope"]) == 3
+    assert titles(q) == ["b"]
+    assert not (recordings / "sonorus-import-a.wav").exists()
+    assert not (recordings / "sonorus-import-c.wav").exists()
+    assert (recordings / "sonorus-import-b.wav").exists()
+    assert original.exists()  # the audio of a finished recording stays
+    assert [e["type"] for e in events] == ["snapshot"]
+
+
+def test_delete_many_with_the_running_job_stops_it_and_the_queue_goes_on(env):
+    make, _, runner, recordings = env
+    q = make()
+    runner.hold("a")
+    a, b, _ = (_add(q, recordings, t) for t in "abc")
+    q.start()
+    wait_for(lambda: runner.started == ["a"])
+    assert q.delete_many([b["id"], a["id"]]) == 2
+    assert runner.cancelled == ["a"]
+    assert not (recordings / "sonorus-import-a.wav").exists()
+    wait_for(lambda: q.snapshot()["jobs"] == [])
+    assert runner.started == ["a", "c"]  # b went before it could start
+
+
+def test_delete_many_of_jobs_already_gone(env):
+    make, *_ = env
+    assert make().delete_many(["nope", "gone"]) == 0
+
+
 # ── Edit and reorder ──────────────────────────────────────────────────────────
 
 def test_update_a_waiting_job(env):

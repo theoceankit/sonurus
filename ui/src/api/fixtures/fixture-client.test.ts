@@ -636,6 +636,16 @@ describe('queue controls', () => {
     await expect(client.deleteQueueJob('a')).rejects.toMatchObject({ status: 404 })
   })
 
+  test('deleting several stops the running one among them and passes over those gone, in one snapshot', async () => {
+    const client = await withJobs()
+    const seen: string[][] = []
+    client.subscribeQueueEvents(event => { if (event.type === 'snapshot') seen.push(event.jobs.map(j => j.id)) })
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+    await expect(client.deleteQueueJobs(['a', 'c', 'gone'])).resolves.toBe(2)
+    expect(await client.getQueue()).toMatchObject({ running_job_id: null, step: null })
+    expect(seen.slice(1)).toEqual([['b']])
+  })
+
   test('listeners get each change as a snapshot', async () => {
     const client = await withJobs()
     const seen: string[][] = []

@@ -385,6 +385,27 @@ def test_delete_removes_the_job_and_its_audio(api):
     assert tc.delete(f"/queue/jobs/{job['id']}").status_code == 404
 
 
+def test_delete_several_removes_them_in_one_request(api):
+    tc, queue, runner, tmp_path = api
+    runner.hold("A")
+    a = _post(tc, tmp_path, "A.wav")
+    b = _post(tc, tmp_path, "B.wav")
+    c = _post(tc, tmp_path, "C.wav")
+    tc.post("/queue/start")
+    wait_for(lambda: runner.started == ["A"])
+    r = tc.post("/queue/jobs/delete", json={"ids": [a["id"], b["id"], "nope"]})
+    assert r.status_code == 200 and r.json() == {"deleted": 2}
+    assert runner.cancelled == ["A"]
+    wait_for(lambda: [j["id"] for j in queue.snapshot()["jobs"]] in ([c["id"]], []))
+    assert len(_imports(tmp_path)) <= 1
+
+
+def test_delete_several_needs_ids(api):
+    tc, *_ = api
+    assert tc.post("/queue/jobs/delete", json={"ids": []}).status_code == 422
+    assert tc.post("/queue/jobs/delete", json={"ids": ["gone"]}).json() == {"deleted": 0}
+
+
 def test_retry(api):
     tc, queue, runner, tmp_path = api
     runner.outcomes["Team Meeting"] = RuntimeError("boom")

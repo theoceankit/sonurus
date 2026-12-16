@@ -61,7 +61,7 @@ Deletes waveform levels whose audio is gone, and unfinished `.levels.part` files
 | `POST /queue/jobs` | `import_audio()` runs before the job is queued, so the copy exists even if the original disappears while the job waits. A copy error returns `400` and no job is queued. |
 | Job paused, interrupted or failed | The copy stays: the job runs again later or is retried. |
 | Job saved | `transcriptions.audio_file` is the copy's path; the waveform levels are worked out next to it; the job leaves the queue. |
-| `DELETE /queue/jobs/{id}` | `discard_owned_audio()` removes the job's audio — the copy or the live recording — and its levels. |
+| `DELETE /queue/jobs/{id}`, `POST /queue/jobs/delete` | `discard_owned_audio()` removes the job's audio — the copy or the live recording — and its levels. |
 | Backend startup | `remove_orphan_imports()` with the audio of all transcripts and all queued jobs removes copies nothing references (e.g. the backend stopped between copying and queuing); `remove_orphan_levels()` then removes levels without audio. |
 | `DELETE /transcripts/{id}` | The copy is removed like a live recording (`_delete_owned_recording`), with its levels. |
 | `POST /data/reset` | `recordings/` is emptied, levels included, and the queue cleared. |

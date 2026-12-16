@@ -507,6 +507,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/queue/jobs/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Jobs
+         * @description Delete several jobs and their audio in one go (a running one among them
+         *     is stopped first). Jobs already gone, such as one that finished meanwhile,
+         *     are passed over.
+         */
+        post: operations["delete_jobs_queue_jobs_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/queue/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1720,6 +1742,14 @@ export interface components {
             type: "job_failed";
         };
         /**
+         * JobIdsRequest
+         * @description Several jobs at once, such as those selected in the sidebar.
+         */
+        JobIdsRequest: {
+            /** Ids */
+            ids: string[];
+        };
+        /**
          * JobProgressState
          * @description The running job: share done (0…1, never back), seconds since it
          *     started, about how many seconds are left (null until it can be told).
@@ -1765,6 +1795,14 @@ export interface components {
             duration: number;
             /** Levels */
             levels: number[];
+        };
+        /**
+         * JobsDeleted
+         * @description How many of the jobs were deleted: those already gone are not counted.
+         */
+        JobsDeleted: {
+            /** Deleted */
+            deleted: number;
         };
         /**
          * LiveRecording
@@ -3658,6 +3696,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_jobs_queue_jobs_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobsDeleted"];
                 };
             };
             /** @description Validation Error */

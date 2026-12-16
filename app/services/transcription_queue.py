@@ -545,6 +545,39 @@ class TranscriptionQueue:
         self._publish()
         return True
 
+    def delete_many(self, job_ids: list[str]) -> int:
+        """Delete several jobs and their audio, as delete() does each, with one
+        snapshot after them all: the waiting ones go first, so none of them
+        starts as the running one among them is stopped. Ids of jobs already
+        gone are passed over. How many were deleted."""
+        deleted = 0
+        running = False
+        with self._cond:
+            for job_id in dict.fromkeys(job_ids):
+                job = self._store.get(job_id)
+                if job is None:
+                    continue
+                if job_id == self._running_id:
+                    running = True
+                    continue
+                self._store.delete(job_id)
+                self._discard_audio(job)
+                deleted += 1
+            if running:
+                # The worker publishes as the job ends, with the others gone.
+                job_id = self._running_id
+                self._deleting.add(job_id)
+                self._cancel.set()
+                while self._running_id == job_id:
+                    self._cond.wait()
+                result = self._delete_results.pop(job_id)
+                if isinstance(result, Exception):
+                    raise result
+                deleted += result
+        if not running:
+            self._publish()
+        return deleted
+
     def job_for_transcript(self, transcript_id: int) -> dict | None:
         """The job over a finished recording (waiting, running or failed), if any."""
         with self._cond:
