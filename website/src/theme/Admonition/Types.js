@@ -5,8 +5,9 @@ import AppIcon from '@site/src/components/AppIcon';
 import HeartSvg from '@site/src/icons/heart.svg';
 
 // :::heart — a kind word to the reader, in the accent colour: a heart beside the
-// text, no heading. The keyword is registered in docusaurus.config.js.
-function HeartAdmonition({children, className}) {
+// text, and a small heading above it when one is given (:::heart[Title]).
+// The keyword is registered in docusaurus.config.js.
+function HeartAdmonition({children, className, title}) {
   return (
     <div
       className={clsx(
@@ -17,7 +18,10 @@ function HeartAdmonition({children, className}) {
         className,
       )}>
       <AppIcon svg={HeartSvg} size={16} className="admonition-heart-icon" />
-      <div className="admonition-heart-content">{children}</div>
+      <div className="admonition-heart-content">
+        {title && <div className="admonition-heart-title">{title}</div>}
+        {children}
+      </div>
     </div>
   );
 }

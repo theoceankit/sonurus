@@ -688,6 +688,11 @@ table tbody tr:last-child td {
   color: var(--docs-admonition-fg);
 }
 
+.admonition-heart-title {
+  font-weight: var(--type-weight-semibold);
+  margin-bottom: var(--space-1);
+}
+
 .admonition-heart-content > :last-child {
   margin-bottom: 0;
 }
