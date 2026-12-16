@@ -50,13 +50,15 @@ Read more on the [Privacy](../privacy.md) page.
 - Search across transcripts and notes, by speaker and date
 - Export to text, Markdown, JSON or MP3
 
-## First steps
+## Install
 
-1. **Download the installer** for your system from [GitHub Releases](https://github.com/theoceankit/sonurus/releases).
-2. **Install it.** If your system stops the first launch, the guide for [Linux](../build-and-install/linux.md#install), [macOS](../build-and-install/macos.md#install) or [Windows](../build-and-install/windows.md#install) shows what to do.
-3. **Download a Whisper model** in Settings → Models. Larger models are more accurate and slower. The speaker model comes with the app, and no account or token is needed.
-4. **Record or import.** Press **+** for a new recording, or drop audio files on the window. When the recording stops, it is transcribed in the background.
-5. **Name the speakers** in the transcript. The next recording with the same voices names them for you.
+Download the file for your system from [GitHub Releases](https://github.com/theoceankit/sonurus/releases):
+
+- **macOS** (Apple Silicon): `Sonorus-<version>-arm64.dmg`
+- **Windows** 10 or 11: `Sonorus.Setup.<version>.exe`
+- **Linux** (x86_64): `Sonorus-<version>.AppImage`
+
+Sonorus is not signed by Apple or Microsoft, so the first launch takes an extra step or two. The guide for [macOS](../build-and-install/macos.md#install), [Windows](../build-and-install/windows.md#install) or [Linux](../build-and-install/linux.md#install) walks you through it.
 
 ## Where to go next
 
