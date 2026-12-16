@@ -29,7 +29,7 @@ const results = () => within(screen.getByRole('listbox', { name: 'Search results
 async function typeQuery(text: string) {
   await userEvent.click(titlebarField())
   await waitFor(() => expect(document.activeElement).toBe(panelField()))
-  await userEvent.type(panelField(), text)
+  if (text) await userEvent.type(panelField(), text)
 }
 
 describe('opening', () => {
@@ -169,6 +169,35 @@ describe('filters', () => {
     weekAgo.setDate(today.getDate() - 6)
     await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ from: day(weekAgo), to: day(today) })))
     expect(within(panel()).getByRole('button', { name: 'Date: Last 7 days' })).toBeTruthy()
+  })
+})
+
+describe('without words', () => {
+  test('a speaker alone lists the recordings they speak in, newest first, and one opens by a click', async () => {
+    const { search, onOpenHit } = setup()
+    await typeQuery('')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Speaker' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Anna Petrova/ }))
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith({ q: '', speaker: 'anna.petrova', limit: 20, offset: 0 }))
+    const recordings = await results().findAllByRole('option')
+    expect(recordings.length).toBeGreaterThan(0)
+    expect(within(panel()).queryByRole('button', { name: /^Sort/ })).toBeNull()
+    await userEvent.click(panelField())
+    await userEvent.keyboard('{ArrowDown}')
+    expect(panelField().getAttribute('aria-activedescendant')).toBe(recordings[0].id)
+    await userEvent.click(recordings[0])
+    expect(onOpenHit).toHaveBeenCalledWith({ recordingId: expect.any(Number), kind: 'title' })
+  })
+
+  test('words again bring the hits and the order back', async () => {
+    setup()
+    await typeQuery('')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Speaker' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Anna Petrova/ }))
+    await results().findAllByRole('option')
+    await userEvent.type(panelField(), 'release')
+    expect(await screen.findByRole('group', { name: 'Weekly product sync' })).toBeTruthy()
+    expect(within(panel()).getByRole('button', { name: 'Sort: Relevant' })).toBeTruthy()
   })
 })
 

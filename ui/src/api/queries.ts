@@ -55,12 +55,17 @@ export type SearchFilters = Omit<SearchParams, 'limit' | 'offset'>
 // Recordings come in pages of this many.
 export const SEARCH_PAGE = 20
 
-// What the query and filters find, a page at a time. Nothing is asked for while the
-// panel is closed or for less than two characters; a new query keeps the last results
-// on the screen until its own come.
+// What the query and filters find, a page at a time. Under two characters, a speaker
+// or a date alone asks for the recordings it keeps, newest first, with no order to
+// give; with neither, and while the panel is closed, nothing is asked for. A new query
+// keeps the last results on the screen until its own come.
 export function useSearch(filters: SearchFilters, open: boolean) {
   const api = useApi()
-  const params = { ...filters, q: filters.q.trim() }
+  const q = filters.q.trim()
+  const words = q.length >= 2
+  const { sort, ...rest } = filters
+  const params: SearchFilters = words ? { ...filters, q } : { ...rest, q: '' }
+  const filtered = !!(filters.speaker || filters.from || filters.to)
   return useInfiniteQuery({
     queryKey: queryKeys.search(params),
     queryFn: ({ pageParam }) => api.search({ ...params, limit: SEARCH_PAGE, offset: pageParam }),
@@ -69,7 +74,7 @@ export function useSearch(filters: SearchFilters, open: boolean) {
       const loaded = pages.reduce((count, page) => count + page.recordings.length, 0)
       return loaded < last.total_recordings && last.recordings.length > 0 ? loaded : undefined
     },
-    enabled: open && params.q.length >= 2,
+    enabled: open && (words || filtered),
     placeholderData: keepPreviousData,
   })
 }

@@ -36,3 +36,18 @@ export const LongTitle: Story = {
     </SearchResult>
   ),
 }
+
+// Found by filters alone, without words: the recording is one row to open, no count.
+export const ByFiltersAlone: Story = {
+  render: () => (
+    <>
+      {RECORDINGS.map(recording => (
+        <SearchResult key={recording.id} title={recording.title} date={recording.date} duration={recording.duration} hitCount={0} />
+      ))}
+    </>
+  ),
+}
+
+export const ByFiltersAloneActive: Story = {
+  render: () => <SearchResult title={weekly.title} date={weekly.date} duration={weekly.duration} hitCount={0} active />,
+}

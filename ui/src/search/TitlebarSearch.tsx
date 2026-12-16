@@ -11,7 +11,7 @@ import type { FilterSpeaker } from '../components/SpeakerFilterMenu/SpeakerFilte
 import { useFirstDayOfWeek } from '../platform/settings'
 import { SEARCH_DELAY } from '../styles/motion'
 import { scaleValue } from '../styles/scale'
-import { dateRange, filterSpeakers, hitKey, moveActive, panelState, suggestionsOf } from './search-state'
+import { dateRange, filterSpeakers, hitKey, MIN_QUERY, moveActive, optionKeys, panelState, recordingKey, suggestionsOf } from './search-state'
 import { useSearchShortcut } from './search-keys'
 
 // Where a hit leads: its recording, and in it the segment from its start, the
@@ -78,8 +78,11 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
   const pages = search.data?.pages
   // Until the typing rests, what the last query found stays, or the panel waits.
   const typing = settled.trim() !== query.trim()
+  const filtered = speakerFilter !== null || dateFilter !== null
+  const byFilters = filtered && query.trim().length < MIN_QUERY
   const state = panelState({
     query,
+    filtered,
     pages: typing && !pages ? undefined : pages,
     pending: search.isPending || typing,
     error: search.error,
@@ -88,9 +91,12 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
     fetchingNextPage: search.isFetchingNextPage,
   }, known)
 
-  const hits = useMemo(() => new Map((pages ?? []).flatMap(page => page.recordings.flatMap(recording =>
-    recording.hits.map((hit, index) => [hitKey(recording.recording_id, index), searchTarget(recording.recording_id, hit)] as const)))), [pages])
-  const keys = state.status === 'results' ? state.recordings.flatMap(recording => recording.hits.map(hit => hit.key)) : []
+  // Where each option leads: a hit to its place, a recording shown without hits to itself.
+  const hits = useMemo(() => new Map<string, SearchTarget>((pages ?? []).flatMap(page => page.recordings.flatMap(recording => [
+    [recordingKey(recording.recording_id), { recordingId: recording.recording_id, kind: 'title' } as const],
+    ...recording.hits.map((hit, index) => [hitKey(recording.recording_id, index), searchTarget(recording.recording_id, hit)] as const),
+  ]))), [pages])
+  const keys = state.status === 'results' ? optionKeys(state.recordings) : []
   const shownActive = active !== null && keys.includes(active) ? active : null
 
   useSearchShortcut(() => setOpen(true))
@@ -197,6 +203,7 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
             )}
             state={state}
             query={query}
+            byFilters={byFilters}
             speakers={filterable}
             suggestions={suggestionsOf(pages?.[0], filterable)}
             speakerFilter={speakerFilter}
@@ -210,6 +217,7 @@ export function TitlebarSearch({ onOpenHit, initialQuery = '', initialOpen = fal
             activeHit={shownActive}
             onActiveHit={setActive}
             onOpenHit={(recording: PanelRecording, hit: PanelHit) => { void recording; openHit(hit.key) }}
+            onOpenRecording={recording => openHit(recording.key)}
             onRetry={() => {
               if (search.isFetchNextPageError) void search.fetchNextPage()
               else void search.refetch()

@@ -57,8 +57,10 @@ function noteBlocks(doc: NoteDocument, nameOf: (id: string) => string | undefine
 
 const blankHit = { start: null, end: null, speaker_id: null, speaker_name: null, speaker_handle: null, unassigned: false, block: null }
 
-export function fixtureSearch(data: SearchData, { q, speaker, from, to, sort = 'relevance', limit = 20, offset = 0 }: SearchParams): SearchResponse {
-  const words = queryWords(q)
+export function fixtureSearch(data: SearchData, { q = '', speaker, from, to, sort = 'relevance', limit = 20, offset = 0 }: SearchParams): SearchResponse {
+  // Without words, filters alone list the recordings they keep, newest first.
+  const alone = q.trim().length < 2 && !!(speaker || from || to)
+  const words = alone ? [] : queryWords(q)
   const handle = speaker?.replace(/^@/, '').toLowerCase()
   const filterSpeaker = handle ? data.speakers.find(s => s.handle?.toLowerCase() === handle) : undefined
   if (handle && !filterSpeaker) throw new ApiError(400, `No speaker has the handle @${handle}`)
@@ -95,12 +97,13 @@ export function fixtureSearch(data: SearchData, { q, speaker, from, to, sort = '
       const ranges = matches(text, words)
       if (ranges.length) hits.push({ ...blankHit, kind: 'note', snippet: text, highlights: ranges, block })
     })
-    if (!hits.length) return []
     const duration = detail.segments.reduce((end, s) => Math.max(end, s.end), 0)
+    if (alone) return [{ recording_id: detail.id, title, created_at: createdAt, duration_sec: duration, hit_count: 0, hits: [] }]
+    if (!hits.length) return []
     return [{ recording_id: detail.id, title, created_at: createdAt, duration_sec: duration, hit_count: hits.length, hits: hits.slice(0, 3) }]
   }).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.recording_id - a.recording_id)
   // Relevance, roughly: more hits first, as the backend weighs them against length.
-  if (sort === 'relevance') found.sort((a, b) => b.hit_count - a.hit_count)
+  if (sort === 'relevance' && !alone) found.sort((a, b) => b.hit_count - a.hit_count)
 
   const speakers = data.speakers
     .filter(s => s.name && (words.some(word => fold(s.handle ?? '').startsWith(word) || fold(s.name!).split(/\s+/).some(part => part.startsWith(word)))))

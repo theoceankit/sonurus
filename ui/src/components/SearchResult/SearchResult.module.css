@@ -40,3 +40,15 @@
   font: var(--font-caption);
   user-select: none;
 }
+
+/* A recording found by filters alone: one row to open, as tall as a control, lit as
+   a hit is under the arrow keys or the pointer. */
+.option {
+  height: var(--size-control-md);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.active {
+  background: var(--color-fill-hover);
+}
