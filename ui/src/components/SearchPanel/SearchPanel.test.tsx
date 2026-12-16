@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { expect, test, vi } from 'vitest'
 import css from './SearchPanel.module.css?raw'
-import { SearchPanel, type SearchPanelState } from './SearchPanel'
+import { SearchPanel, type SearchPanelState, type SearchSort } from './SearchPanel'
 import { RECORDINGS, SPEAKERS, SUGGESTIONS } from './search-stories-data'
 
 function rule(selector: string) {
@@ -10,7 +11,9 @@ function rule(selector: string) {
   return css.slice(start, css.indexOf('}', start))
 }
 
-function renderPanel(state: SearchPanelState, { speakerFilter = null as (typeof SPEAKERS)[number] | null } = {}) {
+function renderPanel(state: SearchPanelState, {
+  speakerFilter = null as (typeof SPEAKERS)[number] | null, sort = 'relevance' as SearchSort, onSort = () => {},
+} = {}) {
   return render(
     <SearchPanel
       field={<input aria-label="Search transcripts" />}
@@ -23,6 +26,8 @@ function renderPanel(state: SearchPanelState, { speakerFilter = null as (typeof 
       firstDay={1}
       onSpeakerFilter={() => {}}
       onDateFilter={() => {}}
+      sort={sort}
+      onSort={onSort}
       listId="results"
     />,
   )
@@ -74,6 +79,30 @@ test('nothing found stands in the middle, Clear filters under it, the words stil
   const centred = rule('.centred')
   expect(centred).toContain('align-items: center')
   expect(centred).toContain('text-align: center')
+})
+
+test('the order is at the end of the filters: Relevant or Newest, picked from its menu', async () => {
+  const onSort = vi.fn()
+  renderPanel({ status: 'results', recordings: RECORDINGS, more: 'none' }, { onSort })
+  const order = screen.getByRole('button', { name: 'Sort: Relevant' })
+  expect(order.textContent).toBe('Relevant')
+  expect(order.closest('.filters')?.lastElementChild?.contains(order)).toBe(true)
+  await userEvent.click(order)
+  expect(screen.getByRole('menuitemradio', { name: 'Relevant' }).getAttribute('aria-checked')).toBe('true')
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Newest' }))
+  expect(onSort).toHaveBeenCalledWith('newest')
+})
+
+test('newest first shows as Newest', () => {
+  renderPanel({ status: 'hint' }, { sort: 'newest' })
+  expect(screen.getByRole('button', { name: 'Sort: Newest' }).textContent).toBe('Newest')
+})
+
+test('Clear filters leaves the order as it is', async () => {
+  const onSort = vi.fn()
+  renderPanel({ status: 'empty' }, { speakerFilter: SPEAKERS[0], sort: 'newest', onSort })
+  await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  expect(onSort).not.toHaveBeenCalled()
 })
 
 test('a failure keeps its words on the left', () => {

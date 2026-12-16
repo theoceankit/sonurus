@@ -873,6 +873,7 @@ Recordings found by the text of their segments, their title (the audio file's na
 | `limit` | Recordings per page, 1–100, default 20. |
 | `offset` | Recordings to skip (hits to skip with `recording_id`), default 0. |
 | `hits_per_recording` | Hits returned per recording, 1–50, default 3. |
+| `sort` | `relevance` (the default): the recordings most about the query first; `newest`: the newest first. No effect with `recording_id`. |
 
 **Query.** Words side by side must all be found. `AND`, `OR` and `NOT` in capitals are operators; in lowercase they are words. Parentheses group: `(budget OR estimate) AND november`. `"a phrase"` is found word for word. Every word is found by its beginning (`budget` finds `budgets` and `budgetary`), with no other forms of a word: `бюджета` does not find `бюджет`, search for the shorter stem. Case does not matter and Ё is Е. A match lies within one segment, one title or one block of a note (a paragraph, heading or list item); a phrase split between two segments is not found.
 
@@ -898,11 +899,11 @@ Recordings found by the text of their segments, their title (the audio file's na
 }
 ```
 
-- Recordings come newest first; the hits of a recording in its order: the title, the segments by time, then the note's blocks. `hit_count` counts every hit of the recording, `total_hits` and `total_recordings` every hit and recording of the search, not only those on the page.
+- Recordings come most relevant first, or newest first with `sort=newest`; equal scores newest first. Relevance weighs where a hit is (a title most, then a block of the note, then a segment), whether its words are whole or only the beginning of longer ones, and how many hits the recording has against how long it is ([Relevance](../services/SearchService.md#relevance)). The hits of a recording come in its order whatever the sort: the title, the segments by time, then the note's blocks. `hit_count` counts every hit of the recording, `total_hits` and `total_recordings` every hit and recording of the search, not only those on the page.
 - `kind` is `title`, `segment` or `note`. A segment hit has its time and speaker; an unnamed speaker has an id and no name, a segment of no speaker is `unassigned` with no id. A note hit is one block of the note, with a speaker mention read as the speaker's name now and a timecode as `[12:34]`. Its `block` is the place of that block among the note's non-empty text blocks (paragraphs, headings, code blocks, the paragraphs of list items and quotes), from 0, so the app can scroll to it; other hits have `null`.
 - `snippet` is the text as written; one longer than 30 words is cut to 30 words around the first match, with `…` where it was cut. `highlights` are `[start, end)` positions of the matches in `snippet`.
 - `speakers` lists named speakers (at most 10) with a word of their name, or their handle, starting with a word the query looks for, whether or not anything was found: the app offers them as a filter.
-- `400` with a one-line `detail` saying what to fix for a query that cannot be searched (empty, shorter than two characters, an unclosed quote or parenthesis, an operator without words on both sides, a query of `NOT` only), an unknown handle or a wrong date; `404` for an unknown `recording_id`; `422` for a limit out of range.
+- `400` with a one-line `detail` saying what to fix for a query that cannot be searched (empty, shorter than two characters, an unclosed quote or parenthesis, an operator without words on both sides, a query of `NOT` only), an unknown handle or a wrong date; `404` for an unknown `recording_id`; `422` for a limit out of range or a `sort` other than `relevance` and `newest`.
 
 ## Speakers
 

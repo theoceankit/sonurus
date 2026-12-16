@@ -6,15 +6,16 @@ import { SearchField } from '../SearchField/SearchField'
 import type { FilterSpeaker } from '../SpeakerFilterMenu/SpeakerFilterMenu'
 import { Titlebar } from '../Titlebar/Titlebar'
 import { scaleValue } from '../../styles/scale'
-import { SearchPanel, type SearchPanelState } from './SearchPanel'
+import { SearchPanel, type SearchPanelState, type SearchSort } from './SearchPanel'
 import { MANY_RECORDINGS, RECORDINGS, SPEAKERS, SUGGESTIONS } from './search-stories-data'
 import styles from './SearchPanel.stories.module.css'
 
 type PanelArgs = Partial<ComponentProps<typeof SearchPanel>>
 
 // The panel with its filters working; the rest is what the story gives.
-function Panel({ state, speakerFilter: initialSpeaker = null, dateFilter: initialDate = null, ...props }: PanelArgs & { state: SearchPanelState }) {
+function Panel({ state, speakerFilter: initialSpeaker = null, dateFilter: initialDate = null, sort: initialSort = 'relevance', ...props }: PanelArgs & { state: SearchPanelState }) {
   const listId = useId()
+  const [sort, setSort] = useState<SearchSort>(initialSort)
   const [speakerFilter, setSpeakerFilter] = useState<FilterSpeaker | null>(initialSpeaker)
   const [dateFilter, setDateFilter] = useState<DateFilter | null>(initialDate)
   const [active, setActive] = useState<string | null>(state.status === 'results' ? state.recordings[0]?.hits[0]?.key ?? null : null)
@@ -30,6 +31,8 @@ function Panel({ state, speakerFilter: initialSpeaker = null, dateFilter: initia
       firstDay={1}
       onSpeakerFilter={setSpeakerFilter}
       onDateFilter={setDateFilter}
+      sort={sort}
+      onSort={setSort}
       state={state}
       {...props}
     />
@@ -49,6 +52,7 @@ const results = (more: 'none' | 'idle' | 'loading' | 'failed' = 'none'): SearchP
 })
 
 export const Results: Story = { args: { state: results(), suggestions: SUGGESTIONS } }
+export const NewestFirst: Story = { args: { state: results(), sort: 'newest' } }
 export const WithFilters: Story = { args: { state: results(), speakerFilter: SPEAKERS[0], dateFilter: { preset: 'month' } } }
 export const CustomRangeFilter: Story = { args: { state: results(), dateFilter: { preset: 'custom', from: '2026-09-01', to: '2026-09-30' } } }
 export const SpeakerMenuOpen: Story = { args: { state: results(), initialMenu: 'speaker' } }

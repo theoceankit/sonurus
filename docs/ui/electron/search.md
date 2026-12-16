@@ -22,7 +22,7 @@ What is typed is sent after typing rests for `--delay-search` (250 ms), from two
 
 ## Results
 
-Recordings with matches, newest first, each with its title, the number of its matches, its date and its length (`SearchResult`), over its first three matches (`SearchHit`), then how many more it has. A match shows the text around it, up to two lines, the matched words in the text's own colour and weight, stronger than the rest: no colour of their own, so they do not look like a highlight in the transcript or a speaker's colour. A segment shows its speaker's avatar and name, as the transcript does (Unknown speaker, Unassigned), and when it starts; a match in the title or in the note says Title or Note.
+Recordings with matches, most relevant first or newest first (see [Order](#order)), each with its title, the number of its matches, its date and its length (`SearchResult`), over its first three matches (`SearchHit`), then how many more it has. A match shows the text around it, up to two lines, the matched words in the text's own colour and weight, stronger than the rest: no colour of their own, so they do not look like a highlight in the transcript or a speaker's colour. A segment shows its speaker's avatar and name, as the transcript does (Unknown speaker, Unassigned), and when it starts; a match in the title or in the note says Title or Note.
 
 The next recordings are asked for as the list scrolls near its end (a scroll handler: neither jsdom nor a hidden window has an IntersectionObserver). Loading more says so at the end of the list; a failure there is a line with Retry, and the recordings already shown stay.
 
@@ -39,9 +39,13 @@ Two chips (`FilterChip`) under the field. A chip with nothing chosen says what i
 
 Dates are written as the app writes them everywhere, 4 Oct 2026, whatever the system's locale; only the first day of the week can come from it: the calendar starts the week on the day of the setting First day of week ([Settings](settings.md#general)), which by default is the locale's (`firstDayOfWeek()`), Monday when it says nothing. The browser's own date input is not used: its picker and format are the system's.
 
+## Order
+
+At the far end of the row of chips, the order of the recordings: Relevant, the most relevant first, or Newest, the newest first, picked from its menu. It is quieter than a chip, as it filters nothing. It is Relevant when the app starts; a choice then stays as the query and the filters do, after the panel closes, until the app starts again, and Clear filters leaves it. It goes with the query as `sort`, so another order is another search, read again from its first page. What relevance weighs is in [Search Service](../../services/SearchService.md#relevance); the matches of a recording come in its own order either way.
+
 ## The keyboard
 
-The panel's field is a combobox over the results' listbox. Up and down move the active match, which scrolls into view and is read through `aria-activedescendant`; from none, down goes to the first and up to the last, and neither goes past the ends. Enter opens the active match, or the first. Tab goes from the field to the chips. The pointer over a match makes it the active one.
+The panel's field is a combobox over the results' listbox. Up and down move the active match, which scrolls into view and is read through `aria-activedescendant`; from none, down goes to the first and up to the last, and neither goes past the ends. Enter opens the active match, or the first. Tab goes from the field to the chips and the order. The pointer over a match makes it the active one.
 
 ## Opening a match
 

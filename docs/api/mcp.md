@@ -103,10 +103,10 @@ A line has the time from the part's first segment to the end of its last, its sp
 
 ### Search
 
-`search` takes the parameters of [`GET /search`](endpoints.md#get-search), `query`, `speaker`, `date_from`, `date_to`, `recording_id`, `limit` (10 recordings, at most 50) and `offset`, and runs `SearchService.search()` with 3 hits a recording, 20 with `recording_id`, where `offset` pages through the hits of that recording. Its description explains the query language. The answer:
+`search` takes the parameters of [`GET /search`](endpoints.md#get-search), `query`, `speaker`, `date_from`, `date_to`, `recording_id`, `limit` (10 recordings, at most 50), `offset` and `sort` (`relevance` by default, or `newest`), and runs `SearchService.search()` with 3 hits a recording, 20 with `recording_id`, where `offset` pages through the hits of that recording. Its description explains the query language and the two orders. The answer says which order it is in, `most relevant first` or `newest first`:
 
 ```
-34 hits in 7 recordings, newest first:
+34 hits in 7 recordings, most relevant first:
 
 recording_id 42: Weekly sync, 2026-11-20 (5 hits)
   title: **Release** planning

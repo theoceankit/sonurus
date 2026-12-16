@@ -5178,6 +5178,22 @@
               "title": "Hits Per Recording",
               "type": "integer"
             }
+          },
+          {
+            "description": "relevance: most relevant recordings first; newest: newest first",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "relevance",
+              "description": "relevance: most relevant recordings first; newest: newest first",
+              "enum": [
+                "relevance",
+                "newest"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
           }
         ],
         "responses": {

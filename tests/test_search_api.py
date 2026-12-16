@@ -1,5 +1,6 @@
 """GET /search: recordings found by the text of their segments, their title and
-their note, grouped by recording, newest first, with filters and pages."""
+their note, grouped by recording, most relevant or newest first, with filters
+and pages."""
 
 import sqlite3
 
@@ -103,7 +104,7 @@ def three(lib):
 # ── What is found and how it is shown ─────────────────────────────────────────
 
 def test_recordings_come_newest_first_with_hits_in_title_segment_note_order(client, three):
-    body = _search(client, q="бюджет", hits_per_recording=10)
+    body = _search(client, q="бюджет", hits_per_recording=10, sort="newest")
     assert [r["recording_id"] for r in body["recordings"]] == [three["december"], three["november"], three["october"]]
     december, november, october = body["recordings"]
     assert [h["kind"] for h in december["hits"]] == ["title", "segment"]
@@ -259,7 +260,7 @@ def test_a_live_recording_is_found_and_ordered_by_when_it_started(client, lib, t
                  ("2026-11-05T15:30:00+01:00", "2026-11-05T16:00:00+01:00", live))
     conn.commit()
     conn.close()
-    ids = lambda **dates: [r["recording_id"] for r in _search(client, q="бюджет", **dates)["recordings"]]
+    ids = lambda **dates: [r["recording_id"] for r in _search(client, q="бюджет", sort="newest", **dates)["recordings"]]
     assert ids(**{"from": "2026-11-05", "to": "2026-11-05"}) == [live]
     assert live not in ids(**{"from": "2026-12-20"})
     assert ids() == [three["december"], three["november"], live, three["october"]]
@@ -289,8 +290,8 @@ def test_an_unknown_recording_is_not_found(client, three):
 # ── Pages ─────────────────────────────────────────────────────────────────────
 
 def test_recordings_come_in_pages_and_totals_count_them_all(client, three):
-    first = _search(client, q="бюджет", limit=2)
-    second = _search(client, q="бюджет", limit=2, offset=2)
+    first = _search(client, q="бюджет", limit=2, sort="newest")
+    second = _search(client, q="бюджет", limit=2, offset=2, sort="newest")
     assert [r["recording_id"] for r in first["recordings"]] == [three["december"], three["november"]]
     assert [r["recording_id"] for r in second["recordings"]] == [three["october"]]
     assert first["total_recordings"] == second["total_recordings"] == 3
@@ -298,7 +299,7 @@ def test_recordings_come_in_pages_and_totals_count_them_all(client, three):
 
 
 def test_hits_per_recording_limits_the_hits_not_the_count(client, three):
-    november = _search(client, q="бюджет", hits_per_recording=1)["recordings"][1]
+    november = _search(client, q="бюджет", hits_per_recording=1, sort="newest")["recordings"][1]
     assert len(november["hits"]) == 1
     assert november["hit_count"] == 3
 
@@ -315,6 +316,132 @@ def test_defaults_are_twenty_recordings_and_three_hits(client, lib):
 @pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"hits_per_recording": 51}, {"offset": -1}])
 def test_limits_out_of_range_are_refused(client, three, params):
     assert client.get("/search", params={"q": "бюджет", **params}).status_code == 422
+
+
+# ── Relevance ─────────────────────────────────────────────────────────────────
+
+FILLER = "мы обсудили всё остальное"
+
+
+def _talk(*texts, length=None):
+    """Segments 5 s apart: texts, then filler up to length segments."""
+    texts = list(texts) + [FILLER] * ((length or len(texts)) - len(texts))
+    return [(i * 5.0, text, None) for i, text in enumerate(texts)]
+
+
+def _ranked(client, q, **params):
+    return [r["recording_id"] for r in _search(client, q=q, **params)["recordings"]]
+
+
+def test_relevance_is_the_default_order(client, lib):
+    older = lib.recording("2026-10-01T10:00:00", _talk("бюджет", "бюджет", "бюджет", length=4))
+    newer = lib.recording("2026-11-01T10:00:00", _talk("бюджет", length=4))
+    assert _ranked(client, "бюджет") == _ranked(client, "бюджет", sort="relevance") == [older, newer]
+    assert _ranked(client, "бюджет", sort="newest") == [newer, older]
+
+
+def test_a_match_in_the_title_weighs_more_than_one_in_a_segment(client, lib):
+    titled = lib.recording("2026-10-01T10:00:00", _talk(length=4), title="Бюджет")
+    mentioned = lib.recording("2026-11-01T10:00:00", _talk("бюджет", length=4))
+    assert _ranked(client, "бюджет") == [titled, mentioned]
+
+
+def test_a_short_recording_about_it_comes_before_a_long_one_with_as_many_mentions(client, lib):
+    short = lib.recording("2026-10-01T10:00:00", _talk("бюджет", "бюджет", length=4))
+    long = lib.recording("2026-11-01T10:00:00", _talk("бюджет", "бюджет", length=40))
+    assert _ranked(client, "бюджет") == [short, long]
+
+
+def test_more_matches_count_for_less_and_less(client, lib):
+    """Saturation: forty mentions in a long meeting do not bury a short one about it."""
+    short = lib.recording("2026-10-01T10:00:00", _talk(*["бюджет"] * 10, length=20))
+    long = lib.recording("2026-11-01T10:00:00", _talk(*["бюджет"] * 40, length=800))
+    assert _ranked(client, "бюджет") == [short, long]
+
+
+def test_a_whole_word_weighs_more_than_the_beginning_of_a_longer_one(client, lib):
+    whole = lib.recording("2026-10-01T10:00:00", _talk("кот спит на окне", length=4))
+    beginning = lib.recording("2026-11-01T10:00:00", _talk("который час", length=4))
+    assert _ranked(client, "кот") == [whole, beginning]
+
+
+def test_a_phrase_weighs_in_full(client, lib):
+    older = lib.recording("2026-10-01T10:00:00", _talk("бюджет на год", "бюджет на год", length=4))
+    newer = lib.recording("2026-11-01T10:00:00", _talk("бюджет на год", length=4))
+    assert _ranked(client, '"бюджет на год"') == [older, newer]
+
+
+def test_a_note_block_weighs_more_than_a_segment(client, lib):
+    noted = lib.recording("2026-10-01T10:00:00", _talk(length=4), note=["Бюджет согласовать"])
+    said = lib.recording("2026-11-01T10:00:00", _talk("бюджет", length=4))
+    assert _ranked(client, "бюджет") == [noted, said]
+
+
+def test_equal_scores_come_newest_first_then_by_id(client, lib):
+    first = lib.recording("2026-10-01T10:00:00", _talk("бюджет", length=4))
+    second = lib.recording("2026-10-01T10:00:00", _talk("бюджет", length=4))
+    newest = lib.recording("2026-11-01T10:00:00", _talk("бюджет", length=4))
+    assert _ranked(client, "бюджет") == [newest, second, first]
+
+
+def test_or_counts_the_matches_of_either_word(client, lib):
+    both = lib.recording("2026-10-01T10:00:00", _talk("кот", "пёс", length=4))
+    one = lib.recording("2026-11-01T10:00:00", _talk("кот", length=4))
+    assert _ranked(client, "кот OR пес") == [both, one]
+
+
+def test_with_a_speaker_only_their_matches_count(client, lib):
+    lib.name(MASHA, "Маша", "masha")
+    lib.name(PETYA, "Петя", "petya")
+    petya_talks = lib.recording("2026-10-01T10:00:00", [
+        (0.0, "бюджет", PETYA), (5.0, "бюджет", PETYA), (10.0, "бюджет", PETYA), (15.0, "бюджет", MASHA)])
+    masha_talks = lib.recording("2026-11-01T10:00:00", [
+        (0.0, "бюджет", MASHA), (5.0, "бюджет", MASHA), (10.0, FILLER, PETYA), (15.0, FILLER, PETYA)])
+    assert _ranked(client, "бюджет") == [petya_talks, masha_talks]
+    assert _ranked(client, "бюджет", speaker="masha") == [masha_talks, petya_talks]
+
+
+def test_the_order_changes_nothing_but_the_order(client, three):
+    by_relevance = _search(client, q="бюджет", hits_per_recording=10)
+    by_date = _search(client, q="бюджет", hits_per_recording=10, sort="newest")
+    assert (by_relevance["total_hits"], by_relevance["total_recordings"]) == (by_date["total_hits"], by_date["total_recordings"])
+    key = lambda body: sorted((r["recording_id"], r["hit_count"], str(r["hits"])) for r in body["recordings"])
+    assert key(by_relevance) == key(by_date)
+    assert by_relevance["speakers"] == by_date["speakers"]
+
+
+def test_pages_by_relevance_follow_one_another(client, lib):
+    for day in range(1, 8):
+        lib.recording(f"2026-11-{day:02d}T10:00:00", _talk(*["бюджет"] * (day % 3 + 1), length=6))
+    whole = _ranked(client, "бюджет")
+    pages = [_ranked(client, "бюджет", limit=3, offset=offset) for offset in (0, 3, 6)]
+    assert sum(pages, []) == whole and len(whole) == 7
+
+
+def test_one_recording_pages_its_hits_alike_in_either_order(client, three):
+    one = lambda sort: _search(client, q="бюджет", recording_id=three["november"], hits_per_recording=2,
+                               offset=1, sort=sort)
+    assert one("relevance") == one("newest")
+
+
+def test_an_unknown_order_is_refused(client, three):
+    assert client.get("/search", params={"q": "бюджет", "sort": "oldest"}).status_code == 422
+
+
+def test_an_unknown_order_given_to_the_service_is_refused_in_one_line(lib):
+    from app.services.search_service import SearchRefused, SearchService
+    with pytest.raises(SearchRefused) as exc:
+        SearchService(lib.storage, lib.memory).search("бюджет", sort="oldest")
+    assert str(exc.value) == "Unknown order 'oldest': use relevance or newest."
+
+
+def test_relevance_saturates_and_is_normalized_by_length():
+    from app.services.search_service import relevance
+    assert relevance(0, 10, 10) == 0
+    assert relevance(2, 10, 10) > relevance(1, 10, 10)
+    assert relevance(2, 10, 10) - relevance(1, 10, 10) > relevance(11, 10, 10) - relevance(10, 10, 10)
+    assert relevance(2, 5, 10) > relevance(2, 10, 10) > relevance(2, 20, 10)
+    assert relevance(1, 0, 0) > 0       # a library of titles and notes only
 
 
 # ── Speakers ──────────────────────────────────────────────────────────────────

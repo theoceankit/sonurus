@@ -21,14 +21,14 @@ ROWS = [
 ]
 
 
-def _matches(query: str) -> set[int]:
+def _matches(query: str, expression: str = "match") -> set[int]:
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE VIRTUAL TABLE t USING fts5(text, tokenize='unicode61')")
     conn.executemany(
         "INSERT INTO t (rowid, text) VALUES (?, ?)",
         [(i, text.replace("ё", "е").replace("Ё", "Е")) for i, text in enumerate(ROWS)],
     )
-    match = parse_query(query).match
+    match = getattr(parse_query(query), expression)
     return {row[0] for row in conn.execute("SELECT rowid FROM t WHERE t MATCH ?", (match,))}
 
 
@@ -80,6 +80,39 @@ def test_signs_inside_a_word_are_not_query_syntax():
 def test_words_list_holds_the_words_looked_for_not_the_excluded_ones():
     parsed = parse_query('Маша (бюджет OR "смета на год") NOT отпуск')
     assert parsed.words == ["маша", "бюджет", "смета", "на", "год"]
+
+
+# ── Whole words: exact, the same query with no word found by its beginning ────
+
+def _whole(query: str) -> set[int]:
+    """Rows found by the query in which its words are whole words: those found
+    by both expressions, as ranking checks them."""
+    return _matches(query) & _matches(query, "exact")
+
+
+def test_exact_finds_a_word_only_as_a_whole_word():
+    assert _matches("бюджет", "exact") == {0, 3}
+    assert _whole("бюджет") == {0, 3}       # not "бюджета", "бюджетный"
+
+
+def test_exact_keeps_operators_groups_and_phrases():
+    assert _whole("смет OR отпуск") == {3}  # "отпуск" whole; "смета", "сметы" only begin with it
+    assert _whole("бюджет NOT отпуск") == {0}
+    assert _whole("(смета OR отпуск) AND бюджет") == {3}
+    assert _whole('"бюджет на" год') == {0}
+
+
+def test_a_query_of_phrases_only_has_no_exact():
+    """A phrase is found word for word already: nothing to tell apart."""
+    assert parse_query('"бюджет на год"').exact is None
+    assert parse_query('"бюджет" OR "смета"').exact is None
+    assert parse_query("бюджет").exact is not None
+
+
+def test_exact_is_valid_fts5_for_every_query_that_passes_the_parser():
+    for query in ["бюджет", "a b", "x OR (y z)", '"a b" NOT c', "(a) (b)", "'quoted'", "a*b", "^start", "col:on", "a+b"]:
+        if parse_query(query).exact is not None:
+            _matches(query, "exact")
 
 
 @pytest.mark.parametrize("query", ["", "   ", "a", " я "])

@@ -172,6 +172,29 @@ describe('filters', () => {
   })
 })
 
+describe('the order', () => {
+  test('is by relevance until Newest is picked, which asks again from the first page', async () => {
+    const { search } = setup()
+    await typeQuery('release')
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'release', sort: 'relevance', offset: 0 })))
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Sort: Relevant' }))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Newest' }))
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'release', sort: 'newest', offset: 0 })))
+  })
+
+  test('stays after the panel closes, as the query and the filters do', async () => {
+    setup()
+    await typeQuery('release')
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Sort: Relevant' }))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Newest' }))
+    await waitFor(() => expect(within(panel()).getByRole('button', { name: 'Sort: Newest' })).toBeTruthy())
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(queryPanel()).toBeNull())
+    await userEvent.click(titlebarField())
+    expect(await within(panel()).findByRole('button', { name: 'Sort: Newest' })).toBeTruthy()
+  })
+})
+
 describe('the calendar of the date filter', () => {
   const firstColumn = () => screen.getAllByRole('columnheader')[0].getAttribute('aria-label')
 

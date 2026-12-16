@@ -255,8 +255,8 @@ def hit_line(hit: dict, labels: dict[str, str]) -> str:
 
 
 def format_search(result: dict, labels: dict[int, dict[str, str]], *, recording_id: int | None,
-                  offset: int, limit: int) -> str:
-    """result: SearchService.search(). labels: {recording_id: {speaker id: label}}
+                  offset: int, limit: int, sort: str) -> str:
+    """result: SearchService.search() by sort. labels: {recording_id: {speaker id: label}}
     for the speakers without a name in the hits. With recording_id, offset
     pages through the hits of that recording; otherwise through recordings."""
     if not result["total_hits"]:
@@ -273,7 +273,8 @@ def format_search(result: dict, labels: dict[int, dict[str, str]], *, recording_
     else:
         recordings = result["recordings"]
         total = result["total_recordings"]
-        lines = [f"{_plural(result['total_hits'], 'hit')} in {_plural(total, 'recording')}, newest first"
+        order = "newest first" if sort == "newest" else "most relevant first"
+        lines = [f"{_plural(result['total_hits'], 'hit')} in {_plural(total, 'recording')}, {order}"
                  f"{_shown(offset, len(recordings), total, 'recordings ')}:"]
         for recording in recordings:
             rid = recording["recording_id"]
