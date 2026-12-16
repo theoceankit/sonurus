@@ -34,7 +34,7 @@ Sonorus builds a memory of the voices you meet. You name a speaker the first tim
 
 Connect Claude Code, Codex, Grok Build or any other agent that supports [MCP](../api/mcp.md), and ask it to summarize a meeting, write minutes or find what was decided. Its summaries and minutes go straight into the recording's notes, next to the transcript.
 
-### Keeps everything on your computer
+### Private by default
 
 Recording, transcription and speaker recognition all run on your computer, and everything stays there. The speech recognition models are downloaded once and then work offline. The speaker recognition model comes with the app.
 
