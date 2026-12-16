@@ -20,7 +20,7 @@ import { ImportDialog } from '../Home/ImportDialog'
 import { NewRecordingDialog } from '../Home/NewRecordingDialog'
 import { StopRecordingDialog } from '../../recording/StopRecordingDialog'
 import type { WindowIntent } from '../../platform/electron-api'
-import { settingsStore, useFirstDayOfWeek, useNotesInCentre, useSavedInspectorWidth } from '../../platform/settings'
+import { savedCollapsed, settingsStore, useCollapsedSections, useFirstDayOfWeek, useNotesInCentre, useSavedInspectorWidth } from '../../platform/settings'
 import { MOVE_DURATION } from '../../styles/motion'
 import { useWindowIntent } from '../../platform/window-intent'
 import { pickRecording, useRecentRecordings } from '../Home/last-opened'
@@ -443,7 +443,29 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   }))
   // The job the centre shows, picked or of the open recording: the player follows it while it runs.
   const centreJobId = livePage ? null : jobId ?? (selectedId === null ? null : selectedQueueRow)
-  const listOrder = useMemo(() => placed.flatMap(section => section.rows.flatMap(row => (row.kind === 'recording' ? [row.item.id] : []))), [placed])
+  // The sections the user folded, kept in the settings; the rows of a folded one cannot be selected.
+  const collapsed = useCollapsedSections()
+  const collapse = useCallback((title: string, fold: boolean) => {
+    const others = savedCollapsed(settingsStore().current()?.collapsedSections).filter(other => other !== title)
+    void settingsStore().patch({ collapsedSections: fold ? [...others, title] : others })
+  }, [])
+  // A recording opened in a folded section, from search, Back or a toast, unfolds it,
+  // once: as soon as the list has it, which may be later than it opens.
+  const lastShown = useRef<number | null | undefined>(undefined)
+  const unfoldFor = useRef<number | null>(null)
+  useEffect(() => {
+    if (lastShown.current !== shownId) {
+      lastShown.current = shownId
+      unfoldFor.current = shownId
+    }
+    const id = unfoldFor.current
+    if (id === null || settingsStore().current() === null) return
+    const section = placed.find(({ rows }) => rows.some(row => (row.kind === 'recording' ? row.item.id : row.job.transcript_id) === id))
+    if (!section) return
+    unfoldFor.current = null
+    if (collapsed.includes(section.title)) collapse(section.title, false)
+  }, [shownId, placed, collapsed, collapse])
+  const listOrder = useMemo(() => placed.flatMap(section => (collapsed.includes(section.title) ? [] : section.rows.flatMap(row => (row.kind === 'recording' ? [row.item.id] : [])))), [placed, collapsed])
   const selectedIds = picked === null ? undefined : stillListed(listOrder, picked)
   // Back to the open one alone is no selection of its own: Escape then closes it.
   const changeSelection = useCallback((ids: number[] | null) => {
@@ -555,6 +577,8 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
               rowMenu={rowMenu}
               renamingId={renamingId}
               onRenameDone={renameDone}
+              collapsed={collapsed}
+              onCollapsedChange={collapse}
               top={<LiveRecordingSection selected={livePage} onOpen={showRecording} />}
               onRetry={() => {
                 if (transcripts.isError) transcripts.refetch()

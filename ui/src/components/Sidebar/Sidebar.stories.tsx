@@ -118,3 +118,18 @@ function rowMenu(recordings: SidebarRecording[]) {
 export const WithRowMenu: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1, rowMenu } }
 
 export const Renaming: Story = { args: { sections: [PINNED, WEEK, earlier(4)], currentId: 1, renamingId: 4 } }
+
+// Headers that fold their sections: Earlier folded, with its count; a click folds or unfolds.
+export const Folding: Story = {
+  render: () => {
+    const [collapsed, setCollapsed] = useState<string[]>(['Earlier'])
+    return (
+      <Sidebar
+        sections={withJobs()}
+        currentId={1}
+        collapsed={collapsed}
+        onCollapsedChange={(title, fold) => setCollapsed(current => (fold ? [...current, title] : current.filter(other => other !== title)))}
+      />
+    )
+  },
+}

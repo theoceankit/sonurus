@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { createMockElectronAPI } from './electron-api-mock'
-import { applySavedScale, createSettingsStore, DEFAULT_SETTINGS, resolveFirstDay, settingsStore } from './settings'
+import { applySavedScale, createSettingsStore, DEFAULT_SETTINGS, resolveFirstDay, savedCollapsed, settingsStore } from './settings'
 
 test('reads the file once and keeps what it holds', async () => {
   const bridge = createMockElectronAPI()
@@ -117,5 +117,18 @@ describe('the first day of the week', () => {
   test('a value the app does not know is automatic', () => {
     expect(resolveFirstDay('friday' as never, 'en-US')).toBe(0)
     expect(resolveFirstDay(undefined as never, 'en-GB')).toBe(1)
+  })
+})
+
+describe('the folded sections of the sidebar', () => {
+  test('none at first', () => {
+    expect(DEFAULT_SETTINGS.collapsedSections).toEqual([])
+  })
+
+  test('only titles are kept from what the file holds', () => {
+    expect(savedCollapsed(['Earlier', 'Pinned'])).toEqual(['Earlier', 'Pinned'])
+    expect(savedCollapsed(['Earlier', 3, null])).toEqual(['Earlier'])
+    expect(savedCollapsed('Earlier')).toEqual([])
+    expect(savedCollapsed(undefined)).toEqual([])
   })
 })

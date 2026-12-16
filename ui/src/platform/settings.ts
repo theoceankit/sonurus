@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { firstDayOfWeek, type Weekday } from '../components/Calendar/calendar-days'
 import type { ElectronAPI, ElectronSettings, FirstDayOfWeek } from './electron-api'
 
@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: ElectronSettings = {
   liveTranscription: false,
   liveTranscriptionModel: 'base',
   firstDayOfWeek: 'auto',
+  collapsedSections: [],
 }
 
 export type SettingsStore = {
@@ -132,6 +133,19 @@ export function useNotesInCentre(): boolean {
   const inCentre = useSyncExternalStore(store.subscribe, () => store.current()?.notesInCentre ?? false)
   useEffect(() => { void store.read() }, [store])
   return inCentre
+}
+
+// The titles of the folded sections in what the file holds; anything else counts as none.
+export function savedCollapsed(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((title): title is string => typeof title === 'string') : []
+}
+
+// The sections of the sidebar folded by the user. Only a change of them renders.
+export function useCollapsedSections(): string[] {
+  const store = settingsStore()
+  const from = useSyncExternalStore(store.subscribe, () => store.current()?.collapsedSections)
+  useEffect(() => { void store.read() }, [store])
+  return useMemo(() => savedCollapsed(from), [from])
 }
 
 const CHOSEN_DAYS: Record<Exclude<FirstDayOfWeek, 'auto'>, Weekday> = { monday: 1, sunday: 0, saturday: 6 }

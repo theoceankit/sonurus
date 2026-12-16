@@ -55,14 +55,14 @@ test('groups the recordings of the fixtures without a pinned section', async () 
   await screen.findByRole('region', { name: 'This week' })
   expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull()
   // Today is Monday the 5th and jsdom speaks en-US, whose week starts on Sunday: the 4th and the 5th.
-  expect(within(screen.getByRole('region', { name: 'This week' })).getAllByRole('button')).toHaveLength(3)
-  expect(within(screen.getByRole('region', { name: 'Earlier' })).getAllByRole('button')).toHaveLength(13)
+  expect(within(screen.getByRole('region', { name: 'This week' })).getAllByRole('listitem')).toHaveLength(3)
+  expect(within(screen.getByRole('region', { name: 'Earlier' })).getAllByRole('listitem')).toHaveLength(13)
 })
 
 test('pinned recordings show when given', async () => {
   setup({ pinnedIds: [WEEKLY_SYNC_ID, 2] })
   const pinned = await screen.findByRole('region', { name: 'Pinned' })
-  expect(within(pinned).getAllByRole('button').map(b => b.textContent)[0]).toMatch(/Weekly product sync/)
+  expect(within(pinned).getAllByRole('listitem').map(item => item.textContent)[0]).toMatch(/Weekly product sync/)
 })
 
 // By the title's text: getByRole would work out the name of every row, which the
@@ -1379,5 +1379,62 @@ describe('the queue in the title bar', () => {
     await userEvent.keyboard('{Enter}')
     expect(sidebarShown()).toBe(true)
     await waitFor(() => expect(document.activeElement).toBe(getTitlebarButton('Toggle sidebar')))
+  })
+})
+
+describe('folded sections of the sidebar', () => {
+  const header = (title: string) => within(screen.getByLabelText('Recordings')).getByRole('button', { name: new RegExp(`^${title}`) })
+  const folded = (title: string) => header(title).getAttribute('aria-expanded') === 'false'
+  const saved = () => settingsStore().current()?.collapsedSections
+  const openTitle = () => screen.getByLabelText('Recordings').querySelector('button[aria-current="true"][aria-pressed]')?.textContent ?? null
+
+  test('a click on a header folds the section and writes it to the settings; another unfolds it', async () => {
+    atWidth(1200)
+    setup({ initialSelectedId: WEEKLY_SYNC_ID })
+    await screen.findByRole('region', { name: 'Earlier' })
+    await userEvent.click(header('Earlier'))
+    expect(folded('Earlier')).toBe(true)
+    expect(saved()).toEqual(['Earlier'])
+    expect(header('Earlier').textContent).toContain('13')
+    await userEvent.click(header('Earlier'))
+    expect(folded('Earlier')).toBe(false)
+    expect(saved()).toEqual([])
+  })
+
+  test('the sections folded before start folded', async () => {
+    await settingsStore().patch({ collapsedSections: ['Earlier'] })
+    atWidth(1200)
+    setup({ initialSelectedId: WEEKLY_SYNC_ID })
+    await screen.findByRole('region', { name: 'Earlier' })
+    expect(folded('Earlier')).toBe(true)
+    expect(folded('This week')).toBe(false)
+  })
+
+  test('a recording of a folded section opened at start unfolds its section', async () => {
+    await settingsStore().patch({ collapsedSections: ['Earlier', 'Pinned'] })
+    atWidth(1200)
+    setup({ initialSelectedId: 4 })
+    await screen.findByRole('region', { name: 'Earlier' })
+    await waitFor(() => expect(folded('Earlier')).toBe(false))
+    expect(saved()).toEqual(['Pinned'])
+  })
+
+  test('Back to a recording of a folded section unfolds it; the section folds again after', async () => {
+    atWidth(1200)
+    setup({ initialSelectedId: WEEKLY_SYNC_ID })
+    await screen.findByRole('region', { name: 'Earlier' })
+    await userEvent.click(sidebarRow(/Call with Mark/))
+    await waitFor(() => expect(openTitle()).toMatch(/Call with Mark/))
+    await userEvent.click(sidebarRow(/Design review/))
+    await waitFor(() => expect(openTitle()).toMatch(/Design review/))
+    await userEvent.click(header('Earlier'))
+    expect(folded('Earlier')).toBe(true)
+    await userEvent.click(screen.getByLabelText('Back', { selector: 'button' }))
+    await waitFor(() => expect(folded('Earlier')).toBe(false))
+    expect(openTitle()).toMatch(/Call with Mark/)
+    // The open recording's own section folds, and stays so; the recording stays open.
+    await userEvent.click(header('Earlier'))
+    expect(folded('Earlier')).toBe(true)
+    expect(within(screen.getByRole('main', { name: 'Transcript' })).queryByText(/To make a new transcription/)).toBeNull()
   })
 })

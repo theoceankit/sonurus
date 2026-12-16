@@ -12,6 +12,7 @@ export default meta
 type Story = StoryObj<typeof SectionHeader>
 
 const TRAILING = ['None', 'Meta', 'Action'] as const
+const FOLDING = ['Expanded', 'Folded with a count'] as const
 
 export const Matrix: Story = {
   render: () => (
@@ -25,6 +26,22 @@ export const Matrix: Story = {
           if (trailing === 'Action') return <SectionHeader title="Section title" action={<IconButton icon="search" label="Search" />} />
           return <SectionHeader title="Section title" />
         },
+      }]}
+    />
+  ),
+}
+
+// A header that folds the section under it: the whole header is a button.
+export const Folding: Story = {
+  render: () => (
+    <StateMatrix
+      states={FOLDING}
+      wideCells
+      rows={[{
+        label: 'Folding',
+        render: state => (state === 'Expanded'
+          ? <SectionHeader title="Section title" expanded onExpandedChange={() => {}} />
+          : <SectionHeader title="Section title" meta="13" expanded={false} onExpandedChange={() => {}} />),
       }]}
     />
   ),

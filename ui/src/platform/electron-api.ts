@@ -65,6 +65,8 @@ export type ElectronSettings = {
   liveTranscriptionModel: string
   // Where a week starts, in the sidebar's This week and in the calendars; 'auto' follows the locale.
   firstDayOfWeek: FirstDayOfWeek
+  // The sections of the sidebar's list folded by the user, by title.
+  collapsedSections: string[]
 }
 
 export type FirstDayOfWeek = 'auto' | 'monday' | 'sunday' | 'saturday'
