@@ -287,6 +287,65 @@ def test_an_unknown_recording_is_not_found(client, three):
     _refused(client, status=404, q="бюджет", recording_id=9999)
 
 
+# ── Filters alone ─────────────────────────────────────────────────────────────
+
+def _ids(body):
+    return [r["recording_id"] for r in body["recordings"]]
+
+
+def test_a_speaker_alone_lists_their_recordings_newest_first_without_hits(client, three):
+    body = _search(client, speaker="@masha")
+    assert _ids(body) == [three["november"]]
+    assert _ids(_search(client, speaker="petya")) == [three["november"], three["october"]]
+    november = body["recordings"][0]
+    assert november["hits"] == [] and november["hit_count"] == 0
+    assert november["created_at"].startswith("2026-11-12")
+    assert november["duration_sec"] == pytest.approx(34.0)
+    assert body["total_hits"] == 0 and body["total_recordings"] == 1 and body["speakers"] == []
+
+
+def test_dates_alone_list_the_recordings_of_those_days(client, three):
+    assert _ids(_search(client, **{"from": "2026-11-01"})) == [three["december"], three["november"]]
+    assert _ids(_search(client, **{"from": "2026-10-01", "to": "2026-11-30"})) == [three["november"], three["october"]]
+    assert _ids(_search(client, speaker="petya", to="2026-10-31")) == [three["october"]]
+
+
+@pytest.mark.parametrize("q", ["", " ", "a"])
+def test_a_query_too_short_to_search_goes_by_the_filters_alone(client, three, q):
+    body = _search(client, q=q, speaker="masha")
+    assert _ids(body) == [three["november"]] and body["recordings"][0]["hits"] == []
+
+
+def test_without_a_query_the_order_changes_nothing(client, three):
+    assert _ids(_search(client, speaker="petya", sort="relevance")) == _ids(_search(client, speaker="petya", sort="newest"))
+
+
+def test_a_speaker_who_speaks_in_no_recording_lists_none(client, three):
+    lib_body = _search(client, speaker="masha", to="2026-10-31")
+    assert lib_body["recordings"] == [] and lib_body["total_recordings"] == 0
+
+
+def test_filters_alone_come_in_pages(client, three):
+    first = _search(client, **{"from": "2026-01-01"}, limit=2)
+    second = _search(client, **{"from": "2026-01-01"}, limit=2, offset=2)
+    assert _ids(first) == [three["december"], three["november"]] and _ids(second) == [three["october"]]
+    assert first["total_recordings"] == second["total_recordings"] == 3
+
+
+def test_without_a_query_or_a_filter_nothing_is_searched(client, three):
+    assert "too short" in _refused(client)
+    assert "too short" in _refused(client, q="a", speaker="", **{"from": ""})
+
+
+def test_filters_alone_are_checked_as_with_a_query(client, three):
+    assert "@nobody" in _refused(client, speaker="@nobody")
+    assert "YYYY-MM-DD" in _refused(client, **{"from": "12.11.2026"})
+
+
+def test_one_recording_still_needs_a_query(client, three):
+    assert "too short" in _refused(client, speaker="masha", recording_id=three["november"])
+
+
 # ── Pages ─────────────────────────────────────────────────────────────────────
 
 def test_recordings_come_in_pages_and_totals_count_them_all(client, three):

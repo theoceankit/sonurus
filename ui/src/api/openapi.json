@@ -5062,12 +5062,13 @@
         "operationId": "search_search_get",
         "parameters": [
           {
-            "description": "Words, AND / OR / NOT in capitals, (groups), \"phrases\"",
+            "description": "Words, AND / OR / NOT in capitals, (groups), \"phrases\". Shorter than two characters, with a speaker or a date and no recording_id: the recordings the filters keep, newest first, without hits",
             "in": "query",
             "name": "q",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "Words, AND / OR / NOT in capitals, (groups), \"phrases\"",
+              "default": "",
+              "description": "Words, AND / OR / NOT in capitals, (groups), \"phrases\". Shorter than two characters, with a speaker or a date and no recording_id: the recordings the filters keep, newest first, without hits",
               "title": "Q",
               "type": "string"
             }

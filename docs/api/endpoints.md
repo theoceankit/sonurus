@@ -866,7 +866,7 @@ Recordings found by the text of their segments, their title (the audio file's na
 
 | Parameter | |
 |---|---|
-| `q` | The query, required. See below. |
+| `q` | The query, at least two characters. See below. Without it, or shorter, a search with `speaker`, `from` or `to` and no `recording_id` lists the recordings the filters keep; with none of them it is refused. |
 | `speaker` | The handle of a named speaker, with or without `@`, in any case: only their segments, and titles and notes only of recordings they speak in. |
 | `from`, `to` | `YYYY-MM-DD`, inclusive, compared with the local date of the recording's `created_at` (when a live recording started, otherwise when its transcript was saved). |
 | `recording_id` | Only this recording; `offset` then pages through its hits instead of through recordings. |
@@ -903,6 +903,8 @@ Recordings found by the text of their segments, their title (the audio file's na
 - `kind` is `title`, `segment` or `note`. A segment hit has its time and speaker; an unnamed speaker has an id and no name, a segment of no speaker is `unassigned` with no id. A note hit is one block of the note, with a speaker mention read as the speaker's name now and a timecode as `[12:34]`. Its `block` is the place of that block among the note's non-empty text blocks (paragraphs, headings, code blocks, the paragraphs of list items and quotes), from 0, so the app can scroll to it; other hits have `null`.
 - `snippet` is the text as written; one longer than 30 words is cut to 30 words around the first match, with `…` where it was cut. `highlights` are `[start, end)` positions of the matches in `snippet`.
 - `speakers` lists named speakers (at most 10) with a word of their name, or their handle, starting with a word the query looks for, whether or not anything was found: the app offers them as a filter.
+
+**Filters alone.** Without a query (`q` missing, empty or shorter than two characters), with `speaker`, `from` or `to` and no `recording_id`: every recording the filters keep, newest first whatever `sort`, in the same form with `hit_count` 0 and no `hits`; `total_hits` is 0 and `speakers` empty. `speaker` keeps the recordings with a segment of the speaker. `limit` and `offset` page through them as through the recordings of a search.
 - `400` with a one-line `detail` saying what to fix for a query that cannot be searched (empty, shorter than two characters, an unclosed quote or parenthesis, an operator without words on both sides, a query of `NOT` only), an unknown handle or a wrong date; `404` for an unknown `recording_id`; `422` for a limit out of range or a `sort` other than `relevance` and `newest`.
 
 ## Speakers
