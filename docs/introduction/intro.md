@@ -36,9 +36,11 @@ Connect Claude Code, Codex, Grok Build or any other agent that supports [MCP](..
 
 ### Private by default
 
-Sonorus records, transcribes and recognizes voices right on your computer, and everything stays there. The models it uses work offline: the speech models are downloaded once, and the voice model comes with the app.
+Sonorus records, transcribes and recognizes voices right on your computer, and everything stays there. The models it uses work offline. The speech models are downloaded once, and the voice model comes with the app.
 
-The one exception is an AI agent, if you connect one: it reads your transcripts and may send them to its provider. The [Privacy](../privacy.md) page has the details.
+The one exception is an AI agent, if you connect one: it reads your transcripts and may send them to its provider.
+
+Read more about it on the [Privacy](../privacy.md) page.
 
 ### Also in the app
 
