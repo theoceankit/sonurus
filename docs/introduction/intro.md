@@ -24,8 +24,6 @@ Four things set Sonorus apart:
 
 Sonorus records your microphone and the system audio itself, so it works with Zoom, Google Meet, Teams or any other call app, and no bot joins the meeting. It notices when a call starts and offers to record it. Recordings you already have can be imported as audio files.
 
-Please let everyone in the call know you're recording: it's a matter of respect, and in some places a legal requirement.
-
 ### Knows who is speaking
 
 Sonorus builds a memory of the voices you meet. You name a speaker the first time, and from then on it names them for you in every new recording. Corrections teach it, so it gets more accurate with each call.
@@ -60,8 +58,14 @@ Download the latest version for your system from [GitHub Releases](https://githu
 
 Windows and macOS may not let Sonorus open the first time, because it comes from an independent developer. The guide for [macOS](../build-and-install/macos.md#install), [Windows](../build-and-install/windows.md#install) or [Linux](../build-and-install/linux.md#install) shows how to open it anyway.
 
-## Where to go next
+## Found a bug or have an idea?
 
-- [Known issues](../known-issues.md): known problems and how to get around them.
-- [For developers](for-developers.md): how Sonorus is built, to build it from source or change it.
-- Something missing or not working? [Open an issue](https://github.com/theoceankit/sonurus/issues) on GitHub.
+Check [Known issues](../known-issues.md) first: your problem may already be there, with a workaround. If it is not, search the [GitHub issues](https://github.com/theoceankit/sonurus/issues), and if no one has reported it yet, open a new one. For a bug, say which version of Sonorus and which system you use, what you did and what happened. Ideas and feature requests are welcome there too.
+
+Recordings often hold private conversations, so please don't attach them to an issue.
+
+:::tip
+
+Please let everyone in the call know you're recording: it's a matter of respect, and in some places a legal requirement.
+
+:::
