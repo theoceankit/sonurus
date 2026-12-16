@@ -32,7 +32,7 @@ Sonorus builds a memory of the voices you meet. You name a speaker the first tim
 
 ### Works with your AI agents
 
-Connect Claude Code or any other agent that supports [MCP](../api/mcp.md), and ask it to summarize a meeting, write minutes or find what was decided. Its notes appear next to the recording in the app.
+Connect Claude Code, Codex, Grok Build or any other agent that supports [MCP](../api/mcp.md), and ask it to summarize a meeting, write minutes or find what was decided. Its notes appear next to the recording in the app.
 
 ### Keeps everything on your computer
 
