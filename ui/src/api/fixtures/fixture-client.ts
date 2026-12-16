@@ -55,6 +55,8 @@ export type FixtureOptions = {
   calendarEvents?: CalendarEvent[]
   // The events recordings are linked to, by recording id; none by default.
   recordingEvents?: Record<number, RecordingEvent>
+  // The pinned recordings by id, top first; none by default.
+  pinned?: number[]
 }
 
 export type FixtureClient = ApiClient & {
@@ -145,6 +147,7 @@ export function createFixtureClient({
   scenario = 'default', board = 'review', noAudio = false, noModels = false, installedModels, brokenInstall = false,
   downloadStepMs = 400, downloadFails = false, gpu: gpuStatus = {}, captureSources = FIXTURE_CAPTURE_SOURCES, micInputs = FIXTURE_MIC_INPUTS, micWatch = { available: true, names: true }, overrides = {},
   highlights: givenHighlights = {}, calendars: givenCalendars = [], calendarEvents: givenEvents = [], recordingEvents = {},
+  pinned = [],
 }: FixtureOptions = {}): FixtureClient {
   let calendars = structuredClone(givenCalendars)
   let calendarEvents = structuredClone(givenEvents)
@@ -160,6 +163,12 @@ export function createFixtureClient({
   // The first download makes the models folder; deleting the models leaves it.
   let modelsFolderMade = false
   const data = structuredClone(scenario === 'empty' ? EMPTY : BOARDS[board])
+  for (const item of data.transcripts) {
+    const place = pinned.indexOf(item.id)
+    item.pinned = place < 0 ? null : place
+  }
+  // As the backend: the place of each pinned one, the smallest on top.
+  const pinnedNow = () => data.transcripts.filter(t => t.pinned != null).sort((a, b) => a.pinned! - b.pinned!).map(t => t.id)
   let queue: QueueSnapshot = queueSnapshot()
   // Notes by recording: the weekly sync has one, wherever it is.
   // Notes by recording: the weekly sync has one, wherever it is. Versions from one
@@ -797,6 +806,24 @@ export function createFixtureClient({
         const item = listItem(id)
         if (item) item.opened = opened
       }
+    }),
+    setTranscriptsPinned: (ids, pin) => answer(() => {
+      const items = [...new Set(ids)].map(listItem).filter(item => item !== undefined)
+      if (!pin) {
+        for (const item of items) item.pinned = null
+        return
+      }
+      const fresh = items.filter(item => item.pinned == null)
+      const places = data.transcripts.flatMap(t => (t.pinned == null ? [] : [t.pinned]))
+      const top = places.length ? Math.min(...places) : 0
+      fresh.forEach((item, i) => { item.pinned = top - fresh.length + i })
+    }),
+    reorderPinned: ids => answer(() => {
+      const current = new Set(pinnedNow())
+      if (ids.length !== current.size || new Set(ids).size !== ids.length || !ids.every(id => current.has(id))) {
+        throw new ApiError(409, 'The pinned recordings changed: read them again', 'pin_order_stale')
+      }
+      ids.forEach((id, i) => { listItem(id)!.pinned = i })
     }),
     deleteTranscripts: ids => answer(() => {
       data.details = data.details.filter(t => !ids.includes(t.id))

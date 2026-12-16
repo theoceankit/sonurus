@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { rewriteMentions, type MentionChange } from '../components/NoteEditor/note-content'
 import { useApi } from './ApiProvider'
-import { ApiError, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
+import { ApiError, type ApiClient, type SearchParams, type SpeakerAssignment, type SpeakerUndo, type TranscribeAgain, type WaveformStretch } from './client'
 import type { HandleFormat, RecordingEventKey, Highlight, HighlightPoint, Note, NoteDocument, QueueJob, TextFragment, QueueJobUpdate, QueueStartMode, QueueUpdate, Speaker, SpeakerCreate, SpeakerUpdate, Transcript, TranscriptListItem } from './types'
 import { withTextEvent } from './job-text'
+import { withPinOrder, withPins } from './pins'
 import { announceMentionChange } from './note-mentions'
 
 // Everything below a transcript starts with its key, so invalidating
@@ -394,6 +395,42 @@ export function useSetOpened() {
     // Only the list: the key as a prefix would load the recording again.
     onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.transcripts, exact: true }),
   })
+}
+
+// Pin or Unpin, for one recording or several, and the order of Pinned: the list changes
+// at once and goes back if the request fails.
+function useChangePins<V>(send: (api: ApiClient, variables: V) => Promise<void>, change: (list: TranscriptListItem[], variables: V) => TranscriptListItem[]) {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: V) => send(api, variables),
+    onMutate: async (variables: V) => {
+      await queries.cancelQueries({ queryKey: queryKeys.transcripts, exact: true })
+      const listBefore = queries.getQueryData<TranscriptListItem[]>(queryKeys.transcripts)
+      if (listBefore) queries.setQueryData(queryKeys.transcripts, change(listBefore, variables))
+      return { listBefore }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.listBefore) queries.setQueryData(queryKeys.transcripts, context.listBefore)
+    },
+    // Only the list: the key as a prefix would load the recording again.
+    onSettled: () => queries.invalidateQueries({ queryKey: queryKeys.transcripts, exact: true }),
+  })
+}
+
+export function useSetPinned() {
+  return useChangePins<{ transcriptIds: number[]; pinned: boolean }>(
+    (api, { transcriptIds, pinned }) => api.setTranscriptsPinned(transcriptIds, pinned),
+    (list, { transcriptIds, pinned }) => withPins(list, transcriptIds, pinned),
+  )
+}
+
+// Every pinned recording, top first.
+export function useReorderPinned() {
+  return useChangePins<readonly number[]>(
+    (api, ids) => api.reorderPinned(ids),
+    (list, ids) => withPinOrder(list, ids),
+  )
 }
 
 // One recording or several, all or none. One already gone counts as deleted.

@@ -2,13 +2,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useApi } from '../../api/ApiProvider'
-import { queryKeys, useQueue, useSetOpened, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
+import { pinnedIdsOf } from '../../api/pins'
+import { queryKeys, useQueue, useReorderPinned, useSetOpened, useSetPinned, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
 import { MenuAction, MenuDivider } from '../../components/Menu/Menu'
 import { PanelResizer } from '../../components/PanelResizer/PanelResizer'
 import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlotState } from '../../components/Sidebar/Sidebar'
 import { stillListed } from '../../components/Sidebar/multi-select'
 import { toast } from '../../components/Toast/toast-store'
-import { markNotImplemented } from '../../not-implemented'
 import { TitlebarSearch, type SearchTarget } from '../../search/TitlebarSearch'
 import { Titlebar } from '../../components/Titlebar/Titlebar'
 import { returnFocus } from '../../components/Tooltip/Tooltip'
@@ -28,6 +28,7 @@ import { useNewTranscription } from '../Home/useNewTranscription'
 import { useSettingsDialog } from '../Settings/SettingsProvider'
 import { QueueJobPanel } from '../Queue/QueueJobPanel'
 import { useQueueRows } from '../Queue/queue-rows'
+import { reorderIds, type DropPlace } from '../../reorder'
 import { QueueTitlebarStatus } from '../Queue/QueueTitlebarStatus'
 import { LiveRecordingControl, LiveRecordingSection } from '../../recording/LiveRecording'
 import { LiveRecordingPanel } from '../../recording/LiveRecordingPanel'
@@ -69,8 +70,6 @@ interface EditorScreenProps {
   onFollow?: (jobId: string | null) => void
   // A click on a notification of a job that lacked an alignment model: its dialog.
   onAlignmentRequest?: (language: string) => void
-  // Nothing in the API says a recording is pinned yet.
-  pinnedIds?: number[]
   initialSelectedId?: number | null
   transcript?: ReactNode
   inspector?: ReactNode
@@ -104,7 +103,7 @@ function useWidth() {
   return { element, width }
 }
 
-export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmentRequest, pinnedIds, initialSelectedId = null, transcript, inspector, player, playback: givenPlayback, initialSpeakerId, initialHighlight, initialSpeakersOpen = false, initialNotes }: EditorScreenProps) {
+export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmentRequest, initialSelectedId = null, transcript, inspector, player, playback: givenPlayback, initialSpeakerId, initialHighlight, initialSpeakersOpen = false, initialNotes }: EditorScreenProps) {
   const api = useApi()
   const queries = useQueryClient()
   const transcripts = useTranscripts()
@@ -230,6 +229,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const { start: identifySpeakers } = useIdentifySpeakersOf()
   const { mutate: rename } = useUpdateTranscriptTitle()
   const { mutate: setOpened } = useSetOpened()
+  const { mutate: setPinned } = useSetPinned()
 
   // The menu of a recording in the sidebar, or of the recordings selected there. A right
   // click does not open it. With one new among them, all are marked read. Identify
@@ -238,6 +238,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
     const several = recordings.length > 1
     const anyNew = recordings.some(recording => recording.isNew)
     const listed = recordings.map(recording => transcripts.data?.find(item => item.id === recording.id))
+    const anyUnpinned = listed.some(item => item?.pinned == null)
     const withoutSpeakers = listed.every(item => item && !item.diarized && item.has_speech)
     return (
       <>
@@ -250,7 +251,14 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
         >
           {anyNew ? 'Mark as read' : 'Mark as unread'}
         </MenuAction>
-        <MenuAction icon="pin" {...markNotImplemented('sidebar.pin')}>Pin</MenuAction>
+        <MenuAction
+          icon="pin"
+          onSelect={() => setPinned({ transcriptIds: recordings.map(recording => recording.id), pinned: anyUnpinned }, {
+            onError: error => toast({ message: `Could not ${anyUnpinned ? 'pin' : 'unpin'}: ${error.message}`, type: 'error' }),
+          })}
+        >
+          {anyUnpinned ? 'Pin' : 'Unpin'}
+        </MenuAction>
         <MenuDivider />
         <MenuAction icon="retry" onSelect={() => setToTranscribeAgain(recordings)}>Transcribe again</MenuAction>
         {withoutSpeakers && (
@@ -262,7 +270,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
         </MenuAction>
       </>
     )
-  }, [setOpened, transcripts.data, identifySpeakers])
+  }, [setOpened, setPinned, transcripts.data, identifySpeakers])
   const renameDone = (id: number, typed: string | null) => {
     setRenamingId(null)
     const current = transcripts.data?.find(item => item.id === id)?.title ?? ''
@@ -439,6 +447,15 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   // week, a job over a finished recording (transcribed again, speakers identified) in the
   // recording's place until it is done or deleted.
   const queueRows = useQueueRows({ selectedJobId: selectedQueueRow, onSelectJob: selectQueued })
+  const pinnedIds = useMemo(() => pinnedIdsOf(transcripts.data ?? []), [transcripts.data])
+  const { mutate: reorderPinned } = useReorderPinned()
+  // A pinned recording dragged or moved a step in Pinned: the whole order goes, with the
+  // pinned ones a job stands in for in their places.
+  const movePinned = (id: number, targetId: number, place: DropPlace) => {
+    const order = reorderIds(pinnedIds, id, targetId, place)
+    if (order.every((other, i) => other === pinnedIds[i])) return
+    reorderPinned(order, { onError: error => toast({ message: `Could not move: ${error.message}`, type: 'error' }) })
+  }
   const placed = useMemo(() => {
     if (!transcripts.data || !speakers.data) return []
     return placeJobs(groupRecordings(transcripts.data, api.now(), { firstDay, pinnedIds }), queueRows.jobs)
@@ -446,6 +463,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const known = speakers.data
   const sections: SidebarSection[] = placed.map(({ title, rows }) => ({
     title,
+    reorderable: title === 'Pinned',
     rows: rows.map(row => (row.kind === 'job'
       ? { kind: 'slot' as const, key: row.job.id, selectable: true, row: (state: SidebarSlotState) => queueRows.rowOf(row.job, state) }
       : { id: row.item.id, title: row.item.title, speakers: stackSpeakers(row.item.speakers, known ?? []), isNew: !row.item.opened })),
@@ -599,6 +617,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
               onRenameDone={renameDone}
               collapsed={collapsed}
               onCollapsedChange={collapse}
+              onMove={movePinned}
               top={<LiveRecordingSection selected={livePage} onOpen={showRecording} />}
               onRetry={() => {
                 if (transcripts.isError) transcripts.refetch()

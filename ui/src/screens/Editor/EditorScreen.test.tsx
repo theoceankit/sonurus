@@ -59,10 +59,12 @@ test('groups the recordings of the fixtures without a pinned section', async () 
   expect(within(screen.getByRole('region', { name: 'Earlier' })).getAllByRole('listitem')).toHaveLength(13)
 })
 
-test('pinned recordings show when given', async () => {
-  setup({ pinnedIds: [WEEKLY_SYNC_ID, 2] })
+test('the recordings the backend has pinned show in Pinned, in their order, and nowhere else', async () => {
+  setup({}, { pinned: [WEEKLY_SYNC_ID, 2] })
   const pinned = await screen.findByRole('region', { name: 'Pinned' })
-  expect(within(pinned).getAllByRole('listitem').map(item => item.textContent)[0]).toMatch(/Weekly product sync/)
+  expect(within(pinned).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+    expect.stringMatching(/Weekly product sync/), expect.stringMatching(/Design review/)])
+  expect(within(screen.getByRole('region', { name: 'This week' })).queryByText(/Design review/)).toBeNull()
 })
 
 // By the title's text: getByRole would work out the name of every row, which the
@@ -374,8 +376,64 @@ describe('the menu of a recording in the sidebar', () => {
     const menu = await menuOf(/Call with Mark/)
     expect(within(menu).getAllByRole('menuitem').map(item => item.textContent!.trim())).toEqual(['Rename', 'Mark as unread', 'Pin', 'Transcribe again', 'Delete recording'])
     expect(within(menu).getAllByRole('separator')).toHaveLength(2)
-    expect(within(menu).getByRole('menuitem', { name: 'Pin' }).getAttribute('aria-disabled')).toBe('true')
+    expect(within(menu).getByRole('menuitem', { name: 'Pin' }).getAttribute('aria-disabled')).toBeNull()
     expect(panelTitle()).toBe('Weekly product sync')
+  })
+
+  const pinnedTitles = () => within(screen.getByRole('region', { name: 'Pinned' })).getAllByRole('listitem').map(item => item.textContent)
+
+  test('Pin puts the recording on top of Pinned at once; Unpin takes it back to its section', async () => {
+    const client = createFixtureClient({ pinned: [WEEKLY_SYNC_ID] })
+    const setPinned = vi.spyOn(client, 'setTranscriptsPinned')
+    atWidth(1200)
+    render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
+    await screen.findByRole('heading', { level: 1 })
+    await choose(/Call with Mark/, 'Pin')
+    await waitFor(() => expect(pinnedTitles()).toEqual([expect.stringMatching(/Call with Mark/), expect.stringMatching(/Weekly product sync/)]))
+    expect(setPinned).toHaveBeenCalledWith([4], true)
+    await choose(/Call with Mark/, 'Unpin')
+    await waitFor(() => expect(pinnedTitles()).toEqual([expect.stringMatching(/Weekly product sync/)]))
+    expect(setPinned).toHaveBeenLastCalledWith([4], false)
+    expect(within(screen.getByRole('region', { name: 'Earlier' })).getByText(/Call with Mark/)).toBeTruthy()
+  })
+
+  test('a failed pin puts the list back as it was and says so', async () => {
+    await open({ overrides: { setTranscriptsPinned: () => Promise.reject(new ApiError(500, 'Server error 500')) } })
+    await choose(/Call with Mark/, 'Pin')
+    expect(await screen.findByText('Could not pin: Server error 500')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull()
+  })
+
+  test('Pin and Unpin in the header of the open recording', async () => {
+    await open()
+    const header = () => screen.getByRole('main', { name: 'Transcript' })
+    await userEvent.click(within(header()).getAllByRole('button', { name: 'Pin' })[0])
+    await waitFor(() => expect(pinnedTitles()).toEqual([expect.stringMatching(/Weekly product sync/)]))
+    const unpin = within(header()).getAllByRole('button', { name: 'Unpin' })[0]
+    expect(unpin.getAttribute('aria-pressed')).toBe('true')
+    await userEvent.click(unpin)
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull())
+  })
+
+  test('a row dragged in Pinned sends the new order and shows it at once', async () => {
+    const client = createFixtureClient({ pinned: [WEEKLY_SYNC_ID, 4, 5] })
+    const reorder = vi.spyOn(client, 'reorderPinned')
+    atWidth(1200)
+    render(<ApiProvider client={client}><OverlayProvider><EditorScreen initialSelectedId={WEEKLY_SYNC_ID} /></OverlayProvider></ApiProvider>)
+    await screen.findByRole('heading', { level: 1 })
+    sidebarRow(/Customer call/).focus()
+    await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+    await waitFor(() => expect(pinnedTitles()).toEqual([
+      expect.stringMatching(/Weekly product sync/), expect.stringMatching(/Customer call/), expect.stringMatching(/Call with Mark/)]))
+    expect(reorder).toHaveBeenCalledWith([WEEKLY_SYNC_ID, 5, 4])
+  })
+
+  test('a refused order puts Pinned back as it was and says so', async () => {
+    await open({ pinned: [WEEKLY_SYNC_ID, 4], overrides: { reorderPinned: () => Promise.reject(new ApiError(409, 'The pinned recordings changed: read them again', 'pin_order_stale')) } })
+    sidebarRow(/Call with Mark/).focus()
+    await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+    expect(await screen.findByText('Could not move: The pinned recordings changed: read them again')).toBeTruthy()
+    expect(pinnedTitles()).toEqual([expect.stringMatching(/Weekly product sync/), expect.stringMatching(/Call with Mark/)])
   })
 
   test('a recording not opened yet offers Mark as read, which takes the dot away', async () => {
@@ -1194,6 +1252,17 @@ describe('several recordings selected in the sidebar', () => {
     await user.click(confirm)
     expect(await within(dialog).findByText(/The audio of "Design review" could not be found/)).toBeTruthy()
     expect(screen.getByRole('dialog', { name: 'Transcribe 2 recordings again' })).toBeTruthy()
+  })
+
+  test('Pin for several pins them all in the order of the list; Unpin when all are pinned', async () => {
+    const user = await open({ pinned: [4] })
+    await ctrlClick(user, /Call with Mark/, /Customer call/)
+    await user.click(within(await menuOf(/Customer call/)).getByRole('menuitem', { name: 'Pin' }))
+    const pinned = () => within(screen.getByRole('region', { name: 'Pinned' })).getAllByRole('listitem').map(item => item.textContent)
+    await waitFor(() => expect(pinned()).toEqual([
+      expect.stringMatching(/Weekly product sync/), expect.stringMatching(/Customer call/), expect.stringMatching(/Call with Mark/)]))
+    await user.click(within(await menuOf(/Customer call/)).getByRole('menuitem', { name: 'Unpin' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull())
   })
 
   test('Identify speakers is there when none of them has speakers and all have speech', async () => {

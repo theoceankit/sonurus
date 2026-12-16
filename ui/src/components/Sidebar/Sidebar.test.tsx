@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
@@ -589,4 +589,147 @@ test('folding a section takes its rows out of the selection', async () => {
 test('without onCollapsedChange the headers do not fold', () => {
   render(<Sidebar sections={SECTIONS} />)
   expect(screen.queryByRole('button', { name: /^This week/ })).toBeNull()
+})
+
+// ── Reordering a section ─────────────────────────────────────────────────────
+
+const PINNED: SidebarSection[] = [
+  { title: 'Pinned', reorderable: true, rows: [recording(1, 'Design review'), slot('j', 'Job over a pinned one'), recording(2, 'Call with Mark'), recording(3, 'Quarterly numbers')] },
+  { title: 'Earlier', rows: [recording(4, 'Old notes'), recording(5, 'Older notes')] },
+]
+
+// jsdom has no layout and gives drag events no pointer position, so every drop
+// lands after the row under it.
+const dataTransfer = (files = false) => {
+  const data = new Map<string, string>()
+  if (files) data.set('Files', '')
+  return {
+    get types() { return [...data.keys()] },
+    setData: (type: string, value: string) => data.set(type, value),
+    getData: (type: string) => data.get(type) ?? '',
+    effectAllowed: 'all',
+    dropEffect: 'none',
+  }
+}
+const pinRow = (name: RegExp) => screen.getByRole('button', { name })
+
+test('a row of a reorderable section drags onto another and reports where it went', () => {
+  const onMove = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={onMove} />)
+  const transfer = dataTransfer()
+  expect(pinRow(/Design review/).getAttribute('draggable')).toBe('true')
+  fireEvent.dragStart(pinRow(/Design review/), { dataTransfer: transfer })
+  fireEvent.dragOver(pinRow(/Quarterly numbers/), { dataTransfer: transfer, clientY: 10 })
+  expect(pinRow(/Quarterly numbers/).querySelector('[data-place="after"]')).not.toBeNull()
+  fireEvent.drop(pinRow(/Quarterly numbers/), { dataTransfer: transfer, clientY: 10 })
+  fireEvent.dragEnd(pinRow(/Design review/), { dataTransfer: transfer })
+  expect(onMove).toHaveBeenCalledExactlyOnceWith(1, 3, 'after')
+  expect(pinRow(/Quarterly numbers/).querySelector('[data-place]')).toBeNull()
+})
+
+test('the line stays on the new row when the old row learns it was left only after', () => {
+  render(<Sidebar sections={PINNED} onMove={vi.fn()} />)
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/Design review/), { dataTransfer: transfer })
+  fireEvent.dragOver(pinRow(/Call with Mark/), { dataTransfer: transfer, clientY: 10 })
+  // Over the next row before this one learns it was left, in one go, as browsers do.
+  const next = pinRow(/Quarterly numbers/)
+  const left = pinRow(/Call with Mark/)
+  act(() => {
+    fireEvent(next, Object.assign(createEvent.dragOver(next, { clientY: 10 }), { dataTransfer: transfer }))
+    fireEvent(left, Object.assign(createEvent.dragLeave(left, { relatedTarget: next }), { dataTransfer: transfer }))
+  })
+  expect(pinRow(/Quarterly numbers/).querySelector('[data-place="after"]')).not.toBeNull()
+  expect(pinRow(/Call with Mark/).querySelector('[data-place]')).toBeNull()
+})
+
+test('the line shows as soon as the dragged row enters another, before it moves over it', () => {
+  render(<Sidebar sections={PINNED} onMove={vi.fn()} />)
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/Design review/), { dataTransfer: transfer })
+  fireEvent.dragEnter(pinRow(/Quarterly numbers/), { dataTransfer: transfer, clientY: 10 })
+  expect(pinRow(/Quarterly numbers/).querySelector('[data-place="after"]')).not.toBeNull()
+})
+
+test('a drop onto the row itself moves nothing and shows no line', () => {
+  const onMove = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={onMove} />)
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/Call with Mark/), { dataTransfer: transfer })
+  fireEvent.dragOver(pinRow(/Call with Mark/), { dataTransfer: transfer, clientY: 10 })
+  expect(pinRow(/Call with Mark/).querySelector('[data-place]')).toBeNull()
+  fireEvent.drop(pinRow(/Call with Mark/), { dataTransfer: transfer, clientY: 10 })
+  expect(onMove).not.toHaveBeenCalled()
+})
+
+test('rows of other sections neither drag nor take a drop', () => {
+  const onMove = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={onMove} />)
+  expect(pinRow(/^Old notes/).getAttribute('draggable')).not.toBe('true')
+  const transfer = dataTransfer()
+  fireEvent.dragStart(pinRow(/Design review/), { dataTransfer: transfer })
+  const over = fireEvent.dragOver(pinRow(/^Old notes/), { dataTransfer: transfer, clientY: 10 })
+  expect(over).toBe(true)
+  fireEvent.drop(pinRow(/^Old notes/), { dataTransfer: transfer, clientY: 10 })
+  expect(onMove).not.toHaveBeenCalled()
+})
+
+test('files dragged from outside are not taken by the rows, so the window can take them', () => {
+  const onMove = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={onMove} />)
+  const files = dataTransfer(true)
+  expect(fireEvent.dragOver(pinRow(/Call with Mark/), { dataTransfer: files, clientY: 10 })).toBe(true)
+  expect(pinRow(/Call with Mark/).querySelector('[data-place]')).toBeNull()
+  fireEvent.drop(pinRow(/Call with Mark/), { dataTransfer: files, clientY: 10 })
+  expect(onMove).not.toHaveBeenCalled()
+})
+
+test('Alt with an arrow moves a row of a reorderable section a step, past a row of others', async () => {
+  const onMove = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={onMove} />)
+  expect(pinRow(/Call with Mark/).getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowUp Alt+ArrowDown')
+  pinRow(/Call with Mark/).focus()
+  await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+  expect(onMove).toHaveBeenLastCalledWith(2, 1, 'before')
+  await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
+  expect(onMove).toHaveBeenLastCalledWith(2, 3, 'after')
+  expect(document.activeElement).toBe(pinRow(/Call with Mark/))
+})
+
+test('Alt with an arrow does nothing at the ends, nor outside a reorderable section', async () => {
+  const onMove = vi.fn()
+  render(<Sidebar sections={PINNED} onMove={onMove} />)
+  pinRow(/Design review/).focus()
+  await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+  pinRow(/Quarterly numbers/).focus()
+  await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
+  pinRow(/^Old notes/).focus()
+  await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
+  expect(onMove).not.toHaveBeenCalled()
+  expect(pinRow(/^Old notes/).getAttribute('aria-keyshortcuts')).toBeNull()
+})
+
+test('a row moved from the keyboard keeps the focus in its new place', async () => {
+  function Moving() {
+    const [ids, setIds] = useState([1, 2, 3])
+    const titles: Record<number, string> = { 1: 'Design review', 2: 'Call with Mark', 3: 'Quarterly numbers' }
+    const sections = [{ title: 'Pinned', reorderable: true, rows: ids.map(id => recording(id, titles[id])) }]
+    return <Sidebar sections={sections} onMove={(id, target, place) => setIds(current => {
+      const rest = current.filter(other => other !== id)
+      const at = rest.indexOf(target) + (place === 'after' ? 1 : 0)
+      return [...rest.slice(0, at), id, ...rest.slice(at)]
+    })} />
+  }
+  render(<Moving />)
+  pinRow(/Quarterly numbers/).focus()
+  await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+  await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Quarterly numbers', 'Design review', 'Call with Mark'])
+  expect(document.activeElement).toBe(pinRow(/Quarterly numbers/))
+})
+
+test('without onMove a reorderable section does not drag', () => {
+  render(<Sidebar sections={PINNED} />)
+  expect(pinRow(/Design review/).getAttribute('draggable')).not.toBe('true')
+  expect(pinRow(/Design review/).getAttribute('aria-keyshortcuts')).toBeNull()
 })

@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { createPortal } from 'react-dom'
 import {
   useAddHighlight, useDeleteHighlight, useDeleteSegment, useHighlightComment, useHighlights, useMarkOpened, useNote, useRemoveHighlightWords, useSpeakers, useTranscript,
-  useJobText, useQueue, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle,
+  useJobText, useQueue, useTranscriptJob, useTranscripts, useUpdateSegmentText, useUpdateTranscriptTitle, useSetPinned,
 } from '../../api/queries'
 import { effectiveSpeaker, type Highlight, type HighlightPoint, type Speaker, type Transcript } from '../../api/types'
 import { touchesHighlight, wordIndex } from '../../api/highlight-words'
@@ -142,6 +142,15 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
   const { id: transcriptId, segments } = transcript
   const listed = useTranscripts().data?.find(item => item.id === transcriptId)
   const { mutate: rename } = useUpdateTranscriptTitle()
+  const { mutate: setPinned } = useSetPinned()
+  // Pin or Unpin, once the recording is in the list.
+  const isPinned = listed?.pinned != null
+  const pin = listed ? {
+    pinned: isPinned,
+    onTogglePin: () => setPinned({ transcriptIds: [transcriptId], pinned: !isPinned }, {
+      onError: error => toast({ message: `Could not ${isPinned ? 'unpin' : 'pin'}: ${error.message}`, type: 'error' }),
+    }),
+  } : {}
   const { mutate: saveText } = useUpdateSegmentText()
   const { mutate: removeSegment } = useDeleteSegment()
   const { change } = useSpeakerChange()
@@ -362,6 +371,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
               onDelete={deleteRecording}
               onCopy={copyTranscript}
               exporting={exporting}
+              {...pin}
               {...recordingEvent.header}
               {...queueActions}
               onRename={typed => {
@@ -413,7 +423,7 @@ function TranscriptView({ transcript, speakers, playback, onShowAllSpeakers, onD
           )}
         </div>
       </div>
-      {stuck && !side && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} exporting={exporting} {...queueActions} className={styles.sticky} />}
+      {stuck && !side && <TranscriptHeader sticky title={title} status={jobStatus} onDelete={deleteRecording} onCopy={copyTranscript} exporting={exporting} {...pin} {...queueActions} className={styles.sticky} />}
       <TranscribeAgain recordings={[{ id: transcriptId, title }]} open={againOpen} onClose={() => setAgainOpen(false)} />
       {recordingEvent.modal}
       {jobControls.dialogs}

@@ -9,9 +9,9 @@ import { paragraph, standing, waitFor } from './story-helpers'
 const meta: Meta<typeof EditorScreen> = {
   title: 'Screens/Editor/Inspector',
   component: EditorScreen,
-  parameters: { layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen', api: { pinned: [WEEKLY_SYNC_ID, 2] } },
   decorators: [Story => <div className={styles.board}><Story /></div>],
-  args: { pinnedIds: [WEEKLY_SYNC_ID, 2], initialSelectedId: WEEKLY_SYNC_ID },
+  args: { initialSelectedId: WEEKLY_SYNC_ID },
 }
 export default meta
 

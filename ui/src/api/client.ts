@@ -68,6 +68,12 @@ export interface ApiClient {
   // Mark as read or unread, for one or several: unread ones are listed as not opened
   // until markTranscriptOpened. Ids that are not there are skipped.
   setTranscriptsOpened(transcriptIds: number[], opened: boolean): Promise<void>
+  // Pin or unpin one or several: newly pinned ones go on top of Pinned in the order
+  // given, one pinned already keeps its place. Ids that are not there are skipped.
+  setTranscriptsPinned(transcriptIds: number[], pinned: boolean): Promise<void>
+  // The order of Pinned, top first: every pinned recording once, or refused with
+  // pin_order_stale.
+  reorderPinned(transcriptIds: readonly number[]): Promise<void>
   // All or none; one that is not there counts as deleted.
   deleteTranscripts(transcriptIds: number[]): Promise<void>
   // The note of the recording; content is null when it has none.

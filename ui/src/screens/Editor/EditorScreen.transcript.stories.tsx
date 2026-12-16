@@ -9,9 +9,9 @@ import { paragraph, standing, waitFor } from './story-helpers'
 const meta: Meta<typeof EditorScreen> = {
   title: 'Screens/Editor/Transcript',
   component: EditorScreen,
-  parameters: { layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen', api: { pinned: [WEEKLY_SYNC_ID, 2] } },
   decorators: [Story => <div className={styles.board}><Story /></div>],
-  args: { pinnedIds: [WEEKLY_SYNC_ID, 2], initialSelectedId: WEEKLY_SYNC_ID, playback: standing() },
+  args: { initialSelectedId: WEEKLY_SYNC_ID, playback: standing() },
 }
 export default meta
 
@@ -41,8 +41,8 @@ export const NoRecording: Story = { parameters: { api: { scenario: 'empty' } } }
 
 // Three hours, about 3600 segments, to scroll through. No sound here, the app has it.
 export const LongRecording: Story = {
-  args: { initialSelectedId: 1000, pinnedIds: undefined, playback: undefined },
-  parameters: { api: { board: 'longRecording', noAudio: true } },
+  args: { initialSelectedId: 1000, playback: undefined },
+  parameters: { api: { board: 'longRecording', noAudio: true, pinned: [] } },
 }
 
 // The same with a speaker highlighted, for a look at many marked turns.

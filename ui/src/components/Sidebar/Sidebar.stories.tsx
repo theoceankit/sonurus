@@ -157,3 +157,25 @@ export const Folding: Story = {
     )
   },
 }
+
+// Pinned in another order: drag a pinned row onto another, or focus it and press Alt
+// with Up or Down. A line shows where it lands; the other sections do not move.
+export const ReorderingPinned: Story = {
+  render: () => {
+    const [pinned, setPinned] = useState<SidebarRecording[]>([
+      recording(1, 'Weekly product sync', false, true), recording(2, 'Design review', true, true), recording(6, 'Roadmap planning, Q4'),
+    ])
+    return (
+      <Sidebar
+        sections={[{ title: 'Pinned', reorderable: true, rows: pinned }, WEEK, earlier(4)]}
+        currentId={1}
+        onMove={(id, targetId, place) => setPinned(current => {
+          const moving = current.find(row => row.id === id)!
+          const rest = current.filter(row => row.id !== id)
+          const at = rest.findIndex(row => row.id === targetId) + (place === 'after' ? 1 : 0)
+          return [...rest.slice(0, at), moving, ...rest.slice(at)]
+        })}
+      />
+    )
+  },
+}

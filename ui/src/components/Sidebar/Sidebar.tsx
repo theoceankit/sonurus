@@ -1,5 +1,6 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { isTextField } from '../../keys'
+import { dropPlace, stepTarget, type DropPlace } from '../../reorder'
 import { currentOs } from '../../platform/os'
 import { cx } from '../../styles/cx'
 import type { StackSpeaker } from '../AvatarStack/AvatarStack'
@@ -45,7 +46,14 @@ export type SidebarRow = SidebarRecording | SidebarSlot
 export interface SidebarSection {
   title: string
   rows: SidebarRow[]
+  // Its recordings are put in another order by the user, with onMove: Pinned.
+  reorderable?: boolean
 }
+
+// What a dragged recording carries. A drag without it, such as files from outside, is
+// not a row's: the window's drop zone takes files only.
+export const RECORDING_DRAG_TYPE = 'application/x-sonorus-recording'
+const carriesRecording = (event: DragEvent) => Array.from(event.dataTransfer.types).includes(RECORDING_DRAG_TYPE)
 
 const isSlot = (row: SidebarRow): row is SidebarSlot => 'kind' in row && row.kind === 'slot'
 // Every row has a key of its own for the arrows: a recording by its id, a slot by its key.
@@ -85,15 +93,26 @@ interface SidebarProps {
   // of the selection, and folding takes them out of it.
   collapsed?: readonly string[]
   onCollapsedChange?: (title: string, collapsed: boolean) => void
+  // A recording of a reorderable section dragged onto another of it, or moved a step
+  // past one with Alt+Up and Alt+Down: it goes before or after targetId. Rows of others
+  // in the section stay where they are and are passed over. The row keeps the focus
+  // once the new order shows.
+  onMove?: (id: number, targetId: number, place: DropPlace) => void
   className?: string
 }
 
 // The list of recordings, with rows of others among them. A section with nothing in it
 // is not passed at all.
-export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, currentSlotKey = null, selectedSlotKeys, onSlotSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, className }: SidebarProps) {
+export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, currentSlotKey = null, selectedSlotKeys, onSlotSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, onMove, className }: SidebarProps) {
   const { area, scrollRef, bottom } = useScrollEdges()
   const [menuOf, setMenuOf] = useState<number | null>(null)
   const rows = useRef(new Map<number, HTMLButtonElement>())
+  // The recording dragged, and the row it would land next to now.
+  const [dragged, setDragged] = useState<number | null>(null)
+  const [dropAt, setDropAt] = useState<{ id: number; place: DropPlace } | null>(null)
+  // A recording moved from the keyboard, and where it was: it gets the focus back once
+  // it shows in another place, which moving its row in the page may have taken away.
+  const moved = useRef<{ id: number; at: number } | null>(null)
   // The rows of others, by key: the arrows give the focus to their first button.
   const slots = useRef(new Map<string, HTMLLIElement>())
   // Where a range with Shift starts, by row key: the row last clicked or moved to
@@ -108,6 +127,23 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   const all = sections.flatMap(section => (isFolded(section.title) ? [] : section.rows))
   const recordings = all.filter((row): row is SidebarRecording => !isSlot(row))
   const order = recordings.map(recording => recording.id)
+  // The recordings that move in the section a recording is in, in its order; none
+  // outside a reorderable one.
+  const movable = new Map<number, number[]>()
+  if (onMove) {
+    for (const section of sections) {
+      if (!section.reorderable || isFolded(section.title)) continue
+      const ids = section.rows.filter((row): row is SidebarRecording => !isSlot(row)).map(row => row.id)
+      for (const id of ids) movable.set(id, ids)
+    }
+  }
+  const movableWith = (id: number): number[] => movable.get(id) ?? []
+  useEffect(() => {
+    if (!moved.current || order.indexOf(moved.current.id) === moved.current.at) return
+    const row = rows.current.get(moved.current.id)
+    moved.current = null
+    if (row && document.activeElement !== row) row.focus()
+  })
   const pickable = (row: SidebarRow): boolean => isSlot(row) && !!row.selectable && onSlotSelectionChange !== undefined
   const slotOrder = all.filter(isSlot).filter(pickable).map(slot => slot.key)
   // Where the arrows go: every row, recordings and others.
@@ -188,7 +224,8 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   // row of the kind in focus: the selectable rows of others, or else the recordings.
   const keyDown = (event: KeyboardEvent) => {
     const key = rowOf(event.target)
-    if (key === null || event.altKey || (event.target instanceof Element && isTextField(event.target))) return
+    if (key === null || (event.target instanceof Element && isTextField(event.target))) return
+    if (event.altKey) return moveByKey(event, key)
     if (withToggleKey(event) && !event.shiftKey && event.key.toLowerCase() === 'a') {
       if (kindOf(key) === 'slot:') {
         event.preventDefault()
@@ -220,6 +257,59 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     anchor.current = start
     if (kind === 'slot:') pickSlots(rangeOf(slotOrder, start.slice(5), end.slice(5)))
     else if (select) pickRecordings(rangeOf(order, Number(start.slice(4)), Number(end.slice(4))))
+  }
+
+  // Alt+Up and Alt+Down: a step past the next recording of the section that moves.
+  const moveByKey = (event: KeyboardEvent, key: string) => {
+    const id = idOf(key)
+    if (id === null || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+    const among = movableWith(id)
+    if (among.length === 0) return
+    event.preventDefault()
+    const to = stepTarget(among, id, event.key === 'ArrowUp' ? -1 : 1)
+    if (!to) return
+    moved.current = { id, at: order.indexOf(id) }
+    onMove?.(id, to.target, to.place)
+  }
+
+  // A recording of a reorderable section drags onto another of the same section.
+  const dragProps = (id: number) => {
+    if (movableWith(id).length === 0) return {}
+    const takes = (event: DragEvent) => carriesRecording(event) && dragged !== null && movableWith(id).includes(dragged)
+    const over = (event: DragEvent<HTMLButtonElement>) => {
+      if (!takes(event)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'move'
+      const next = dragged === id ? null : { id, place: dropPlace(event.currentTarget.getBoundingClientRect(), event.clientY) }
+      setDropAt(current => (next?.id === current?.id && next?.place === current?.place ? current : next))
+    }
+    return {
+      draggable: true,
+      'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
+      onDragStart: (event: DragEvent<HTMLButtonElement>) => {
+        event.dataTransfer.setData(RECORDING_DRAG_TYPE, String(id))
+        event.dataTransfer.effectAllowed = 'move'
+        setDragged(id)
+      },
+      // On entering too: the browser may send no dragover until the pointer moves again.
+      onDragEnter: over,
+      onDragOver: over,
+      onDragLeave: (event: DragEvent<HTMLButtonElement>) => {
+        // The next row may have taken the line already: this one takes away only its own.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropAt(current => (current?.id === id ? null : current))
+      },
+      onDrop: (event: DragEvent<HTMLButtonElement>) => {
+        if (!takes(event)) return
+        event.preventDefault()
+        const from = Number(event.dataTransfer.getData(RECORDING_DRAG_TYPE))
+        setDropAt(null)
+        if (from !== id) onMove?.(from, id, dropPlace(event.currentTarget.getBoundingClientRect(), event.clientY))
+      },
+      onDragEnd: () => {
+        setDragged(null)
+        setDropAt(null)
+      },
+    }
   }
 
   // A click where there is no row clears the selection; one in a row's menu, which
@@ -286,6 +376,9 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
         renaming={id === renamingId}
         onRenameDone={next => renameDone(id, next)}
         onClick={event => click(event, id)}
+        drop={dropAt?.id === id ? dropAt.place : null}
+        dragging={dragged === id}
+        {...dragProps(id)}
       />
     )
     if (!rowMenu) return row
