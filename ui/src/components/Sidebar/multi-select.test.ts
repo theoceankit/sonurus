@@ -55,3 +55,10 @@ describe('the keys that move', () => {
 test('what left the list leaves the selection', () => {
   expect(stillListed(ORDER, [42, 8, 5])).toEqual([8, 5])
 })
+
+test('rows of others are selected by their keys the same way', () => {
+  const jobs = ['a', 'b', 'c']
+  expect(clickSelection(jobs, ['a'], 'a', 'c', { toggle: false, range: true })).toEqual(['a', 'b', 'c'])
+  expect(clickSelection(jobs, ['c'], 'c', 'a', { toggle: true, range: false })).toEqual(['a', 'c'])
+  expect(stillListed(jobs, ['c', 'gone'])).toEqual(['c'])
+})

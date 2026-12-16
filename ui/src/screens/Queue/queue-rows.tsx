@@ -3,6 +3,7 @@ import { useQueue, useQueueControl, useReorderQueue, useRetryQueueJob, useTransc
 import type { QueueJob, QueueSnapshot } from '../../api/types'
 import { IconButton } from '../../components/IconButton/IconButton'
 import { Menu, MenuAction } from '../../components/Menu/Menu'
+import type { SidebarSlotState } from '../../components/Sidebar/Sidebar'
 import { QueueRow } from '../../components/QueueRow/QueueRow'
 import { remainingShort, remainingSpoken } from './progress'
 import { Tooltip } from '../../components/Tooltip/Tooltip'
@@ -30,8 +31,9 @@ export interface QueueRows {
   // The jobs in the order shown: the queue's, or one sent and not answered yet, or as it
   // was when a drag began.
   jobs: readonly QueueJob[]
-  // The row of a job, to stand in the list of recordings where placeJobs() puts it.
-  rowOf: (job: QueueJob) => ReactNode
+  // The row of a job, to stand in the list of recordings where placeJobs() puts it: with
+  // the list's state of it, whether it is selected and which jobs its menu is for.
+  rowOf: (job: QueueJob, state?: SidebarSlotState) => ReactNode
   // Its dialogs, rendered once beside the list.
   dialogs: ReactNode
 }
@@ -49,7 +51,7 @@ export function useQueueRows({ selectedJobId = null, onSelectJob }: QueueRowsOpt
   const retry = useRetryQueueJob()
   const recordings = useTranscripts().data
   const [editing, setEditing] = useState<QueueJob | null>(null)
-  const [toDelete, setToDelete] = useState<QueueJob | null>(null)
+  const [toDelete, setToDelete] = useState<QueueJob[] | null>(null)
   // The row whose menu is open: from its More button, or by a right click on the row.
   const [menuOf, setMenuOf] = useState<string | null>(null)
   const deleteDialog = useLingering(toDelete)
@@ -79,8 +81,9 @@ export function useQueueRows({ selectedJobId = null, onSelectJob }: QueueRowsOpt
       {deleteDialog.value && (
         <DeleteJobDialog
           key={deleteDialog.key}
-          job={deleteDialog.value}
-          title={jobTitle(deleteDialog.value, recordings)}
+          jobs={deleteDialog.value}
+          runningJobId={live?.running_job_id ?? null}
+          title={jobTitle(deleteDialog.value[0], recordings)}
           open={deleteDialog.open}
           onClose={() => setToDelete(null)}
           onExited={deleteDialog.exited}
@@ -151,54 +154,64 @@ export function useQueueRows({ selectedJobId = null, onSelectJob }: QueueRowsOpt
     },
   })
 
-  const rowOf = (job: QueueJob) => (
-    <QueueRow
-      ref={element => {
-        if (element) rows.current.set(job.id, element)
-        else rows.current.delete(job.id)
-      }}
-      keyShortcuts={movable(job) ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-      title={jobTitle(job, recordings)}
-      status={job.status}
-      meta={job.id === snapshot.running_job_id ? remainingShort(snapshot.progress?.remaining) : null}
-      metaLabel={job.id === snapshot.running_job_id ? remainingSpoken(snapshot.progress?.remaining) : null}
-      paused={job.id === paused ? queueStateLabel(snapshot) : null}
-      selected={job.id === selectedJobId}
-      onClick={() => onSelectJob?.(job.id)}
-      actions={<>
-        {job.status === 'failed' && (
-          <Tooltip text="Retry" placement="below">
-            <IconButton
-              variant="ghost"
-              size="xs"
-              icon="retry"
-              label="Retry"
-              disabled={retry.isPending && retry.variables === job.id}
-              onClick={() => retry.mutate(job.id, { onError: refused })}
-            />
-          </Tooltip>
-        )}
-        <Menu
-          align="end"
-          open={menuOf === job.id}
-          onOpenChange={open => setMenuOf(open ? job.id : null)}
-          trigger={<IconButton variant="ghost" size="xs" icon="more" label="More" />}
-        >
-          <MenuAction icon={toggle.icon} onSelect={() => control.mutate(toggle.action, { onError: refused })}>{toggle.label}</MenuAction>
-          {canEditJob(job) && <MenuAction icon="edit" onSelect={() => setEditing(job)}>Transcription settings</MenuAction>}
-          <MenuAction icon="close" onSelect={() => setToDelete(job)}>Remove from queue</MenuAction>
-        </Menu>
-      </>}
-      drop={dropAt?.id === job.id ? dropAt.place : null}
-      dragging={drag?.id === job.id}
-      onKeyDown={movable(job) ? keyDown(job) : undefined}
-      onContextMenu={event => {
-        event.preventDefault()
-        setMenuOf(job.id)
-      }}
-      {...(movable(job) ? dragProps(job) : {})}
-    />
-  )
+  const rowOf = (job: QueueJob, state?: SidebarSlotState) => {
+    // The jobs the menu is for: the selected ones when this is one of them, in the list's order.
+    const targets = (state?.menuFor ?? [job.id]).flatMap(id => jobs.find(other => other.id === id) ?? [])
+    const several = targets.length > 1
+    return (
+      <QueueRow
+        ref={element => {
+          if (element) rows.current.set(job.id, element)
+          else rows.current.delete(job.id)
+        }}
+        keyShortcuts={movable(job) ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+        title={jobTitle(job, recordings)}
+        status={job.status}
+        meta={job.id === snapshot.running_job_id ? remainingShort(snapshot.progress?.remaining) : null}
+        metaLabel={job.id === snapshot.running_job_id ? remainingSpoken(snapshot.progress?.remaining) : null}
+        paused={job.id === paused ? queueStateLabel(snapshot) : null}
+        current={job.id === selectedJobId}
+        selected={state?.selected}
+        onClick={() => onSelectJob?.(job.id)}
+        actions={<>
+          {job.status === 'failed' && (
+            <Tooltip text="Retry" placement="below">
+              <IconButton
+                variant="ghost"
+                size="xs"
+                icon="retry"
+                label="Retry"
+                disabled={retry.isPending && retry.variables === job.id}
+                onClick={() => retry.mutate(job.id, { onError: refused })}
+              />
+            </Tooltip>
+          )}
+          <Menu
+            align="end"
+            open={menuOf === job.id}
+            onOpenChange={open => setMenuOf(open ? job.id : null)}
+            trigger={<IconButton variant="ghost" size="xs" icon="more" label="More" />}
+          >
+            <MenuAction icon={toggle.icon} onSelect={() => control.mutate(toggle.action, { onError: refused })}>{toggle.label}</MenuAction>
+            {several
+              ? <MenuAction icon="edit" disabled>Transcription settings</MenuAction>
+              : canEditJob(job) && <MenuAction icon="edit" onSelect={() => setEditing(job)}>Transcription settings</MenuAction>}
+            <MenuAction icon="close" onSelect={() => setToDelete(several ? targets : [job])}>
+              {several ? `Remove ${targets.length} from queue` : 'Remove from queue'}
+            </MenuAction>
+          </Menu>
+        </>}
+        drop={dropAt?.id === job.id ? dropAt.place : null}
+        dragging={drag?.id === job.id}
+        onKeyDown={movable(job) ? keyDown(job) : undefined}
+        onContextMenu={event => {
+          event.preventDefault()
+          setMenuOf(job.id)
+        }}
+        {...(movable(job) ? dragProps(job) : {})}
+      />
+    )
+  }
 
   return { jobs, rowOf, dialogs }
 }

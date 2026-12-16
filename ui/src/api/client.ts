@@ -185,6 +185,9 @@ export interface ApiClient {
   // Takes the job and its copy of the audio away; a running job is stopped first. 404
   // when there is no such job.
   deleteQueueJob(jobId: string): Promise<void>
+  // Several in one request, as deleteQueueJob each; those already gone are passed over.
+  // How many were deleted.
+  deleteQueueJobs(jobIds: readonly string[]): Promise<number>
   // The backend copies the file and answers the waiting job, or 400 when a model the
   // job needs is not installed or the file cannot be read.
   addQueueJob(job: NewQueueJob): Promise<QueueJob>

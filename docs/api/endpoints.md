@@ -246,6 +246,10 @@ Changes `title`, `whisper_model` and/or `language` — only the fields sent (`la
 
 Deletes the job **and its audio** — the live recording, or the copy of an imported file (the user's original stays). The audio of a job over a finished recording belongs to the recording and stays. A running job is stopped first. `{"deleted": true}`, or `404` for an unknown job.
 
+### `POST /queue/jobs/delete`
+
+Deletes several jobs in one request, each as `DELETE /queue/jobs/{id}` does, such as those selected in the sidebar: `{"ids": ["…", …]}` (1 to 10 000). The waiting ones go first, so none of them starts while the running one among them is stopped; one snapshot follows them all. Ids of jobs already gone (one that finished meanwhile) are passed over, not an error. `{"deleted": N}`, how many there were.
+
 ### `POST /queue/jobs/{id}/retry`
 
 A failed job becomes `waiting` again at the end of the queue, its error cleared. `404` unknown job, `409` if the job has not failed, `400` if its explicit language has no alignment model, its Whisper model is not in the catalog, or its Whisper (not for `identify_speakers`), diarization (when the job looks for speakers) or (explicit-language) alignment model is not installed (same codes and texts as `POST /queue/jobs`; the job stays failed).

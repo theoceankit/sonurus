@@ -347,6 +347,12 @@ describe('queue controls', () => {
     const missing = setup(() => json({ detail: 'Job not found' }, 404))
     await expect(missing.client.deleteQueueJob('x')).rejects.toMatchObject({ status: 404, message: 'Job not found' })
   })
+
+  test('deletes several jobs in one request and answers how many went', async () => {
+    const { client, sent } = setup(() => json({ deleted: 2 }))
+    await expect(client.deleteQueueJobs(['a', 'b', 'gone'])).resolves.toBe(2)
+    expect(sent).toEqual([{ url: 'http://localhost:8000/queue/jobs/delete', method: 'POST', body: { ids: ['a', 'b', 'gone'] } }])
+  })
 })
 
 describe('retryQueueJob', () => {

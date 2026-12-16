@@ -12,6 +12,10 @@ interface QueueRowProps extends Omit<ComponentPropsWithRef<'div'>, 'title' | 'ch
   // Buttons at the end of the row while the pointer is over it, the focus is in it
   // or a menu of theirs is open.
   actions?: ReactNode
+  // The job open in the centre.
+  current?: boolean
+  // Among the rows selected in the list; the open one is, unless the user took it out.
+  // Left out, the row is not one to select and says nothing of it.
   selected?: boolean
   onClick?: MouseEventHandler<HTMLButtonElement>
   // While a row is dragged over this one: where it would land.
@@ -37,7 +41,7 @@ const STATUS_LABEL: Record<QueueRowStatus, string> = { waiting: 'Waiting', runni
 // title and status slot. Jobs not transcribed, waiting or failed, are paler; a
 // glint now and then crosses the title of the running job; a failed one has a red dot,
 // and the one whose turn it is a grey dot while the queue is paused.
-export function QueueRow({ title, status, actions, selected, onClick, drop, dragging, keyShortcuts, meta, metaLabel, paused, className, ...props }: QueueRowProps) {
+export function QueueRow({ title, status, actions, current, selected, onClick, drop, dragging, keyShortcuts, meta, metaLabel, paused, className, ...props }: QueueRowProps) {
   const state = paused && status !== 'failed' ? paused : STATUS_LABEL[status]
   // The time left is said with the state, so the row's name starts with what it is.
   const label = meta ? `${state}, ${metaLabel ?? meta}` : state
@@ -45,7 +49,7 @@ export function QueueRow({ title, status, actions, selected, onClick, drop, drag
   // The tooltip of the pause is on the main button, so it comes over the whole row
   // but its buttons; a paused row has no Retry, the one of them with a tooltip.
   const row = (
-    <button type="button" aria-keyshortcuts={keyShortcuts} aria-current={selected ? 'true' : undefined} className={styles.row} onClick={onClick}>
+    <button type="button" aria-keyshortcuts={keyShortcuts} aria-current={current ? 'true' : undefined} aria-pressed={selected === undefined ? undefined : selected} className={styles.row} onClick={onClick}>
       <span className={styles.status}>
         <span role="img" aria-label={label} className={dot} />
       </span>
@@ -55,7 +59,7 @@ export function QueueRow({ title, status, actions, selected, onClick, drop, drag
   )
   return (
     <div
-      className={cx(styles.queueRow, selected && styles.selected, dragging && styles.dragging, className)}
+      className={cx(styles.queueRow, current && styles.current, selected && styles.selected, dragging && styles.dragging, className)}
       {...props}
     >
       {drop && <span className={styles.dropLine} data-place={drop} aria-hidden />}

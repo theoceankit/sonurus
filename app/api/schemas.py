@@ -650,6 +650,16 @@ class JobDeleted(BaseModel):
     deleted: bool
 
 
+class JobIdsRequest(BaseModel):
+    """Several jobs at once, such as those selected in the sidebar."""
+    ids: list[str] = Field(min_length=1, max_length=10000)
+
+
+class JobsDeleted(BaseModel):
+    """How many of the jobs were deleted: those already gone are not counted."""
+    deleted: int
+
+
 class SpeakerAssignmentRequest(BaseModel):
     """The segments that change, all together, by their start, and exactly one of:
     an existing speaker_id, or speaker_name to create a new speaker. color_index

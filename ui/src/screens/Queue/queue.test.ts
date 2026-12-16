@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { QUEUE_JOB, queueSnapshot } from '../../api/fixtures/data'
 import type { QueueJob } from '../../api/types'
 import { canEditJob } from './job-settings'
-import { applyOrder, deleteJobPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, pausedJobId, queueBadge, queueStateLabel, queueToggle, reorderJobIds } from './queue'
+import { applyOrder, deleteJobPrompt, deleteJobsPrompt, dropPlace, jobAdvice, jobStatusText, jobTitle, moveJob, pausedJobId, queueBadge, queueStateLabel, queueToggle, reorderJobIds } from './queue'
 
 const job = (changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id: 'j1', audio_path: '/data/recordings/sonorus-import-1.wav', title: 'Weekly sync', ...changes,
@@ -133,6 +133,27 @@ describe('job card', () => {
     expect(prompt.title).toBe('Remove "Call" from the queue?')
     expect(prompt.body).toMatch(/recording will be deleted/)
     expect(prompt.body).toMatch(/cannot be undone/)
+  })
+
+  test('deleteJobsPrompt: one question for several, a sentence for each kind among them, no titles', () => {
+    const live = job({ id: 'l', audio_path: '/data/recordings/sonorus-rec-1.webm', title: 'Call' })
+    const imported = job({ id: 'i', title: 'Import' })
+    const again = job({ id: 'g', kind: 'transcribe_again', transcript_id: 7, title: 'Again' })
+    const all = deleteJobsPrompt([live, imported, again], 'i')
+    expect(all.title).toBe('Remove 3 jobs from the queue?')
+    expect(all.body).toEqual([
+      'The transcription in progress stops.',
+      'New recordings among them will be deleted. This cannot be undone.',
+      "For imported files, the app's copy is deleted. Your original files are kept.",
+      'Recordings already transcribed stay as they are.',
+    ].join(' '))
+    expect(all.body).not.toMatch(/Call|Import|Again/)
+    const imports = deleteJobsPrompt([imported, job({ id: 'i2' })], null)
+    expect(imports).toEqual({ title: 'Remove 2 jobs from the queue?', body: "For imported files, the app's copy is deleted. Your original files are kept." })
+  })
+
+  test('deleteJobsPrompt: one job asks as before', () => {
+    expect(deleteJobsPrompt([job()], 'j1', 'Shown title')).toEqual(deleteJobPrompt(job(), 'Shown title'))
   })
 })
 

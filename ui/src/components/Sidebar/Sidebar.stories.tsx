@@ -85,7 +85,8 @@ export const SelectingSeveral: Story = {
 const job = (key: string, title: string, status: 'waiting' | 'running' | 'failed', extra: { paused?: string; meta?: string } = {}): SidebarSlot => ({
   kind: 'slot',
   key,
-  row: <QueueRow title={title} status={status} {...extra} actions={<IconButton variant="ghost" size="xs" icon="more" label="More" />} />,
+  selectable: true,
+  row: ({ selected }) => <QueueRow title={title} status={status} selected={selected} {...extra} actions={<IconButton variant="ghost" size="xs" icon="more" label="More" />} />,
 })
 const withJobs = (paused?: string): SidebarSection[] => [
   { title: 'Pinned', rows: [PINNED.rows[0], job('again', 'Design review', 'waiting')] },
@@ -98,6 +99,29 @@ export const WithJobs: Story = { args: { sections: withJobs(), currentId: 1 } }
 
 // The queue paused: a grey dot on the job whose turn it is.
 export const WithJobsPaused: Story = { args: { sections: withJobs('Paused while recording'), currentId: 1 } }
+
+// Jobs selected among themselves, never with recordings: the open recording keeps a lighter fill.
+export const WithJobsSelected: Story = {
+  args: { sections: withJobs(), currentId: 1, selectedSlotKeys: ['a', 'c', 'again'], onSlotSelectionChange: () => {} },
+}
+
+// Ctrl or Cmd, Shift and Ctrl/Cmd+A on a job select jobs; on a recording, recordings.
+export const SelectingJobs: Story = {
+  render: () => {
+    const [selectedIds, setSelectedIds] = useState<number[] | null>(null)
+    const [selectedSlotKeys, setSelectedSlotKeys] = useState<string[] | null>(null)
+    return (
+      <Sidebar
+        sections={withJobs()}
+        currentId={1}
+        selectedIds={selectedIds ?? undefined}
+        onSelectionChange={setSelectedIds}
+        selectedSlotKeys={selectedSlotKeys ?? undefined}
+        onSlotSelectionChange={setSelectedSlotKeys}
+      />
+    )
+  },
+}
 
 function rowMenu(recordings: SidebarRecording[]) {
   const several = recordings.length > 1

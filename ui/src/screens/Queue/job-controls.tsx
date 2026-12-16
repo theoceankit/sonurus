@@ -40,7 +40,7 @@ export function useJobControls(job: QueueJob | null): JobControls {
       {deleteDialog.value && (
         <DeleteJobDialog
           key={deleteDialog.key}
-          job={deleteDialog.value}
+          jobs={[deleteDialog.value]}
           title={jobTitle(deleteDialog.value, recordings)}
           open={deleteDialog.open}
           onClose={() => setToDelete(null)}

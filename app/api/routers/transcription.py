@@ -14,7 +14,7 @@ from app.api.dependencies import get_transcription_queue
 from app.api.refusals import Refusal
 from app.api.required_models import job_language, require_models
 from app.api.schemas import (
-    JobDeleted, JobUpdateRequest, JobWaveformResponse, LiveTextResponse, QueueJob, QueueOrderRequest, QueueSettingsRequest,
+    JobDeleted, JobIdsRequest, JobsDeleted, JobUpdateRequest, JobWaveformResponse, LiveTextResponse, QueueJob, QueueOrderRequest, QueueSettingsRequest,
     QueueSnapshot, RefusalResponse, TranscribeRequest,
 )
 from app.config import WHISPER_MODEL
@@ -125,6 +125,14 @@ def update_job(job_id: str, body: JobUpdateRequest,
         raise HTTPException(status_code=404, detail="Job not found")
     except JobRunning:
         raise Refusal("job_running", "This job has started and can no longer be changed.", status_code=409)
+
+
+@router.post("/queue/jobs/delete", response_model=JobsDeleted)
+async def delete_jobs(body: JobIdsRequest, queue: TranscriptionQueue = Depends(get_transcription_queue)):
+    """Delete several jobs and their audio in one go (a running one among them
+    is stopped first). Jobs already gone, such as one that finished meanwhile,
+    are passed over."""
+    return JobsDeleted(deleted=await asyncio.to_thread(queue.delete_many, body.ids))
 
 
 @router.delete("/queue/jobs/{job_id}", response_model=JobDeleted)

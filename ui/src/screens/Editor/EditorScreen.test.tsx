@@ -839,8 +839,8 @@ describe('Back and Forward', () => {
   // Polled by waitFor, so found by its attribute: a role query over the whole Editor costs
   // a quarter of a second in jsdom (development.md, Tests of a whole screen).
   const openRow = () => Array.from(screen.getByLabelText('Recordings').querySelectorAll('button[aria-current="true"]'))
-    // A recording's row, not a job's: only those of recordings say whether they are selected.
-    .find(row => row.hasAttribute('aria-pressed'))
+    // A recording's row, not a job's: a job's row has buttons of its own at its end.
+    .find(row => !row.closest('li')?.querySelector('[data-row-actions]'))
   const title = () => openRow()?.textContent ?? null
   const emptyShown = () => within(panel()).queryByText(/To make a new transcription/) !== null
   const button = (name: 'Back' | 'Forward') => screen.getByLabelText(name, { selector: 'button' }) as HTMLButtonElement
@@ -1033,7 +1033,8 @@ describe('a recording with a job in the queue', () => {
     const row = await within(list).findByRole('button', { name: 'Waiting Design review' })
     // One row for it, the job's: the recording's own row is not there meanwhile.
     expect(within(list).getAllByRole('button', { name: /Design review/ })).toEqual([row])
-    expect(row.hasAttribute('aria-pressed')).toBe(false)
+    // Selected among jobs only: not now, with a recording open.
+    expect(row.getAttribute('aria-pressed')).toBe('false')
     await userEvent.click(row)
     const panel = screen.getByRole('main', { name: 'Transcript' })
     expect(await within(panel).findByRole('heading', { level: 1, name: 'Design review' })).toBeTruthy()
@@ -1379,6 +1380,83 @@ describe('the queue in the title bar', () => {
     await userEvent.keyboard('{Enter}')
     expect(sidebarShown()).toBe(true)
     await waitFor(() => expect(document.activeElement).toBe(getTitlebarButton('Toggle sidebar')))
+  })
+})
+
+describe('jobs of the queue selected in the sidebar', () => {
+  const ctrl = navigator.platform.match(/mac/i) ? 'Meta' : 'Control'
+  const JOBS = [
+    { ...QUEUE_JOB, id: 'q1', title: 'Queued call', status: 'running' as const },
+    { ...QUEUE_JOB, id: 'q2', title: 'Design sync' },
+    { ...QUEUE_JOB, id: 'q3', title: 'Broken file', status: 'failed' as const },
+  ]
+  const list = () => screen.getByLabelText('Recordings')
+  const pressed = () => within(list()).queryAllByRole('button', { pressed: true }).map(row => row.querySelector('span:nth-child(2)')!.textContent)
+  const jobRow = (title: string) => within(list()).getByRole('button', { name: new RegExp(`${title}$`) })
+  const panelTitle = () => within(screen.getByRole('main', { name: 'Transcript' })).queryByRole('heading', { level: 1 })?.textContent ?? null
+
+  async function setupJobs() {
+    atWidth(1200)
+    const client = createFixtureClient()
+    client.playEvents({ steps: [{ afterMs: 0, event: queueSnapshot({ jobs: JOBS, running_job_id: 'q1' }) }] })
+    await vi.waitFor(async () => expect((await client.getQueue()).jobs).toHaveLength(3))
+    function Synced() {
+      useQueueEventsSync()
+      return <EditorScreen initialSelectedId={WEEKLY_SYNC_ID} />
+    }
+    render(<ApiProvider client={client}><OverlayProvider><Synced /></OverlayProvider></ApiProvider>)
+    await waitFor(() => expect(panelTitle()).toBe('Weekly product sync'))
+    await waitFor(() => jobRow('Broken file'))
+    return { client, user: userEvent.setup() }
+  }
+
+  test('Ctrl or Cmd with a click selects jobs and leaves the centre; Escape clears them first', async () => {
+    const { user } = await setupJobs()
+    expect(pressed()).toEqual(['Weekly product sync'])
+    await user.keyboard(`{${ctrl}>}`)
+    await user.click(jobRow('Queued call'))
+    await user.click(jobRow('Broken file'))
+    await user.keyboard(`{/${ctrl}}`)
+    expect(pressed()).toEqual(['Queued call', 'Broken file'])
+    expect(panelTitle()).toBe('Weekly product sync')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(pressed()).toEqual(['Weekly product sync']))
+    expect(panelTitle()).toBe('Weekly product sync')
+  })
+
+  test('Shift takes the jobs between, Ctrl+A every job; Ctrl on a recording starts over with recordings', async () => {
+    const { user } = await setupJobs()
+    await user.keyboard(`{${ctrl}>}`)
+    await user.click(jobRow('Queued call'))
+    await user.keyboard(`{/${ctrl}}{Shift>}`)
+    await user.click(jobRow('Broken file'))
+    await user.keyboard('{/Shift}')
+    expect(pressed()).toEqual(['Queued call', 'Design sync', 'Broken file'])
+    await user.keyboard(`{${ctrl}>}`)
+    await user.click(sidebarRow(/Design review/))
+    await user.keyboard(`{/${ctrl}}`)
+    expect(pressed()).toEqual(['Design review'])
+    jobRow('Design sync').focus()
+    await user.keyboard(`{${ctrl}>}a{/${ctrl}}`)
+    expect(pressed()).toEqual(['Queued call', 'Design sync', 'Broken file'])
+  })
+
+  test('Remove N from queue removes the selected jobs in one request and the selection goes with them', async () => {
+    const { client, user } = await setupJobs()
+    const many = vi.spyOn(client, 'deleteQueueJobs')
+    await user.keyboard(`{${ctrl}>}`)
+    await user.click(jobRow('Queued call'))
+    await user.click(jobRow('Design sync'))
+    await user.keyboard(`{/${ctrl}}`)
+    fireEvent.contextMenu(jobRow('Design sync'))
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Remove 2 from queue' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove 2 jobs from the queue?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(within(list()).queryByRole('button', { name: /Design sync$/ })).toBeNull())
+    expect(many).toHaveBeenCalledWith(['q1', 'q2'])
+    expect(within(list()).queryByRole('button', { name: /Queued call$/ })).toBeNull()
+    expect(pressed()).toEqual(['Weekly product sync'])
+    expect(panelTitle()).toBe('Weekly product sync')
   })
 })
 

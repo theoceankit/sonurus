@@ -184,6 +184,7 @@ export function createBackendClient(options: BackendClientOptions = {}): ApiClie
     deleteQueueJob: async job_id => {
       await send(http.DELETE('/queue/jobs/{job_id}', { params: { path: { job_id } } }))
     },
+    deleteQueueJobs: async ids => (await send(http.POST('/queue/jobs/delete', { body: { ids: [...ids] } }))).deleted,
     addQueueJob: ({ audioPath, whisperModel, language, title, diarize = true }) => send(http.POST('/queue/jobs', {
       body: { audio_path: audioPath, whisper_model: whisperModel, language, diarize, ...(title ? { title } : {}) },
     })),

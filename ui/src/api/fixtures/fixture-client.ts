@@ -1051,6 +1051,16 @@ export function createFixtureClient({
         jobs: queue.jobs.filter(j => j.id !== jobId),
       })
     }),
+    deleteQueueJobs: jobIds => answer(() => {
+      const gone = new Set(jobIds.filter(id => queue.jobs.some(j => j.id === id)))
+      const running = queue.running_job_id !== null && gone.has(queue.running_job_id)
+      emit({
+        ...queue,
+        ...(running ? { running_job_id: null, step: null } : {}),
+        jobs: queue.jobs.filter(j => !gone.has(j.id)),
+      })
+      return gone.size
+    }),
     addQueueJob: ({ audioPath, whisperModel, language, title, diarize = true }) => answer(() => {
       const missing = missingModelError(models, whisperModel, language, diarize)
       if (missing) throw missing

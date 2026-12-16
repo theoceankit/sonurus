@@ -854,6 +854,25 @@
         "title": "JobFailedEvent",
         "type": "object"
       },
+      "JobIdsRequest": {
+        "description": "Several jobs at once, such as those selected in the sidebar.",
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "JobIdsRequest",
+        "type": "object"
+      },
       "JobProgressState": {
         "description": "The running job: share done (0\u20261, never back), seconds since it\nstarted, about how many seconds are left (null until it can be told).",
         "properties": {
@@ -973,6 +992,20 @@
           "duration"
         ],
         "title": "JobWaveformResponse",
+        "type": "object"
+      },
+      "JobsDeleted": {
+        "description": "How many of the jobs were deleted: those already gone are not counted.",
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "JobsDeleted",
         "type": "object"
       },
       "LiveRecording": {
@@ -4529,6 +4562,48 @@
           }
         },
         "summary": "Add Job",
+        "tags": [
+          "transcription"
+        ]
+      }
+    },
+    "/queue/jobs/delete": {
+      "post": {
+        "description": "Delete several jobs and their audio in one go (a running one among them\nis stopped first). Jobs already gone, such as one that finished meanwhile,\nare passed over.",
+        "operationId": "delete_jobs_queue_jobs_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Jobs",
         "tags": [
           "transcription"
         ]

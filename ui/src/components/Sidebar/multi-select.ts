@@ -1,11 +1,12 @@
-// Recordings selected in the sidebar, as in a file manager. order is every row of the
+// Rows selected in the sidebar, as in a file manager: recordings by their ids, or rows of
+// others, such as jobs of the queue, by their keys. order is every row of one kind in the
 // list from the top, across its sections; a selection keeps that order.
 
 export type SelectKeys = { toggle: boolean; range: boolean }
 
 // What a click does to the selection: null when it is a plain click, which opens the
-// recording and leaves only it selected. The anchor is where a range starts.
-export function clickSelection(order: readonly number[], selected: readonly number[], anchor: number | null, id: number, keys: SelectKeys): number[] | null {
+// row and leaves only it selected. The anchor is where a range starts.
+export function clickSelection<T>(order: readonly T[], selected: readonly T[], anchor: T | null, id: T, keys: SelectKeys): T[] | null {
   if (keys.range && anchor !== null && order.includes(anchor)) {
     const range = rangeOf(order, anchor, id)
     return keys.toggle ? inOrder(order, [...selected, ...range]) : range
@@ -15,7 +16,7 @@ export function clickSelection(order: readonly number[], selected: readonly numb
 }
 
 // From the anchor to id, both included, whichever comes first.
-export function rangeOf(order: readonly number[], anchor: number, id: number): number[] {
+export function rangeOf<T>(order: readonly T[], anchor: T, id: T): T[] {
   const from = order.indexOf(anchor)
   const to = order.indexOf(id)
   if (from < 0 || to < 0) return [id]
@@ -33,8 +34,8 @@ export function stepFrom<T>(order: readonly T[], id: T, key: string): T | null {
 }
 
 // The selection without what left the list.
-export function stillListed(order: readonly number[], selected: readonly number[]): number[] {
+export function stillListed<T>(order: readonly T[], selected: readonly T[]): T[] {
   return selected.filter(id => order.includes(id))
 }
 
-const inOrder = (order: readonly number[], ids: number[]) => order.filter(id => ids.includes(id))
+const inOrder = <T>(order: readonly T[], ids: T[]) => order.filter(id => ids.includes(id))

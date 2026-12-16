@@ -853,6 +853,16 @@ export function useDeleteQueueJob() {
   })
 }
 
+// Several jobs in one request (POST /queue/jobs/delete); those already gone count as deleted.
+export function useDeleteQueueJobs() {
+  const api = useApi()
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: (jobIds: readonly string[]) => api.deleteQueueJobs(jobIds),
+    onSuccess: () => queries.invalidateQueries({ queryKey: queryKeys.queue }),
+  })
+}
+
 // What is asked for again when the backend is back. Not a note that has loaded: the cache
 // has what was typed, which could not be saved while the backend was away.
 const refreshedOnReturn = ({ queryKey: [kind], state }: Query) => (

@@ -73,7 +73,7 @@ The generator is a package of its own in `ui/tools/openapi-types/` because it ne
 
 `retryQueueJob(jobId)` puts a failed job back at the end of the queue, waiting and with no error: `POST /queue/jobs/{id}/retry`. A model it needs that is still not installed is a 400, a job that has not failed a 409. The fixtures do the same.
 
-`startQueue()` and `pauseQueue()` are `POST /queue/start` and `POST /queue/pause`; `reorderQueue(jobIds)` is `PUT /queue/order` with every job of the queue exactly once, else a 400. All three answer the queue after the change. A pause stops the running job at once, and it waits again at its place. `deleteQueueJob(jobId)` is `DELETE /queue/jobs/{id}`: it takes the job and its copy of the audio away, stopping it first if it runs; an unknown job is a 404. The fixtures do the same and send each change as a snapshot.
+`startQueue()` and `pauseQueue()` are `POST /queue/start` and `POST /queue/pause`; `reorderQueue(jobIds)` is `PUT /queue/order` with every job of the queue exactly once, else a 400. All three answer the queue after the change. A pause stops the running job at once, and it waits again at its place. `deleteQueueJob(jobId)` is `DELETE /queue/jobs/{id}`: it takes the job and its copy of the audio away, stopping it first if it runs; an unknown job is a 404. `deleteQueueJobs(jobIds)` is `POST /queue/jobs/delete`: several in one request, those already gone passed over; it answers how many went. The fixtures do the same and send each change as a snapshot, one for several.
 
 `now()` is today for the screens: the current time on the backend client, 5 October 2026 on fixtures, so that sections of the recordings list stay as on the design boards.
 
