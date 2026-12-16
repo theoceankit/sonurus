@@ -38,6 +38,7 @@ const config = {
         highlightSearchTermsOnTargetPage: true,
         explicitSearchResultPath: true,
         searchBarPosition: 'left',
+        searchBarShortcutHint: false,
       },
     ],
   ],
