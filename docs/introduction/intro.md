@@ -62,7 +62,6 @@ Windows and macOS may not let Sonorus open the first time, because it comes from
 
 ## Where to go next
 
-- [Privacy](../privacy.md): when Sonorus goes online, and where your data lives.
 - [Known issues](../known-issues.md): known problems and how to get around them.
 - [For developers](for-developers.md): how Sonorus is built, to build it from source or change it.
 - Something missing or not working? [Open an issue](https://github.com/theoceankit/sonurus/issues) on GitHub.
