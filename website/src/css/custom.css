@@ -684,7 +684,9 @@ table tbody tr:last-child td {
 
 .admonition-heart-icon {
   flex: none;
-  margin-top: 0.2em;
+  /* Centred on the first line of text, heading or not: the heart's weight sits in
+     its lobes, so its box centred on the line reads as centred on the letters. */
+  margin-top: calc((1lh - 16px) / 2);
   color: var(--docs-admonition-fg);
 }
 
