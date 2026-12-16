@@ -726,7 +726,7 @@ table tbody tr:last-child td {
 }
 
 /* autocomplete.js wraps the input in an inline block of its own width. */
-.sidebar-search [class*='searchBarContainer'] > [class*='searchBar'] {
+.sidebar-search [class*='searchBarContainer'] > [class*='searchBar']:not([class*='LoadingRing']) {
   display: block !important;
   width: 100%;
 }
@@ -763,6 +763,13 @@ html .navbar .navbar__search-input:focus {
 html [class*='searchIcon'] {
   left: var(--space-2);
   color: var(--color-text-secondary);
+}
+
+/* While the index loads, a ring in the icon's place. */
+html [class*='searchBarContainer'] [class*='searchBarLoadingRing'] {
+  left: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 html [class*='searchHint'] {
