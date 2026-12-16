@@ -44,23 +44,11 @@ Read more on the [Privacy](../privacy.md) page.
 
 ### Also in the app
 
-- Edit the transcript as you listen
-- Markdown notes with timecodes
+- Live captions in the app while you record a call
+- Edit the transcript as you listen, highlight what matters and add comments
+- Meeting notes in Markdown, with timecodes and quotes from the transcript
 - Search across transcripts and notes, by speaker and date
-
-## Is it for you?
-
-Sonorus fits if you:
-
-- record your own calls and meetings and want them searchable;
-- want to know who said what, across many recordings, without naming the same people each time;
-- prefer your recordings never to leave your computer.
-
-It may not fit if you:
-
-- need it on a phone or a tablet: Sonorus is a desktop app for Linux, macOS and Windows;
-- have an Intel Mac: the macOS build runs only on Apple Silicon;
-- record in a language without an alignment model: Whisper recognizes about 100 languages, Sonorus transcribes the 40 that have one ([Known issues](../known-issues.md#recordings-in-a-language-without-an-alignment-model-are-not-transcribed)).
+- Export to text, Markdown, JSON or MP3
 
 ## Supported platforms
 
