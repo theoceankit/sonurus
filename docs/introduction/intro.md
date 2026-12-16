@@ -16,7 +16,7 @@ Sonorus is open source: its code is on [GitHub](https://github.com/theoceankit/s
 Four things set Sonorus apart:
 
 - it records any call, with no bot in the meeting;
-- it knows who is speaking, from one recording to the next;
+- it learns the voices of the people you meet and recognizes them in every later call;
 - it works with your AI agents;
 - it keeps everything on your computer.
 
