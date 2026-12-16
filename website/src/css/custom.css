@@ -632,6 +632,27 @@ table tbody tr:last-child td {
   --docs-admonition-fg: var(--color-danger-fg);
 }
 
+/* A kind word to the reader (:::heart): the accent colour, a heart beside the text. */
+.alert--heart {
+  --ifm-alert-background-color: var(--color-accent-bg);
+  --ifm-alert-border-color: var(--color-accent-border);
+  --docs-admonition-fg: var(--color-accent-fg);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--ifm-leading);
+}
+
+.admonition-heart-icon {
+  flex: none;
+  margin-top: 0.2em;
+  color: var(--docs-admonition-fg);
+}
+
+.admonition-heart-content > :last-child {
+  margin-bottom: 0;
+}
+
 /* ------------------------------------------------------------------ Mermaid */
 
 /*
