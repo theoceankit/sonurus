@@ -28,7 +28,7 @@ Before you record, let the others in the call know: in many places you need thei
 
 ### Knows who is speaking
 
-Every transcript is split by speaker. Name a speaker once, and Sonorus recognizes their voice in later recordings and names them for you. If it gets someone wrong, change the speaker: Sonorus learns from the correction.
+Sonorus builds a memory of the voices you meet. The first time, you name a speaker; after that, it names them for you in every new recording. Corrections teach it, so it gets more accurate with each call.
 
 ### Works with your AI agents
 
