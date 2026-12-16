@@ -40,7 +40,7 @@ Sonorus records, transcribes and recognizes voices right on your computer, and e
 
 The one exception is an AI agent, if you connect one: it reads your transcripts and may send them to its provider.
 
-Read more about it on the [Privacy](../privacy.md) page.
+Read more on the [Privacy](../privacy.md) page.
 
 ### Also in the app
 
