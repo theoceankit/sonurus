@@ -470,6 +470,48 @@ blockquote {
   color: var(--color-accent-fg);
 }
 
+/*
+ * The line along the table of contents beside a page, and the stretch of it over
+ * the heading being read (src/theme/TOCItems): the stretch moves from heading to
+ * heading as the page scrolls.
+ */
+.toc-track {
+  position: relative;
+}
+
+.toc-track::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--border-width-default);
+  background: var(--color-border-strong);
+}
+
+.toc-track .table-of-contents__left-border {
+  border-left: none;
+}
+
+.toc-track__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--border-width-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-fg);
+  transition:
+    transform var(--duration-move) var(--ease-standard),
+    height var(--duration-move) var(--ease-standard),
+    opacity var(--duration-base) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toc-track__indicator {
+    transition: none;
+  }
+}
+
 .pagination-nav__link,
 .card {
   border: var(--border-width-default) solid var(--color-border-default);
