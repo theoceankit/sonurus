@@ -94,7 +94,7 @@ test('a job picked in the list takes the centre; a recording picked in the list 
   await within(centre).findByText('Waiting in the queue')
 
   // The first recording of the week, below the job.
-  await userEvent.click(within(screen.getByRole('region', { name: 'This week' })).getAllByRole('button').find(button => button.hasAttribute('aria-pressed'))!)
+  await userEvent.click(within(screen.getByRole('region', { name: 'This week' })).getAllByRole('button').find(button => button.hasAttribute('aria-pressed') && !button.closest('li')?.querySelector('[data-row-actions]'))!)
   await waitFor(() => expect(within(centre).queryByRole('heading', { name: 'Old call' })).toBeNull())
 
   // Deleted while picked, the job leaves the centre too.

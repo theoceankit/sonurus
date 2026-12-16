@@ -5,7 +5,7 @@ import { useApi } from '../../api/ApiProvider'
 import { queryKeys, useQueue, useSetOpened, useSpeakers, useTranscripts, useUpdateTranscriptTitle } from '../../api/queries'
 import { MenuAction, MenuDivider } from '../../components/Menu/Menu'
 import { PanelResizer } from '../../components/PanelResizer/PanelResizer'
-import { Sidebar, type SidebarRecording, type SidebarSection } from '../../components/Sidebar/Sidebar'
+import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlotState } from '../../components/Sidebar/Sidebar'
 import { stillListed } from '../../components/Sidebar/multi-select'
 import { toast } from '../../components/Toast/toast-store'
 import { markNotImplemented } from '../../not-implemented'
@@ -161,14 +161,23 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const quoted = useCallback(() => setQuoting(null), [])
   // Escape closes the recording or the job in the centre, and the sound stops with it;
   // with the note in the centre it swaps the transcript back first, typed in or not.
-  // Recordings selected in the sidebar besides the open one: null is the open one alone,
-  // as after a plain click. Escape clears them before it closes anything.
+  // Recordings selected in the sidebar besides the open one, or jobs of the queue: null is
+  // the open one alone, as after a plain click; one of them is null at least. Escape
+  // clears them before it closes anything.
   const empty = transcripts.data?.length === 0 || selection.closed
   const noteInCentre = !transcript && shownId !== null && jobId === null && !empty && notesInCentre
   const [picked, setPicked] = useState<number[] | null>(null)
-  useEffect(() => setPicked(null), [shownId])
-  useEscapeClose(() => setPicked(null), picked !== null && !noteInCentre)
-  useEscapeClose(() => select({ type: 'close' }), (selectedId !== null || jobId !== null) && !noteInCentre && picked === null)
+  const [pickedJobs, setPickedJobs] = useState<string[] | null>(null)
+  useEffect(() => {
+    setPicked(null)
+    setPickedJobs(null)
+  }, [shownId, jobId])
+  const anyPicked = picked !== null || pickedJobs !== null
+  useEscapeClose(() => {
+    setPicked(null)
+    setPickedJobs(null)
+  }, anyPicked && !noteInCentre)
+  useEscapeClose(() => select({ type: 'close' }), (selectedId !== null || jobId !== null) && !noteInCentre && !anyPicked)
   useEscapeClose(() => latestSwap.current(), noteInCentre, { fromTextFields: true })
   const recent = useRecentRecordings()
   const newTranscription = useNewTranscription()
@@ -438,7 +447,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const sections: SidebarSection[] = placed.map(({ title, rows }) => ({
     title,
     rows: rows.map(row => (row.kind === 'job'
-      ? { kind: 'slot' as const, key: row.job.id, row: queueRows.rowOf(row.job) }
+      ? { kind: 'slot' as const, key: row.job.id, selectable: true, row: (state: SidebarSlotState) => queueRows.rowOf(row.job, state) }
       : { id: row.item.id, title: row.item.title, speakers: stackSpeakers(row.item.speakers, known ?? []), isNew: !row.item.opened })),
   }))
   // The job the centre shows, picked or of the open recording: the player follows it while it runs.
@@ -471,6 +480,14 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const changeSelection = useCallback((ids: number[] | null) => {
     setPicked(ids !== null && ids.length === 1 && ids[0] === shownId ? null : ids)
   }, [shownId])
+  // The jobs selected, of the sections not folded, without those gone from the queue: once
+  // all of them went (removed, done), the open row is selected alone again.
+  const jobOrder = useMemo(() => placed.flatMap(section => (collapsed.includes(section.title) ? [] : section.rows.flatMap(row => (row.kind === 'job' ? [row.job.id] : [])))), [placed, collapsed])
+  const listedJobs = pickedJobs === null ? [] : stillListed(jobOrder, pickedJobs)
+  const selectedJobIds = listedJobs.length === 0 ? undefined : listedJobs
+  const changeJobSelection = useCallback((ids: string[] | null) => {
+    setPickedJobs(ids !== null && ids.length === 1 && ids[0] === selectedQueueRow ? null : ids)
+  }, [selectedQueueRow])
 
   const showAllSpeakers = useCallback(({ currentId, segmentStarts }: SpeakerMenuTarget) => {
     if (selectedId === null) return
@@ -574,6 +591,9 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
               onOpen={openRecording}
               selectedIds={selectedIds}
               onSelectionChange={changeSelection}
+              currentSlotKey={selectedQueueRow}
+              selectedSlotKeys={selectedJobIds}
+              onSlotSelectionChange={changeJobSelection}
               rowMenu={rowMenu}
               renamingId={renamingId}
               onRenameDone={renameDone}

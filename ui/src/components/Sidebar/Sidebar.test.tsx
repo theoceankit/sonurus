@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
 import { MenuAction } from '../Menu/Menu'
-import { Sidebar, type SidebarRecording, type SidebarSection } from './Sidebar'
+import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlot } from './Sidebar'
 
 const recording = (id: number, title: string) => ({ id, title, speakers: [], isNew: false })
 const SECTIONS: SidebarSection[] = [
@@ -348,6 +348,155 @@ test('a click or a right click on a row of others clears the selection and is it
   expect(onContextMenu).toHaveBeenCalledOnce()
   expect(screen.queryByRole('menuitem')).toBeNull()
   expect(selectedTitles()).toEqual(['Design review'])
+})
+
+
+// ── Jobs selected among themselves ───────────────────────────────────────────
+
+// A row of others that is selected as recordings are, but never with them, such as a job
+// of the queue: the sidebar tells it whether it is selected and which rows its menu is for.
+const job = (key: string, title: string, onClick: () => void = vi.fn()): SidebarSlot => ({
+  kind: 'slot',
+  key,
+  selectable: true,
+  row: ({ selected, menuFor }) => (
+    <div onContextMenu={event => event.preventDefault()}>
+      <button type="button" aria-pressed={selected} data-menu-for={menuFor.join(',')} onClick={onClick}>{title}</button>
+      <button type="button">More</button>
+    </div>
+  ),
+})
+const JOBS: SidebarSection[] = [
+  { title: 'This week', rows: [job('a', 'Job A'), job('b', 'Job B'), recording(1, 'Design review'), recording(2, 'Call with Mark')] },
+  { title: 'Earlier', rows: [recording(3, 'Quarterly numbers'), job('c', 'Job C')] },
+]
+const jobRow = (title: string) => screen.getByRole('button', { name: title })
+
+// Both selections as EditorScreen keeps them: one of them at most, null is the open row alone.
+function Picking({ sections = JOBS, currentId = 1, currentSlotKey = null, collapsed, initialJobs = null }: { sections?: SidebarSection[]; currentId?: number | null; currentSlotKey?: string | null; collapsed?: string[]; initialJobs?: string[] | null }) {
+  const [recordings, setRecordings] = useState<number[] | null>(null)
+  const [jobs, setJobs] = useState<string[] | null>(initialJobs)
+  const [folded, setFolded] = useState<string[]>(collapsed ?? [])
+  return (
+    <Sidebar
+      sections={sections}
+      currentId={currentId}
+      currentSlotKey={currentSlotKey}
+      selectedIds={recordings ?? undefined}
+      onSelectionChange={setRecordings}
+      selectedSlotKeys={jobs ?? undefined}
+      onSlotSelectionChange={setJobs}
+      collapsed={folded}
+      onCollapsedChange={collapsed === undefined ? undefined : (title, fold) => setFolded(current => (fold ? [...current, title] : current.filter(other => other !== title)))}
+    />
+  )
+}
+
+test('Ctrl or Cmd with a click selects jobs among themselves and opens none', async () => {
+  const user = userEvent.setup()
+  const onClick = vi.fn()
+  const sections: SidebarSection[] = [{ title: 'This week', rows: [job('a', 'Job A', onClick), job('b', 'Job B'), recording(1, 'Design review')] }]
+  render(<Picking sections={sections} />)
+  expect(selectedTitles()).toEqual(['Design review'])
+  await user.keyboard(`{${ctrl}>}`)
+  // A job with a recording selected starts the selection anew: jobs only.
+  await user.click(jobRow('Job A'))
+  expect(selectedTitles()).toEqual(['Job A'])
+  await user.click(jobRow('Job B'))
+  expect(selectedTitles()).toEqual(['Job A', 'Job B'])
+  await user.click(jobRow('Job A'))
+  await user.keyboard(`{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Job B'])
+  expect(onClick).not.toHaveBeenCalled()
+  // The open recording out of the selection stays current.
+  expect(row('Design review').getAttribute('aria-current')).toBe('true')
+})
+
+test('Ctrl or Cmd with a click on a recording, with jobs selected, starts the selection anew from it', async () => {
+  const user = userEvent.setup()
+  render(<Picking initialJobs={['a', 'b']} />)
+  await user.keyboard(`{${ctrl}>}`)
+  await user.click(row('Call with Mark'))
+  await user.keyboard(`{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Call with Mark'])
+})
+
+test('Shift with a click from a job takes the jobs between and passes over the recordings', async () => {
+  const user = userEvent.setup()
+  render(<Picking currentId={null} currentSlotKey="a" />)
+  expect(selectedTitles()).toEqual(['Job A'])
+  await user.keyboard('{Shift>}')
+  await user.click(jobRow('Job C'))
+  await user.keyboard('{/Shift}')
+  expect(selectedTitles()).toEqual(['Job A', 'Job B', 'Job C'])
+})
+
+test('a plain click on a job opens it, leaves it alone selected and is where a range starts', async () => {
+  const user = userEvent.setup()
+  const onClick = vi.fn()
+  // The app opens the job clicked: it is current from then on.
+  function Opening() {
+    const [open, setOpen] = useState<string | null>(null)
+    const sections: SidebarSection[] = [{ title: 'This week', rows: [job('a', 'Job A'), job('b', 'Job B', () => { onClick(); setOpen('b') }), recording(1, 'Design review'), job('c', 'Job C')] }]
+    return <Picking sections={sections} currentId={open === null ? 1 : null} currentSlotKey={open} initialJobs={['a', 'c']} />
+  }
+  render(<Opening />)
+  await user.click(jobRow('Job B'))
+  expect(onClick).toHaveBeenCalledOnce()
+  expect(selectedTitles()).toEqual(['Job B'])
+  await user.keyboard('{Shift>}')
+  await user.click(jobRow('Job C'))
+  await user.keyboard('{/Shift}')
+  expect(selectedTitles()).toEqual(['Job B', 'Job C'])
+})
+
+test('Ctrl or Cmd with A takes every row of the kind in focus', async () => {
+  const user = userEvent.setup()
+  render(<Picking />)
+  jobRow('Job B').focus()
+  await user.keyboard(`{${ctrl}>}a{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Job A', 'Job B', 'Job C'])
+  row('Call with Mark').focus()
+  await user.keyboard(`{${ctrl}>}a{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Design review', 'Call with Mark', 'Quarterly numbers'])
+})
+
+test('Shift with an arrow from a job selects jobs on the way and passes over recordings', async () => {
+  render(<Picking currentId={null} currentSlotKey="b" />)
+  jobRow('Job B').focus()
+  await userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}')
+  expect(selectedTitles()).toEqual(['Job A', 'Job B'])
+  // The range goes on from Job B, the anchor, over the recordings to Job C.
+  jobRow('Job B').focus()
+  await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{/Shift}')
+  expect(document.activeElement).toBe(jobRow('Job C'))
+  expect(selectedTitles()).toEqual(['Job B', 'Job C'])
+})
+
+test('the menu of a selected job is for every selected job; of another one, for it alone, and the selection goes', () => {
+  render(<Picking initialJobs={['c', 'a']} />)
+  fireEvent.contextMenu(jobRow('Job C'))
+  expect(jobRow('Job C').dataset.menuFor).toBe('a,c')
+  expect(selectedTitles()).toEqual(['Job A', 'Job C'])
+  fireEvent.contextMenu(jobRow('Job B'))
+  expect(jobRow('Job B').dataset.menuFor).toBe('b')
+  expect(selectedTitles()).toEqual(['Design review'])
+})
+
+test('a click beside the rows clears a selection of jobs', async () => {
+  render(<Picking initialJobs={['a', 'b']} />)
+  await userEvent.click(screen.getByText('Earlier'))
+  expect(selectedTitles()).toEqual(['Design review'])
+})
+
+test('folding a section takes its jobs out of the selection, and Ctrl+A leaves them out', async () => {
+  const user = userEvent.setup()
+  render(<Picking collapsed={[]} initialJobs={['a', 'c']} />)
+  await user.click(header('Earlier'))
+  expect(selectedTitles()).toEqual(['Job A'])
+  jobRow('Job A').focus()
+  await user.keyboard(`{${ctrl}>}a{/${ctrl}}`)
+  expect(selectedTitles()).toEqual(['Job A', 'Job B'])
 })
 
 

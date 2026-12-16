@@ -21,12 +21,23 @@ export interface SidebarRecording {
   isNew: boolean
 }
 
+// What the sidebar tells a selectable row of others: whether it is selected (left out
+// while nothing of its kind can be) and the rows its menu is for, by key, in the order
+// of the list: those selected when it is one of several, else itself.
+export interface SidebarSlotState {
+  selected?: boolean
+  menuFor: string[]
+}
+
 // A row given whole, such as a job of the queue: its own buttons and menu. It stands
 // among the recordings and the arrows go through it, but it is never selected with them.
+// A selectable one is selected as recordings are, among the rows of its kind alone: a
+// selection holds recordings or such rows, never both.
 export interface SidebarSlot {
   kind: 'slot'
   key: string
-  row: ReactNode
+  selectable?: boolean
+  row: ReactNode | ((state: SidebarSlotState) => ReactNode)
 }
 
 export type SidebarRow = SidebarRecording | SidebarSlot
@@ -51,6 +62,12 @@ interface SidebarProps {
   // several; null goes back to only the open one, as a plain click or Escape does.
   selectedIds?: number[]
   onSelectionChange?: (ids: number[] | null) => void
+  // The same for the selectable rows of others, by key: the one open, those selected
+  // (left out, only the open one is) and a change, null for the open one alone. A
+  // selection of one kind is reported with null for the other.
+  currentSlotKey?: string | null
+  selectedSlotKeys?: string[]
+  onSlotSelectionChange?: (keys: string[] | null) => void
   onRetry?: () => void
   // Above the list, such as the recording in progress and the transcription queue.
   // It takes up to 40 % of the height, and what it holds scrolls inside; nothing is
@@ -73,36 +90,79 @@ interface SidebarProps {
 
 // The list of recordings, with rows of others among them. A section with nothing in it
 // is not passed at all.
-export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, className }: SidebarProps) {
+export function Sidebar({ state = 'ready', sections = [], currentId = null, onOpen, selectedIds, onSelectionChange, currentSlotKey = null, selectedSlotKeys, onSlotSelectionChange, onRetry, top, rowMenu, renamingId = null, onRenameDone, collapsed = [], onCollapsedChange, className }: SidebarProps) {
   const { area, scrollRef, bottom } = useScrollEdges()
   const [menuOf, setMenuOf] = useState<number | null>(null)
   const rows = useRef(new Map<number, HTMLButtonElement>())
   // The rows of others, by key: the arrows give the focus to their first button.
   const slots = useRef(new Map<string, HTMLLIElement>())
-  // Where a range with Shift starts: the row last clicked or moved to without Shift.
-  // With only the open recording selected, an anchor left from before counts no more:
-  // a click starts from the open row and a key from the row in focus.
-  const anchor = useRef<number | null>(null)
-  const anchorFor = (fallback: number | null) => (selectedIds === undefined ? fallback : anchor.current ?? fallback)
+  // Where a range with Shift starts, by row key: the row last clicked or moved to
+  // without Shift. With only the open row selected, an anchor left from before counts
+  // no more: a click starts from the open row and a key from the row in focus.
+  const anchor = useRef<string | null>(null)
+  const picked = selectedIds !== undefined || selectedSlotKeys !== undefined
+  const anchorOf = (kind: 'rec:' | 'slot:') => (picked && anchor.current?.startsWith(kind) ? anchor.current.slice(kind.length) : null)
   const folds = onCollapsedChange !== undefined
   const isFolded = (title: string) => folds && collapsed.includes(title)
   // The rows to be seen: those of folded sections are neither moved to nor selected.
   const all = sections.flatMap(section => (isFolded(section.title) ? [] : section.rows))
   const recordings = all.filter((row): row is SidebarRecording => !isSlot(row))
   const order = recordings.map(recording => recording.id)
+  const pickable = (row: SidebarRow): boolean => isSlot(row) && !!row.selectable && onSlotSelectionChange !== undefined
+  const slotOrder = all.filter(isSlot).filter(pickable).map(slot => slot.key)
   // Where the arrows go: every row, recordings and others.
   const keys = all.map(keyOf)
-  const selected = selectedIds ?? (currentId === null ? [] : [currentId])
+  // One selection at a time: of the rows of others while it is given, else of recordings.
+  const selected = selectedSlotKeys !== undefined ? [] : selectedIds ?? (currentId === null ? [] : [currentId])
+  const selectedSlots = selectedSlotKeys ?? (selectedIds === undefined && currentSlotKey !== null ? [currentSlotKey] : [])
   const select = onSelectionChange
   const withToggleKey = (event: { ctrlKey: boolean; metaKey: boolean }) => (currentOs() === 'mac' ? event.metaKey : event.ctrlKey)
+  // A selection of one kind takes the other away.
+  const pickRecordings = (ids: number[]) => {
+    if (selectedSlotKeys !== undefined) onSlotSelectionChange?.(null)
+    select?.(ids)
+  }
+  const pickSlots = (slotKeys: string[]) => {
+    if (selectedIds !== undefined) select?.(null)
+    onSlotSelectionChange?.(slotKeys)
+  }
+  const backToOpen = () => {
+    select?.(null)
+    onSlotSelectionChange?.(null)
+  }
 
   const click = (event: MouseEvent, id: number) => {
-    const from = anchorFor(currentId)
+    const at = anchorOf('rec:')
+    const from = at === null ? currentId : Number(at)
     const next = select ? clickSelection(order, selected, from, id, { toggle: withToggleKey(event), range: event.shiftKey }) : null
-    anchor.current = event.shiftKey && next !== null ? from : id
-    if (next !== null) return select!(next)
-    select?.(null)
+    const start = event.shiftKey && next !== null ? from : id
+    anchor.current = start === null ? null : `rec:${start}`
+    if (next !== null) return pickRecordings(next)
+    backToOpen()
     onOpen?.(id)
+  }
+
+  // A click on the main button of a selectable row of others with Ctrl or Cmd, or Shift,
+  // changes the selection and goes no further, so the row does not open; a plain one goes
+  // on to the row, which opens, and leaves the open row alone selected. Any other click in
+  // a row of others is its own: on a button of a selected one, such as its More, the
+  // selection stays for its menu.
+  const slotClick = (event: MouseEvent<HTMLLIElement>, slot: SidebarSlot) => {
+    const main = event.target instanceof Element && event.target.closest('button') === event.currentTarget.querySelector('button')
+    if (pickable(slot) && !main && selectedSlots.includes(slot.key)) return
+    if (pickable(slot) && main) {
+      const from = anchorOf('slot:') ?? currentSlotKey
+      const range = event.shiftKey
+      const next = clickSelection(slotOrder, selectedSlots, from, slot.key, { toggle: withToggleKey(event), range })
+      if (next !== null) {
+        event.preventDefault()
+        event.stopPropagation()
+        anchor.current = `slot:${range && from !== null && slotOrder.includes(from) ? from : slot.key}`
+        return pickSlots(next)
+      }
+      anchor.current = `slot:${slot.key}`
+    }
+    backToOpen()
   }
 
   // The row a key was pressed in: a recording's button, or anywhere in a slot.
@@ -120,14 +180,23 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     else slots.current.get(key.slice(5))?.querySelector('button')?.focus()
   }
 
+  // The kind of a row for the selection: a recording, a selectable row of others, or neither.
+  const kindOf = (key: string) => (key.startsWith('rec:') ? 'rec:' : slotOrder.includes(key.slice(5)) ? 'slot:' : null)
+
   // Up and Down, Home and End move between the rows, rows of others too, with Shift
-  // selecting the recordings on the way; Ctrl or Cmd with A selects every recording.
+  // selecting the rows of the anchor's kind on the way; Ctrl or Cmd with A selects every
+  // row of the kind in focus: the selectable rows of others, or else the recordings.
   const keyDown = (event: KeyboardEvent) => {
     const key = rowOf(event.target)
     if (key === null || event.altKey || (event.target instanceof Element && isTextField(event.target))) return
-    if (select && withToggleKey(event) && !event.shiftKey && event.key.toLowerCase() === 'a') {
-      event.preventDefault()
-      select(order)
+    if (withToggleKey(event) && !event.shiftKey && event.key.toLowerCase() === 'a') {
+      if (kindOf(key) === 'slot:') {
+        event.preventDefault()
+        pickSlots(slotOrder)
+      } else if (select) {
+        event.preventDefault()
+        pickRecordings(order)
+      }
       return
     }
     if (event.ctrlKey || event.metaKey) return
@@ -136,26 +205,33 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
     const nextKey = stepFrom(keys, key, event.key)
     if (nextKey === null) return
     focusRow(nextKey)
-    const from = idOf(key)
-    const next = idOf(nextKey)
-    if (event.shiftKey && select) {
-      // A row of others is passed by: the range goes on from the recordings either side.
-      if (from === null && next === null) return
-      anchor.current = anchorFor(from ?? next!)
-      select(rangeOf(order, anchor.current!, next ?? from!))
-    } else if (next !== null) anchor.current = next
+    if (!event.shiftKey) {
+      if (kindOf(nextKey) !== null) anchor.current = nextKey
+      return
+    }
+    // Rows of another kind are passed by: the range goes on from the rows of the
+    // anchor's kind either side. Without an anchor it starts from the row left.
+    const start = (picked && anchor.current !== null && kindOf(anchor.current) !== null ? anchor.current : null)
+      ?? (kindOf(key) !== null ? key : kindOf(nextKey) !== null ? nextKey : null)
+    if (start === null) return
+    const kind = kindOf(start)!
+    const end = kindOf(nextKey) === kind ? nextKey : kindOf(key) === kind ? key : null
+    if (end === null) return
+    anchor.current = start
+    if (kind === 'slot:') pickSlots(rangeOf(slotOrder, start.slice(5), end.slice(5)))
+    else if (select) pickRecordings(rangeOf(order, Number(start.slice(4)), Number(end.slice(4))))
   }
 
   // A click where there is no row clears the selection; one in a row's menu, which
   // React passes up from its portal, is not in the list.
   const clickAround = (event: MouseEvent) => {
     const target = event.target
-    if (target instanceof Element && event.currentTarget.contains(target) && !target.closest('button, input')) select?.(null)
+    if (target instanceof Element && event.currentTarget.contains(target) && !target.closest('button, input')) backToOpen()
   }
 
   // The menu of a row outside the selection is for that row alone, and the selection goes.
   const menuOpenChange = (id: number, open: boolean) => {
-    if (open && !selected.includes(id)) select?.(null)
+    if (open && !selected.includes(id)) backToOpen()
     setMenuOf(current => (open ? id : current === id ? null : current))
   }
 
@@ -166,6 +242,11 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
       const left = selectedIds.filter(id => !inside.has(id))
       if (left.length !== selectedIds.length) select(left.length === 0 ? null : left)
     }
+    if (!expanded && selectedSlotKeys !== undefined && onSlotSelectionChange) {
+      const inside = new Set(section.rows.filter(isSlot).map(slot => slot.key))
+      const left = selectedSlotKeys.filter(key => !inside.has(key))
+      if (left.length !== selectedSlotKeys.length) onSlotSelectionChange(left.length === 0 ? null : left)
+    }
     onCollapsedChange?.(section.title, !expanded)
   }
 
@@ -173,6 +254,16 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
   const renameDone = (id: number, next: string | null) => {
     onRenameDone?.(id, next)
     requestAnimationFrame(() => { if (document.activeElement === document.body) rows.current.get(id)?.focus() })
+  }
+
+  const slotRow = (slot: SidebarSlot) => {
+    if (typeof slot.row !== 'function') return slot.row
+    if (!pickable(slot)) return slot.row({ menuFor: [slot.key] })
+    const among = selectedSlots.includes(slot.key)
+    return slot.row({
+      selected: among,
+      menuFor: among && selectedSlots.length > 1 ? slotOrder.filter(key => selectedSlots.includes(key)) : [slot.key],
+    })
   }
 
   const recordingRow = (recording: SidebarRecording) => {
@@ -233,17 +324,18 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
               <Stack as="ul" gap="half" align="stretch" className={styles.list}>
                 {section.rows.map(row => (isSlot(row)
                   ? (
-                    // A click or a menu of its own is for it alone: the selection goes.
+                    // A click or a menu of its own is for it alone: the selection goes, unless
+                    // the row is one of the selection.
                     <li
                       key={keyOf(row)}
                       ref={item => {
                         if (item) slots.current.set(row.key, item)
                         else slots.current.delete(row.key)
                       }}
-                      onClick={() => select?.(null)}
-                      onContextMenu={() => select?.(null)}
+                      onClickCapture={event => slotClick(event, row)}
+                      onContextMenu={() => { if (!(pickable(row) && selectedSlots.includes(row.key))) backToOpen() }}
                     >
-                      {row.row}
+                      {slotRow(row)}
                     </li>
                   )
                   : <li key={keyOf(row)}>{recordingRow(row)}</li>))}

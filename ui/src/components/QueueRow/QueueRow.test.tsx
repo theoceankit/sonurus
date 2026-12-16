@@ -22,13 +22,30 @@ test('the keys that move the row are on its button, which takes the focus', () =
 test('a click on the row selects it; its own buttons act apart', async () => {
   const onClick = vi.fn()
   const onRetry = vi.fn()
-  render(<QueueRow title="Weekly sync" status="failed" selected onClick={onClick} actions={<button type="button" onClick={onRetry}>Retry</button>} />)
+  render(<QueueRow title="Weekly sync" status="failed" current onClick={onClick} actions={<button type="button" onClick={onRetry}>Retry</button>} />)
   const row = screen.getByRole('button', { name: /Weekly sync/ })
   expect(row.getAttribute('aria-current')).toBe('true')
   await userEvent.click(row)
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(onClick).toHaveBeenCalledOnce()
   expect(onRetry).toHaveBeenCalledOnce()
+})
+
+test('the open job and the selected ones are told apart, as recordings are', () => {
+  const { rerender, container } = render(<QueueRow title="Weekly sync" status="waiting" current selected />)
+  const row = screen.getByRole('button', { name: /Weekly sync/ })
+  expect(row.getAttribute('aria-current')).toBe('true')
+  expect(row.getAttribute('aria-pressed')).toBe('true')
+  expect((container.firstChild as HTMLElement).className).toMatch(/selected/)
+  // The open job taken out of the selection keeps a lighter fill.
+  rerender(<QueueRow title="Weekly sync" status="waiting" current selected={false} />)
+  expect(row.getAttribute('aria-pressed')).toBe('false')
+  expect((container.firstChild as HTMLElement).className).toMatch(/current/)
+  expect((container.firstChild as HTMLElement).className).not.toMatch(/selected/)
+  // A row that cannot be selected says nothing of it.
+  rerender(<QueueRow title="Weekly sync" status="waiting" />)
+  expect(row.getAttribute('aria-pressed')).toBeNull()
+  expect(row.getAttribute('aria-current')).toBeNull()
 })
 
 test('while the queue is paused, the job whose turn it is has a grey dot that says why', async () => {

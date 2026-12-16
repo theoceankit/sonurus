@@ -161,6 +161,21 @@ export function deleteJobPrompt(job: QueueJob, title = job.title): { title: stri
   }
 }
 
+// The question before several jobs go, without their titles: a sentence for each kind
+// among them. One job asks as deleteJobPrompt(), with the title it shows.
+export function deleteJobsPrompt(jobs: readonly QueueJob[], runningJobId: string | null, title?: string): { title: string; body: string } {
+  if (jobs.length === 1) return deleteJobPrompt(jobs[0], title)
+  const overRecordings = jobs.filter(job => job.transcript_id !== null)
+  const newFiles = jobs.filter(job => job.transcript_id === null)
+  const body = [
+    jobs.some(job => job.id === runningJobId) && 'The transcription in progress stops.',
+    newFiles.some(job => !isImport(job)) && 'New recordings among them will be deleted. This cannot be undone.',
+    newFiles.some(isImport) && "For imported files, the app's copy is deleted. Your original files are kept.",
+    overRecordings.length > 0 && 'Recordings already transcribed stay as they are.',
+  ].filter(Boolean).join(' ')
+  return { title: `Remove ${jobs.length} jobs from the queue?`, body }
+}
+
 // ── Order ──────────────────────────────────────────────────────────────────────
 
 export type DropPlace = 'before' | 'after'

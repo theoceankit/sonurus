@@ -34,7 +34,9 @@ export const Matrix: Story = {
         row('Waiting', { actions: more }),
         row('Paused', { paused: 'Paused', actions: more }),
         row('Failed', { status: 'failed', actions: <>{retry}{more}</> }),
-        row('Failed Selected', { status: 'failed', actions: <>{retry}{more}</>, selected: true }),
+        row('Failed Open', { status: 'failed', actions: <>{retry}{more}</>, current: true, selected: true }),
+        row('Waiting Selected', { actions: more, selected: true }),
+        row('Open Not Selected', { actions: more, current: true, selected: false }),
       ]}
     />
   ),
@@ -44,7 +46,11 @@ export const Matrix: Story = {
 export const Running: Story = { args: { status: 'running', actions: more } }
 export const Waiting: Story = { args: { actions: more } }
 export const Failed: Story = { args: { status: 'failed', actions: retry } }
-export const Selected: Story = { args: { status: 'failed', actions: retry, selected: true } }
+// The open job, alone in the selection.
+export const Open: Story = { args: { status: 'failed', actions: retry, current: true, selected: true } }
+// One of several selected; the open job taken out of them keeps a lighter fill.
+export const Selected: Story = { args: { actions: more, selected: true } }
+export const OpenNotSelected: Story = { args: { actions: more, current: true, selected: false } }
 export const LongTitle: Story = {
   args: { status: 'failed', actions: retry, title: 'A title long enough that it has to be cut at the end of the row' },
 }

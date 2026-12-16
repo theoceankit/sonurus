@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { ApiProvider } from '../../api/ApiProvider'
 import { ApiError } from '../../api/client'
@@ -25,17 +26,19 @@ const QUEUE = queueSnapshot({
   jobs: [job('a', { status: 'running' }), job('b'), job('c', { status: 'failed', error: 'Failed to load audio: invalid data' })],
 })
 
-// The list as EditorScreen puts it together: the jobs among the sections of recordings.
+// The list as EditorScreen puts it together: the jobs among the sections of recordings,
+// selected among themselves.
 function Synced({ onSelectJob, recordings = [] }: { onSelectJob?: (id: string) => void; recordings?: RecordingSection[] }) {
   useQueueEventsSync()
+  const [selected, setSelected] = useState<string[] | null>(null)
   const queueRows = useQueueRows({ selectedJobId: 'b', onSelectJob })
   const sections: SidebarSection[] = placeJobs(recordings, queueRows.jobs).map(({ title, rows }) => ({
     title,
     rows: rows.map(row => (row.kind === 'job'
-      ? { kind: 'slot' as const, key: row.job.id, row: queueRows.rowOf(row.job) }
+      ? { kind: 'slot' as const, key: row.job.id, selectable: true, row: state => queueRows.rowOf(row.job, state) }
       : { id: row.item.id, title: row.item.title, speakers: [], isNew: false })),
   }))
-  return <><Sidebar sections={sections} />{queueRows.dialogs}</>
+  return <><Sidebar sections={sections} currentSlotKey="b" selectedSlotKeys={selected ?? undefined} onSlotSelectionChange={setSelected} />{queueRows.dialogs}</>
 }
 
 async function setup(snapshot: QueueSnapshot = QUEUE, options: FixtureOptions = {}, onSelectJob?: (id: string) => void, recordings?: RecordingSection[]) {
@@ -153,6 +156,60 @@ test('Remove from queue asks first; an import keeps the original', async () => {
   await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
   await waitFor(() => expect(order()).toEqual(['Job a', 'Job c']))
   expect(remove).toHaveBeenCalledWith('b')
+})
+
+const ctrl = navigator.platform.match(/mac/i) ? 'Meta' : 'Control'
+const pickAlso = async (...titles: string[]) => {
+  const user = userEvent.setup()
+  await user.keyboard(`{${ctrl}>}`)
+  for (const title of titles) await user.click(rowButton(title))
+  await user.keyboard(`{/${ctrl}}`)
+}
+
+test('selected jobs are pressed; the open one stays current', async () => {
+  await setup()
+  expect(rowButton('Job b').getAttribute('aria-pressed')).toBe('true')
+  await pickAlso('Job c', 'Job b')
+  expect(rowButton('Job c').getAttribute('aria-pressed')).toBe('true')
+  expect(rowButton('Job b').getAttribute('aria-pressed')).toBe('false')
+  expect(rowButton('Job b').getAttribute('aria-current')).toBe('true')
+})
+
+test('the menu of a job among several selected is for all of them; settings are for one only', async () => {
+  await setup()
+  await pickAlso('Job a', 'Job c')
+  const opened = await menu('Job c')
+  expect(within(opened).getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual(['Pause queue', 'Transcription settings', 'Remove 3 from queue'])
+  expect(within(opened).getByRole('menuitem', { name: 'Transcription settings' }).getAttribute('aria-disabled')).toBe('true')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  // A right click on one of them opens the same.
+  fireEvent.contextMenu(rowButton('Job a'))
+  expect(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Remove 3 from queue' })).toBeTruthy()
+})
+
+test('Remove N from queue asks once and removes them all in one request, the running one too', async () => {
+  const { client } = await setup()
+  const removeOne = vi.spyOn(client, 'deleteQueueJob')
+  const remove = vi.spyOn(client, 'deleteQueueJobs')
+  await pickAlso('Job a')
+  await userEvent.click(within(await menu('Job a')).getByRole('menuitem', { name: 'Remove 2 from queue' }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Remove 2 jobs from the queue?' })
+  expect(dialog.textContent).toMatch(/transcription in progress stops/)
+  expect(dialog.textContent).toMatch(/original files are kept/)
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+  await waitFor(() => expect(order()).toEqual(['Job c']))
+  expect(remove).toHaveBeenCalledWith(['a', 'b'])
+  expect(removeOne).not.toHaveBeenCalled()
+})
+
+test('a refused removal of several is one toast, and the jobs stay', async () => {
+  await setup(QUEUE, { overrides: { deleteQueueJobs: () => Promise.reject(new ApiError(500, 'Disk is full')) } })
+  await pickAlso('Job c')
+  await userEvent.click(within(await menu('Job c')).getByRole('menuitem', { name: 'Remove 2 from queue' }))
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
+  await screen.findAllByText('Could not remove: Disk is full')
+  expect(order()).toEqual(['Job a', 'Job b', 'Job c'])
 })
 
 test('Cancel keeps the job', async () => {
