@@ -813,3 +813,9 @@ test('a flight ends: the row is let go once its move is over', () => {
   expect(header.dataset.flying).toBeUndefined()
   restore()
 })
+
+test('a row flying past its section is not cut by the box its section folds in', () => {
+  render(<Sidebar sections={AFTER_PIN} collapsed={[]} onCollapsedChange={vi.fn()} />)
+  const box = document.querySelector('[data-flight="rec:4"]')!.closest('ul')!.parentElement!.parentElement!
+  expect(box.dataset.unclipped).toBe('')
+})

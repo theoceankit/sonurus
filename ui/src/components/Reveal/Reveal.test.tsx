@@ -34,3 +34,19 @@ test('stays for the whole of its way out, whatever unit the build gives the time
     for (const token of ['--duration-base', '--duration-slow', '--duration-move']) root.removeProperty(token)
   }
 })
+
+test('lets what is in it out of its box once it has opened, if asked, and cuts it on the way', async () => {
+  const { rerender } = render(<Reveal open overflowAtRest="visible"><p>Inside</p></Reveal>)
+  const box = () => screen.getByText('Inside').parentElement!.parentElement!
+  expect(box().dataset.unclipped).toBe('')
+  rerender(<Reveal open={false} overflowAtRest="visible"><p>Inside</p></Reveal>)
+  expect(box().dataset.unclipped).toBeUndefined()
+  rerender(<Reveal open overflowAtRest="visible"><p>Inside</p></Reveal>)
+  expect(box().dataset.unclipped).toBeUndefined()
+  await waitFor(() => expect(box().dataset.unclipped).toBe(''))
+})
+
+test('keeps what is in it cut at rest unless asked', () => {
+  render(<Reveal open><p>Inside</p></Reveal>)
+  expect(screen.getByText('Inside').parentElement!.parentElement!.dataset.unclipped).toBeUndefined()
+})

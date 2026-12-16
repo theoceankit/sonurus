@@ -473,7 +473,8 @@ export function Sidebar({ state = 'ready', sections = [], currentId = null, onOp
                 {folds
                   ? <SectionHeader data-flight={`head:${section.title}`} title={section.title} meta={folded ? String(section.rows.length) : undefined} expanded={!folded} onExpandedChange={expanded => fold(section, expanded)} />
                   : <SectionHeader data-flight={`head:${section.title}`} title={section.title} />}
-                {folds ? <Reveal open={!folded}>{list}</Reveal> : list}
+                {/* A row flying to another section is seen past the box it folds in. */}
+                {folds ? <Reveal open={!folded} overflowAtRest="visible">{list}</Reveal> : list}
               </section>
             )
           })}
