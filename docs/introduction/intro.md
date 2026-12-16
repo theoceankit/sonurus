@@ -7,7 +7,7 @@ slug: /intro
 
 **Sonorus** is a desktop app that records meetings on your computer and turns them into transcripts split by speaker.
 
-Your recordings, transcripts and notes stay on your machine. There is no account, no subscription and no cloud: Sonorus goes online only to download the speech recognition models you choose, and sends nothing you record anywhere. The [Privacy](../privacy.md) page lists every request it makes.
+Your recordings, transcripts and notes stay on your machine. There is no account, no subscription and no cloud: Sonorus goes online only to download the speech recognition models you choose, and sends nothing you record anywhere. The [Privacy](../privacy.md) page explains when it goes online and why.
 
 Sonorus is open source: its code is on [GitHub](https://github.com/theoceankit/sonurus), so you can check for yourself what it does with your data.
 
