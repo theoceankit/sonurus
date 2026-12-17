@@ -1,4 +1,4 @@
-import { render as renderBare, screen } from '@testing-library/react'
+import { act, render as renderBare, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
@@ -34,6 +34,14 @@ test('New speaker sits by Select speaker, for an unknown speaker and a possible 
   expect(header().contains(screen.getByRole('button', { name: 'New speaker' }))).toBe(true)
   rerender(<ReviewCard speaker={{ name: 'Oliver Grant', color: 3 }} possibleMatch clip={CLIP} candidates={CANDIDATES} />)
   expect(header().contains(screen.getByRole('button', { name: 'New speaker' }))).toBe(true)
+})
+
+// Above, it would cover the length and the text of the clip over the button.
+test('the tooltip of New speaker shows below the button', async () => {
+  card()
+  act(() => screen.getByRole('button', { name: 'New speaker' }).focus())
+  expect((await screen.findByRole('tooltip')).textContent).toBe('New speaker')
+  expect(document.querySelector('[data-side]')?.getAttribute('data-side')).toBe('bottom')
 })
 
 test('Assign waits for a choice', () => {

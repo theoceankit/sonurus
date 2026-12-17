@@ -62,7 +62,8 @@ export function ReviewCard({
       <div className={styles.answer}>
         <SectionHeader
           title="Select speaker"
-          action={<Tooltip text="New speaker"><IconButton icon="add" size="small" label="New speaker" onClick={onNewSpeaker} /></Tooltip>}
+          // Above, it would cover the length and the text of the clip.
+          action={<Tooltip text="New speaker" placement="below"><IconButton icon="add" size="small" label="New speaker" onClick={onNewSpeaker} /></Tooltip>}
         />
         {candidates.map(candidate => (
           <Candidate
