@@ -3,6 +3,7 @@ API tests — REST endpoints for transcripts and speakers.
 The transcription queue (/queue, /ws/queue) is tested in test_queue_api.py
 because it runs the ML pipeline.
 """
+from pathlib import Path
 from unittest.mock import patch
 import uuid as uuid_module
 
@@ -1441,6 +1442,26 @@ def test_startup_removes_orphan_import_copies(tmp_path, monkeypatch):
     assert not orphan_levels.exists(), "waveform levels go with their audio"
 
 
+def test_startup_removes_the_temporary_mp3_of_an_interrupted_export(monkeypatch):
+    """A backend stopped while encoding an export leaves its mp3 in the temp
+    folder; the next start removes it, and nothing else there."""
+    import app.api.main as main_module
+    from app.services import audio_export
+
+    temp = Path(audio_export._temp_dir())
+    orphan = temp / f"{audio_export._prefix()}k3j2h1.mp3"
+    foreign = temp / "sonorus-export-0123456789ab-k3j2h1.mp3"
+    for f in (orphan, foreign):
+        f.write_bytes(b"half an mp3")
+    monkeypatch.setattr(main_module.models, "shutdown_executor", lambda: None)
+
+    with TestClient(app):
+        pass
+
+    assert not orphan.exists()
+    assert foreign.exists(), "the export of another data folder's backend stays"
+
+
 # ── GET /transcripts/{id}/audio ───────────────────────────────────────────────
 
 def test_audio_returns_the_file_of_the_recording(client, tmp_path):
@@ -1507,6 +1528,17 @@ def test_audio_mp3_that_cannot_be_encoded_is_500(client, tmp_path):
         res = client.get(f"/transcripts/{_save(audio)}/audio/mp3")
     assert res.status_code == 500
     assert res.json()["detail"] == "Could not encode the audio"
+
+
+def test_audio_mp3_whose_encoding_stalls_says_so(client, tmp_path):
+    from app.services import audio_export
+    audio = tmp_path / "talk.wav"
+    audio.write_bytes(b"RIFF")
+    stalled = audio_export.AudioExportStalled("ffmpeg made no progress for 60 s")
+    with patch.object(audio_export, "mp3_of", side_effect=stalled):
+        res = client.get(f"/transcripts/{_save(audio)}/audio/mp3")
+    assert res.status_code == 500
+    assert res.json()["detail"] == "Encoding the audio stopped making progress"
 
 
 def test_audio_mp3_unknown_transcript_or_missing_file_is_404(client, tmp_path):

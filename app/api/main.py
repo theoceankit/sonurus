@@ -23,6 +23,7 @@ from app.db.migrations import SchemaRefused, ensure_schema
 from app.lifeline import watch_lifeline
 from app.mcp.endpoint import McpEndpoint
 from app.services.app_settings import MCP_ENABLED
+from app.services.audio_export import remove_orphan_exports
 from app.services.audio_store import remove_orphan_imports, remove_orphan_levels
 from app.services.commit_service import CommitService
 from app.services.speaker_photos import remove_orphan_photos
@@ -81,6 +82,8 @@ async def lifespan(app: FastAPI):
     # Waveform levels go with their audio.
     remove_orphan_levels(config.RECORDINGS_DIR)
     remove_orphan_photos(config.SPEAKER_PHOTOS_DIR, memory.photo_names())
+    # The temporary mp3 of an export the backend was stopped in the middle of.
+    remove_orphan_exports()
     # Before the queue commits anything: profiles of an older way of averaging
     # voices are recomputed. On failure the memory stays unmarked and the next
     # start tries again; recognition works meanwhile on the old profiles.
