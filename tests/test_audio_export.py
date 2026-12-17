@@ -7,8 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
+import app.config as config
 from app.services import audio_export
-from app.services.audio_export import AudioExportError, mp3_of
+from app.services.audio_export import AudioExportError, mp3_of, remove_orphan_exports
 
 
 def _tone(path: Path, seconds: float = 0.5) -> Path:
@@ -79,6 +80,51 @@ def test_without_ffmpeg_it_is_an_export_error(tmp_path):
     with patch.object(audio_export, "_ffmpeg", return_value=str(tmp_path / "no-ffmpeg")):
         with pytest.raises(AudioExportError, match="Could not run ffmpeg"):
             mp3_of(str(audio))
+
+
+# ── remove_orphan_exports() ───────────────────────────────────────────────────
+
+def test_the_temporary_files_of_each_data_folder_have_a_prefix_of_their_own(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "dev")
+    dev = audio_export._prefix()
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "packaged")
+    packaged = audio_export._prefix()
+    assert dev.startswith("sonorus-export-")
+    assert packaged.startswith("sonorus-export-")
+    assert dev != packaged
+
+
+def test_remove_orphan_exports_takes_only_the_files_of_this_backend(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
+    temp = Path(audio_export._temp_dir())
+    ours = [temp / f"{audio_export._prefix()}{name}.mp3" for name in ("a1b2c3", "zz9")]
+    # Another backend's export (dev and packaged run side by side), live
+    # recording tracks and anything else in the temp folder stay.
+    others = [temp / "sonorus-export-0123456789ab-x1.mp3", temp / "sonorus-sys-1.wav",
+              temp / "unrelated.mp3", temp / f"{audio_export._prefix()}notes.txt"]
+    for f in ours + others:
+        f.write_bytes(b"x")
+
+    assert remove_orphan_exports() == 2
+
+    assert not any(f.exists() for f in ours)
+    assert all(f.exists() for f in others)
+
+
+def test_an_export_names_its_file_with_the_prefix_of_this_backend(tmp_path):
+    audio = tmp_path / "talk.wav"
+    audio.write_bytes(b"RIFF")
+
+    def encode(cmd, **_):
+        Path(cmd[-1]).write_bytes(b"mp3")
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+    with patch.object(subprocess, "run", side_effect=encode):
+        mp3 = mp3_of(str(audio))
+
+    assert Path(mp3.path).name.startswith(audio_export._prefix())
+    assert remove_orphan_exports() == 1
+    assert not Path(mp3.path).exists()
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")

@@ -554,7 +554,11 @@ The audio file of a recording, for the UI's player. Answers `Range` requests wit
 
 ### `GET /transcripts/{id}/audio/mp3`
 
-The audio of a recording as an mp3 (`audio/mpeg`), for [Export](../ui/electron/transcript.md#export). A recording whose file is an mp3 gets the file as it is. Any other (a live recording's wav, an imported flac, m4a or ogg, the sound of an imported video) is encoded by ffmpeg (`libmp3lame`, VBR quality 2, around 190 kbit/s; the first audio stream) into a temporary file in the system's temp folder, which is deleted once sent; nothing is written to the recordings folder (`app/services/audio_export.py`). The answer comes when the encoding is done, which for an hour of audio takes seconds to tens of seconds. Returns `404` for an unknown id, or when the recording has no file or its file is gone, and `500` when ffmpeg is missing or cannot encode the file.
+The audio of a recording as an mp3 (`audio/mpeg`), for [Export](../ui/electron/transcript.md#export). A recording whose file is an mp3 gets the file as it is. Any other (a live recording's wav, an imported flac, m4a or ogg, the sound of an imported video) is encoded by ffmpeg (`libmp3lame`, VBR quality 2, around 190 kbit/s; the first audio stream) into a temporary file in the system's temp folder, which is deleted once sent; nothing is written to the recordings folder (`app/services/audio_export.py`). The answer comes when the encoding is done, which for an hour of audio takes seconds to tens of seconds.
+
+The temporary file is `sonorus-export-<tag>-<random>.mp3`, the tag made from the data folder (12 hex digits of the SHA-256 of `DATA_DIR`). A backend stopped while encoding leaves it behind; the next start removes the files of its own tag (`remove_orphan_exports()`, in the lifespan), and never those of another data folder, since a dev and a packaged backend may be exporting at the same time.
+
+Returns `404` for an unknown id, or when the recording has no file or its file is gone, and `500` when ffmpeg is missing or cannot encode the file.
 
 ### `GET /transcripts/{id}/waveform`
 

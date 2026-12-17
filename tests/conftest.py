@@ -91,6 +91,17 @@ def _isolated_db_path(tmp_path_factory, monkeypatch):
         getter.cache_clear()
 
 
+# Audio export encodes into the system's temp folder, and the backend clears
+# its own leftovers there at start-up: every test gets a temp folder of its own,
+# so no test touches the exports of a backend running on this machine.
+@pytest.fixture(autouse=True)
+def _isolated_export_temp_dir(tmp_path_factory, monkeypatch):
+    from app.services import audio_export
+
+    temp = str(tmp_path_factory.mktemp("export-temp"))
+    monkeypatch.setattr(audio_export, "_temp_dir", lambda: temp)
+
+
 # The backend's own settings (app_settings) live in DB_PATH too: every test gets
 # them on a database of its own.
 @pytest.fixture(autouse=True)
