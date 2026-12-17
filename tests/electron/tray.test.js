@@ -8,7 +8,7 @@ const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const {
-  closeAction, quitQuestion, trayMenu, trayRecordingState, trayAvailable, confirmQuit, trayHintShown, rememberTrayHint, trayIcon,
+  closeAction, quitQuestion, trayMenu, trayRecordingState, trayState, sameTrayState, changeTraySource, trayAvailable, confirmQuit, trayHintShown, rememberTrayHint, trayIcon,
 } = require(path.join(ROOT, 'electron', 'tray.js'))
 
 const snapshot = (over = {}) => ({ recording: null, running_job_id: null, ...over })
@@ -283,4 +283,122 @@ test('main.js reads the taskbar again before the theme handler leaves for a miss
 
 test('main.js runs commands without a console window flashing on Windows', () => {
   assert.match(main(), /execFile\(cmd, args, \{ timeout: 2000, windowsHide: true \}/)
+})
+
+// The sources of a recording in the tray menu: each mutes or unmutes without the window.
+const source = (on, available = true) => ({ on, device: null, available })
+const recordingWith = (phase, mic, system) => ({ ...live, phase, job_id: 'j', live: null, mic, system })
+const sourceMenu = (recording, calls = []) => {
+  const state = trayState(recording)
+  return trayMenu({ ...state, open() {}, quit() {}, stopRecording() {}, setSource: (kind, on) => calls.push([kind, on]) })
+}
+const labels = menu => menu.map(i => i.label ?? i.type)
+
+test('while live the menu has a source item for each source, between separators', () => {
+  const menu = sourceMenu(recordingWith('live', source(true), source(true)))
+  assert.deepEqual(labels(menu), [
+    'Open Sonorus', 'Stop recording', 'separator', 'Mute microphone', 'Mute system audio', 'separator', 'Quit Sonorus',
+  ])
+  assert.equal(menu[3].enabled, true)
+  assert.equal(menu[4].enabled, true)
+})
+
+test('a muted source, or one the recording was not started with, offers Unmute', () => {
+  const menu = sourceMenu(recordingWith('live', source(false), source(false)))
+  assert.equal(menu[3].label, 'Unmute microphone')
+  assert.equal(menu[4].label, 'Unmute system audio')
+  assert.equal(menu[4].enabled, true)
+})
+
+test('a click asks to turn the source the other way', () => {
+  const calls = []
+  const muted = sourceMenu(recordingWith('live', source(true), source(false)), calls)
+  muted[3].click()
+  muted[4].click()
+  assert.deepEqual(calls, [['mic', false], ['system', true]])
+})
+
+test('system audio this computer cannot record is a dim item that says so', () => {
+  const calls = []
+  const item = sourceMenu(recordingWith('live', source(true), source(false, false)), calls)[4]
+  assert.equal(item.label, 'System audio not available')
+  assert.equal(item.enabled, false)
+  item.click?.()
+  assert.deepEqual(calls, [])
+})
+
+test('while starting or stopping the source items show, dim, and do nothing', () => {
+  for (const phase of ['starting', 'stopping']) {
+    const calls = []
+    const menu = sourceMenu(recordingWith(phase, source(true), source(false)), calls)
+    assert.deepEqual(labels(menu).slice(3, 5), ['Mute microphone', 'Unmute system audio'], phase)
+    assert.equal(menu[3].enabled, false, phase)
+    assert.equal(menu[4].enabled, false, phase)
+    menu[3].click()
+    menu[4].click()
+    assert.deepEqual(calls, [], phase)
+  }
+})
+
+test('no source items without a recording, without the backend or for an unknown phase', () => {
+  const plain = ['Open Sonorus', 'New recording', 'separator', 'Quit Sonorus']
+  assert.deepEqual(labels(sourceMenu(null)), plain)
+  assert.deepEqual(trayState(recordingWith('live', source(true), source(true)), { connected: false }), { recording: 'unknown', sources: null })
+  assert.deepEqual(trayState(recordingWith('paused', source(true), source(true))), { recording: 'unknown', sources: null })
+})
+
+test('the menu is built again when the phase or a source changes, not for a new level or device', () => {
+  const base = recordingWith('live', source(true), source(false))
+  const same = (a, b) => sameTrayState(trayState(a), trayState(b))
+  assert.equal(same(base, { ...base, started_at: 99, mic: { ...base.mic, device: 'hw:1' } }), true)
+  assert.equal(same(base, { ...base, mic: source(false) }), false)
+  assert.equal(same(base, { ...base, system: source(false, false) }), false)
+  assert.equal(same(base, { ...base, phase: 'stopping' }), false)
+  assert.equal(same(base, null), false)
+})
+
+const sourceChange = async (failure, on = true) => {
+  const sent = []
+  const notices = []
+  const lines = []
+  await changeTraySource('mic', on, {
+    request: async (...args) => { sent.push(args); if (failure) throw failure },
+    notifyError: notice => notices.push(notice),
+    log: line => lines.push(line),
+  })
+  return { sent, notices, lines }
+}
+
+test('a source item sends PATCH /audio/recording/sources/{kind} with on', async () => {
+  const { sent, notices } = await sourceChange(null, false)
+  assert.deepEqual(sent, [['PATCH', '/audio/recording/sources/mic', { on: false }]])
+  assert.deepEqual(notices, [])
+})
+
+test('a source that did not turn on is told by a notification with the reason, and logged', async () => {
+  const failure = Object.assign(new Error('PATCH /audio/recording/sources/mic: 400'), { status: 400, detail: 'No such device' })
+  const { notices, lines } = await sourceChange(failure)
+  assert.deepEqual(notices, [{ title: 'Could not turn on the microphone', body: 'No such device' }])
+  assert.match(lines[0], /^\[tray\] Could not turn on the microphone: No such device$/)
+})
+
+test('a failed mute and a backend that does not answer are told too', async () => {
+  const refused = await sourceChange(Object.assign(new Error('x'), { status: 500, detail: null }), false)
+  assert.deepEqual(refused.notices, [{ title: 'Could not change the microphone', body: 'The backend refused the change.' }])
+  const gone = await sourceChange(new Error('connect ECONNREFUSED'))
+  assert.deepEqual(gone.notices, [{ title: 'Could not turn on the microphone', body: 'The backend did not answer.' }])
+  assert.match(gone.lines[0], /ECONNREFUSED/)
+})
+
+test('a recording that stopped meanwhile (409) is no error', async () => {
+  const { notices, lines } = await sourceChange(Object.assign(new Error('x'), { status: 409, detail: 'No recording is in progress' }))
+  assert.deepEqual(notices, [])
+  assert.deepEqual(lines, [])
+})
+
+test('main.js sends the source of a tray click and notifies only with notifications on', () => {
+  const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8')
+  assert.match(main, /setSource: \(kind, on\) => void changeTraySource\(kind, on,/)
+  assert.match(main, /notifyError: notice => \{ if \(notificationsOn\(savedSettings\(\)\)\) notify\(/)
+  assert.match(main, /setTrayState\(trayState\(event\.recording\)\)/)
 })

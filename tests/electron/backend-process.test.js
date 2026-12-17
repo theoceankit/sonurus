@@ -11,7 +11,7 @@ const path   = require('path')
 const { spawn } = require('child_process')
 
 const ROOT = path.resolve(__dirname, '..', '..')
-const { QUIT_KILL_AFTER_MS, stopChild, uvicornArgs } = require(path.join(ROOT, 'electron', 'backend-process.js'))
+const { QUIT_KILL_AFTER_MS, responseError, stopChild, uvicornArgs } = require(path.join(ROOT, 'electron', 'backend-process.js'))
 const source = name => fs.readFileSync(path.join(ROOT, 'electron', name), 'utf8')
 
 const posix = process.platform !== 'win32'
@@ -71,4 +71,21 @@ test('quitting waits for the backend to end', () => {
   const willQuit = main.slice(main.indexOf("app.on('will-quit'"))
   assert.match(willQuit, /event\.preventDefault\(\)[\s\S]*?stopBackend\(\)[\s\S]*?setImmediate\(\(\) => app\.quit\(\)\)/)
   assert.match(source('backend.js'), /stopChild\(child, \{ killAfterMs: QUIT_KILL_AFTER_MS \}\)/)
+})
+
+test('an error answer carries its status and the backend message for the user', () => {
+  const err = responseError('PATCH', '/audio/recording/sources/mic', 400, '{"detail": "No such device", "code": "x"}')
+  assert.equal(err.message, 'PATCH /audio/recording/sources/mic: 400')
+  assert.equal(err.status, 400)
+  assert.equal(err.detail, 'No such device')
+})
+
+test('an error answer without a message has no detail', () => {
+  assert.equal(responseError('GET', '/x', 500, 'Internal Server Error').detail, null)
+  assert.equal(responseError('GET', '/x', 422, '{"detail": [{"msg": "bad"}]}').detail, null)
+  assert.equal(responseError('GET', '/x', 404, '').detail, null)
+})
+
+test('backendRequest rejects with responseError', () => {
+  assert.match(source('backend.js'), /reject\(responseError\(method, route, res\.statusCode, text\)\)/)
 })
