@@ -1,8 +1,12 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderBare, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import type { ReactElement } from 'react'
+import { describe, expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
 import { QueueRow } from './QueueRow'
+
+// Titles cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 test('each state is named for a screen reader: the running job turns, a failed one has a dot, a waiting one shows nothing', () => {
   const { rerender } = render(<QueueRow title="A" status="running" />)
@@ -49,7 +53,7 @@ test('the open job and the selected ones are told apart, as recordings are', () 
 })
 
 test('while the queue is paused, the job whose turn it is has a grey dot that says why', async () => {
-  render(<OverlayProvider><QueueRow title="Weekly sync" status="waiting" paused="Paused while recording" /></OverlayProvider>)
+  render(<QueueRow title="Weekly sync" status="waiting" paused="Paused while recording" />)
   const dot = screen.getByRole('img', { name: 'Paused while recording' })
   expect(screen.getByRole('button', { name: /Weekly sync/ }).textContent).toBe('Weekly sync')
   await userEvent.hover(dot)
@@ -57,13 +61,37 @@ test('while the queue is paused, the job whose turn it is has a grey dot that sa
 })
 
 test('the paused tooltip comes over the whole row, not only its dot; a row not paused has none', async () => {
-  const { rerender } = render(<OverlayProvider><QueueRow title="Weekly sync" status="waiting" paused="Paused" actions={<button type="button">More</button>} /></OverlayProvider>)
+  const { rerender } = render(<QueueRow title="Weekly sync" status="waiting" paused="Paused" actions={<button type="button">More</button>} />)
   await userEvent.hover(screen.getByText('Weekly sync'))
   expect((await screen.findByRole('tooltip')).textContent).toBe('Paused')
   screen.getByRole('img', { name: 'Paused' })
   await userEvent.unhover(screen.getByText('Weekly sync'))
-  rerender(<OverlayProvider><QueueRow title="Weekly sync" status="waiting" actions={<button type="button">More</button>} /></OverlayProvider>)
+  rerender(<QueueRow title="Weekly sync" status="waiting" actions={<button type="button">More</button>} />)
   await userEvent.hover(screen.getByText('Weekly sync'))
   await new Promise(resolve => setTimeout(resolve, 400))
   expect(screen.queryByRole('tooltip')).toBeNull()
+})
+
+describe('a title cut to fit', () => {
+  const LONG = 'Quarterly planning with the design, research and engineering teams'
+  // jsdom has no layout: the title is wider than its place.
+  const cutTitle = () => {
+    const title = screen.getByText(LONG, { selector: 'span' })
+    Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 400 })
+    Object.defineProperty(title, 'clientWidth', { configurable: true, value: 120 })
+  }
+
+  test('shows whole in a tooltip', async () => {
+    render(<QueueRow title={LONG} status="waiting" />)
+    cutTitle()
+    await userEvent.hover(screen.getByText(LONG))
+    expect((await screen.findByRole('tooltip')).textContent).toBe(LONG)
+  })
+
+  test('on a paused row, the tooltip says the title and why it stands', async () => {
+    render(<QueueRow title={LONG} status="waiting" paused="Paused while recording" />)
+    cutTitle()
+    await userEvent.hover(screen.getByText(LONG))
+    expect((await screen.findByRole('tooltip')).textContent).toBe(`${LONG} (Paused while recording)`)
+  })
 })

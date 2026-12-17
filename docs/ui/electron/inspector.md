@@ -23,7 +23,7 @@ While the recording has a job waiting or running in the queue, the tab says only
 
 ## Speakers
 
-Rows go by talk time, with Unassigned last, as it is not one person. Talk time is the sum of a speaker's segments.
+Rows go by talk time, with Unassigned last, as it is not one person. Talk time is the sum of a speaker's segments. A name cut to fit shows whole in a tooltip, in a row, on the review card and in its candidates.
 
 How many rows show depends on the room between talk time and the review dock, with the review open, collapsed or over. When everyone fits, everyone shows. Otherwise the panel shows as many as fit, and the last place goes to Show N more for the rest. At most eight rows show however much room there is, so nine speakers make eight rows and Show 1 more. One speaker always shows, however little room: below that the whole panel scrolls (see the review). The current speaker of an open review is always in sight, in their own place or in the last one. The rows shown stay in their places when the rest open under them.
 

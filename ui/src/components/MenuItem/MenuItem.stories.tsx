@@ -38,3 +38,9 @@ export const Matrix: Story = {
 }
 
 export const Example: Story = { args: { icon: 'settings', children: 'Settings' } }
+
+// A label cut to fit shows whole in a tooltip on hover and on keyboard focus.
+export const LongLabel: Story = {
+  args: { icon: 'microphone', children: 'Built-in Audio Analog Stereo, Studio Microphone of the Meeting Room' },
+  decorators: [Story => <div style={{ width: 'var(--size-menu)' }}><Story /></div>],
+}

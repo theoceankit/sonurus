@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef } from 'react'
 import { cx } from '../../styles/cx'
 import { Avatar } from '../Avatar/Avatar'
 import type { FilterSpeaker } from '../SpeakerFilterMenu/SpeakerFilterMenu'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './SpeakerMentionList.module.css'
 
 type SpeakerMentionListProps = Omit<ComponentPropsWithRef<'div'>, 'onSelect'> & {
@@ -35,8 +36,8 @@ export function SpeakerMentionList({ speakers, activeId, onActive, onSelect, id,
             onClick={() => onSelect(speaker)}
           >
             <Avatar size="small" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
-            <span className={styles.name}>{speaker.name}</span>
-            <span className={styles.handle}>@{speaker.handle}</span>
+            <Tooltip text={speaker.name} whenCut><span className={styles.name}>{speaker.name}</span></Tooltip>
+            <Tooltip text={`@${speaker.handle}`} whenCut><span className={styles.handle}>@{speaker.handle}</span></Tooltip>
           </div>
         )
       })}

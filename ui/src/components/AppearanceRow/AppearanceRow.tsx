@@ -29,10 +29,12 @@ export function AppearanceRow({ title, date, onOpen, onPlay, playing, audioMissi
   )
   return (
     <div className={cx(styles.appearanceRow, playing && styles.playing, className)} {...props}>
-      <button type="button" className={styles.main} onClick={onOpen}>
-        <span className={styles.title}>{title}</span>
-        <span className={styles.meta}>{date}</span>
-      </button>
+      <Tooltip text={title} whenCut>
+        <button type="button" className={styles.main} onClick={onOpen}>
+          <span className={styles.title}>{title}</span>
+          <span className={styles.meta}>{date}</span>
+        </button>
+      </Tooltip>
       <span className={styles.actions}>
         {audioMissing
           // A disabled button gets no pointer events: the tooltip hangs on a wrapper.

@@ -5,6 +5,7 @@ import { formatEventTime } from '../../screens/Editor/recording-event'
 import { Button } from '../Button/Button'
 import { Inline } from '../Inline/Inline'
 import { Stack } from '../Stack/Stack'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './EventPopover.module.css'
 
 type Person = RecordingEvent['attendees'][number]
@@ -23,8 +24,8 @@ interface EventPopoverProps {
 function PersonLine({ person }: { person: Person }) {
   return (
     <>
-      <span className={styles.name}>{person.name || person.email || 'Unknown'}</span>
-      {person.name && person.email && <span className={styles.email}>{person.email}</span>}
+      <Tooltip text={person.name || person.email || 'Unknown'} whenCut><span className={styles.name}>{person.name || person.email || 'Unknown'}</span></Tooltip>
+      {person.name && person.email && <Tooltip text={person.email} whenCut><span className={styles.email}>{person.email}</span></Tooltip>}
     </>
   )
 }

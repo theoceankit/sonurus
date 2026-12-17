@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { OverlayProvider } from './OverlayProvider'
 import { Button } from './components/Button/Button'
 import { Menu, MenuAction } from './components/Menu/Menu'
 import { Select } from './components/Select/Select'
@@ -12,6 +14,9 @@ import {
   findNotImplementedProblems, NOT_IMPLEMENTED, NOT_IMPLEMENTED_TOAST, notImplementedProps,
 } from './not-implemented'
 import baseCss from './styles/base.css?raw'
+
+// A Select and a Menu show names cut to fit in tooltips, which need the provider of the app.
+const renderInApp = (ui: ReactElement) => render(ui, { wrapper: OverlayProvider })
 
 afterEach(() => act(() => dismissAllToasts()))
 
@@ -69,7 +74,7 @@ test('a click inside a marked container is stopped too', async () => {
 })
 
 test.each(['{ArrowDown}', '{ArrowUp}', '{Enter}', ' '])('%s opens neither a marked select nor a marked menu', async key => {
-  render(
+  renderInApp(
     <>
       <div {...notImplementedProps('settings.app-language')}>
         <Select aria-label="App language" value="en" options={[{ value: 'en', label: 'English' }, { value: 'de', label: 'German' }]} onValueChange={() => {}} />

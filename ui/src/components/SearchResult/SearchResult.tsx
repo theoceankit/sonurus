@@ -1,6 +1,7 @@
 import { Children, useId, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import { Badge } from '../Badge/Badge'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './SearchResult.module.css'
 
 type SearchResultProps = Omit<ComponentPropsWithRef<'div'>, 'title'> & {
@@ -26,7 +27,7 @@ export function SearchResult({ title, date, duration, hitCount, children, active
   if (shown === 0 && hitCount === 0) {
     return (
       <div role="option" aria-selected={active ?? false} className={cx(styles.header, styles.option, active && styles.active, className)} {...props}>
-        <span className={styles.title}>{title}</span>
+        <Tooltip text={title} whenCut><span className={styles.title}>{title}</span></Tooltip>
         <span className={styles.spacer} />
         <span className={styles.meta}>{date}</span>
         <span className={styles.meta}>{duration}</span>
@@ -36,7 +37,7 @@ export function SearchResult({ title, date, duration, hitCount, children, active
   return (
     <div role="group" aria-labelledby={titleId} className={cx(styles.searchResult, className)} {...props}>
       <div className={styles.header}>
-        <span id={titleId} className={styles.title}>{title}</span>
+        <Tooltip text={title} whenCut><span id={titleId} className={styles.title}>{title}</span></Tooltip>
         <Badge variant="count" aria-label={`${hitCount} ${hitCount === 1 ? 'match' : 'matches'}`}>{hitCount}</Badge>
         <span className={styles.spacer} />
         <span className={styles.meta}>{date}</span>

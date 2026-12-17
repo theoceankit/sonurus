@@ -1,7 +1,7 @@
 import * as RadixTooltip from '@radix-ui/react-tooltip'
 import {
-  cloneElement, createContext, useContext, useEffect, useId, useRef, useState,
-  type ComponentPropsWithRef, type FocusEvent, type PointerEvent, type ReactElement,
+  cloneElement, createContext, useCallback, useContext, useEffect, useId, useRef, useState,
+  type ComponentPropsWithRef, type FocusEvent, type PointerEvent, type ReactElement, type Ref,
 } from 'react'
 import styles from './Tooltip.module.css'
 
@@ -147,13 +147,31 @@ interface TooltipProps extends Omit<ComponentPropsWithRef<typeof RadixTooltip.Tr
   // One element that takes a ref and pointer handlers.
   children: ReactElement
   open?: boolean
+  // For a name that may be cut to fit: the tooltip, its whole text, shows only while
+  // the control or text in it is cut by an ellipsis.
+  whenCut?: boolean
+}
+
+// Text of the element or in it that does not fit its place and ends in an ellipsis.
+export function isCut(element: Element): boolean {
+  return [element, ...element.querySelectorAll('*')].some(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow === 'ellipsis')
+}
+
+function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (typeof ref === 'function') ref(value)
+  else if (ref) ref.current = value
 }
 
 // The distance from the control, the arrow comes on top of it.
 const OFFSET = 4
 
-export function Tooltip({ text, placement = 'above', children, open, onPointerLeave, onFocus, ...props }: TooltipProps) {
+export function Tooltip({ text, placement = 'above', children, open, whenCut, onPointerLeave, onFocus, ref, ...props }: TooltipProps) {
   const group = useContext(GroupContext)
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const triggerRef = useCallback((node: HTMLButtonElement | null) => {
+    trigger.current = node
+    setRef(ref, node)
+  }, [ref])
   const owner = useId()
   const [shown, setShown] = useState(false)
   const content = useRef<HTMLDivElement>(null)
@@ -166,6 +184,7 @@ export function Tooltip({ text, placement = 'above', children, open, onPointerLe
   }, [group?.setActive, shown, owner])
 
   const handleOpenChange = (next: boolean) => {
+    if (next && whenCut && !(text && trigger.current && isCut(trigger.current))) return
     if (!next && overGap.current) {
       overGap.current = false
       return
@@ -207,12 +226,15 @@ export function Tooltip({ text, placement = 'above', children, open, onPointerLe
 
   return (
     <RadixTooltip.Root
-      open={open ?? (group ? shown : undefined)}
+      open={open ?? (group || whenCut ? shown : undefined)}
       onOpenChange={handleOpenChange}
       delayDuration={group?.active ? 0 : undefined}
       disableHoverableContent={group ? true : undefined}
     >
-      <RadixTooltip.Trigger asChild onPointerLeave={handlePointerLeave} onFocus={handleFocus} {...props}>{children}</RadixTooltip.Trigger>
+      <RadixTooltip.Trigger
+        asChild
+        ref={triggerRef}
+        onPointerLeave={handlePointerLeave} onFocus={handleFocus} {...props}>{children}</RadixTooltip.Trigger>
       <RadixTooltip.Portal>
         <RadixTooltip.Content
           ref={content}

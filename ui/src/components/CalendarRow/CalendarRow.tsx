@@ -2,6 +2,7 @@ import { Button } from '../Button/Button'
 import { Icon } from '../Icon/Icon'
 import { IconButton } from '../IconButton/IconButton'
 import { Menu, MenuAction } from '../Menu/Menu'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './CalendarRow.module.css'
 
 export interface CalendarRowProps {
@@ -28,7 +29,7 @@ export function CalendarRow({ name, kind, meta, error, refreshing = false, onRef
     <div className={styles.calendarRow} role="group" aria-label={name}>
       <span className={styles.icon}><Icon name={kind === 'url' ? 'link' : 'file-text'} /></span>
       <div className={styles.info}>
-        <span className={styles.name}>{name}</span>
+        <Tooltip text={name} whenCut><span className={styles.name}>{name}</span></Tooltip>
         <div className={styles.meta}>
           {meta.filter(Boolean).map(item => <span key={item}>{item}</span>)}
         </div>

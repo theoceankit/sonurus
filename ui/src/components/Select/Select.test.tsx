@@ -1,13 +1,17 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderBare, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
-import { expect, test, vi } from 'vitest'
+import { useState, type ReactElement } from 'react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import { Modal } from '../Modal/Modal'
 import { ModalBody } from '../ModalBody/ModalBody'
 import { ModalHeader } from '../ModalHeader/ModalHeader'
 import { Select, type SelectOption } from './Select'
 import css from './Select.module.css?raw'
 import fieldCss from '../../styles/field.module.css?raw'
+
+// Names cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 const OPTIONS: SelectOption[] = [
   { value: 'tiny', label: 'Whisper Tiny', meta: 'Not installed', disabled: true },
@@ -134,4 +138,44 @@ test('the field rings only for a key or while its list is open, not for any focu
   expect(fieldCss).toMatch(/\.field:focus-within:where\(:not\(:focus\)\) \{[^}]*box-shadow: inset 0 0 0 var\(--border-width-focus\) var\(--color-focus\)/)
   expect(css).toMatch(/\.trigger:focus-visible \{[^}]*box-shadow: inset 0 0 0 var\(--border-width-focus\) var\(--color-focus\)/)
   expect(css).toMatch(/\.trigger\[data-state='open'\] \{[^}]*box-shadow: inset 0 0 0 var\(--border-width-focus\) var\(--color-focus\)/)
+})
+
+describe('a long name, as of a microphone, cut to fit', () => {
+  const LONG = 'Built-in Audio Analog Stereo, Studio Microphone of the Meeting Room'
+  const MICS: SelectOption[] = [{ value: 'default', label: 'Default' }, { value: 'studio', label: LONG }]
+  // jsdom has no layout: a text over 20 characters is wider than its place.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) { return (this.textContent?.length ?? 0) * 8 })
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(160)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  test('the field shows the whole value in a tooltip', async () => {
+    render(<Select label="Microphone" value="studio" options={MICS} onValueChange={() => {}} />)
+    await userEvent.tab()
+    expect(screen.getByRole('tooltip').textContent).toBe(LONG)
+  })
+
+  test('a value that fits has no tooltip', async () => {
+    render(<Select label="Microphone" value="default" options={MICS} onValueChange={() => {}} />)
+    await userEvent.tab()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  test('an option of the list reached by the keyboard shows the whole name', async () => {
+    render(<Select label="Microphone" value="default" options={MICS} onValueChange={() => {}} />)
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard('{ArrowDown}')
+    expect(document.activeElement?.textContent).toBe(LONG)
+    expect(screen.getByRole('tooltip').textContent).toBe(LONG)
+  })
+
+  test('focus given back to the field as the list closes shows no tooltip', async () => {
+    render(<Select label="Microphone" value="studio" options={MICS} onValueChange={() => {}} />)
+    await userEvent.click(screen.getByRole('combobox', { name: 'Microphone' }))
+    await userEvent.click(screen.getByRole('option', { name: 'Default' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Microphone' })))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
 })

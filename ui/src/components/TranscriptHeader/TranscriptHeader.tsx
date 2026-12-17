@@ -96,10 +96,12 @@ function EventButton({ event, onLinkEvent, onChangeEvent, onUnlinkEvent }: Pick<
     return (
       <EventPopover event={event} open={open} onOpenChange={setOpen} onChangeEvent={then(onChangeEvent)} onUnlink={then(onUnlinkEvent)}>
         <Popover.Trigger asChild>
-          <button type="button" className={styles.event} aria-label={`Event: ${event.title}`}>
-            <Icon name="calendar" />
-            <span className={styles.eventTitle}>{event.title}</span>
-          </button>
+          <Tooltip text={event.title} placement="below" whenCut>
+            <button type="button" className={styles.event} aria-label={`Event: ${event.title}`}>
+              <Icon name="calendar" />
+              <span className={styles.eventTitle}>{event.title}</span>
+            </button>
+          </Tooltip>
         </Popover.Trigger>
       </EventPopover>
     )
@@ -124,7 +126,7 @@ export function TranscriptHeader({
   if (sticky) {
     return (
       <header className={cx(styles.sticky, className)} {...props}>
-        <span className={styles.stickyTitle}>{title}</span>
+        <Tooltip text={title} placement="below" whenCut><span className={styles.stickyTitle}>{title}</span></Tooltip>
         {status}
         <Actions {...actions} />
       </header>

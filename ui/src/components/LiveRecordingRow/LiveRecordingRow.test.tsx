@@ -1,6 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render as renderBare, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import { LiveRecordingRow } from './LiveRecordingRow'
+
+// Titles cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 test('while live: the dot and the title, without a time or Stop', () => {
   render(<LiveRecordingRow title="Standup" phase="live" />)

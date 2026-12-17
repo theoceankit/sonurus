@@ -171,3 +171,53 @@ test('keyboard focus passes the tooltip of a group to the next control', async (
   expect(tooltips()).toEqual(['Forward'])
   expect(button('Forward').getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id)
 })
+
+describe('the whole of a name cut to fit', () => {
+  // jsdom has no layout: the width of the text and of its place are given.
+  const widths = (element: HTMLElement, text: number, place: number) => {
+    Object.defineProperty(element, 'scrollWidth', { configurable: true, value: text })
+    Object.defineProperty(element, 'clientWidth', { configurable: true, value: place })
+  }
+  const name = (full: string) => render(
+    <OverlayProvider>
+      <Tooltip text={full} whenCut><button type="button"><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{full}</span></button></Tooltip>
+    </OverlayProvider>,
+  )
+  const nameIn = (full: string) => screen.getByText(full, { selector: 'span' })
+
+  test('shows when the name is cut', async () => {
+    name('Studio microphone of the meeting room')
+    widths(nameIn('Studio microphone of the meeting room'), 300, 120)
+    await userEvent.tab()
+    expect(screen.getByRole('tooltip').textContent).toBe('Studio microphone of the meeting room')
+  })
+
+  test('does not show when the name fits', async () => {
+    name('Mic')
+    widths(nameIn('Mic'), 30, 120)
+    await userEvent.tab()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  test('a pointer shows it after the same wait', () => {
+    vi.useFakeTimers()
+    name('Studio microphone of the meeting room')
+    widths(nameIn('Studio microphone of the meeting room'), 300, 120)
+    fireEvent.pointerMove(screen.getByRole('button'))
+    passed(250)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    passed(100)
+    expect(screen.getByRole('tooltip').textContent).toBe('Studio microphone of the meeting room')
+  })
+
+  test('text that only overflows, with no ellipsis, is not cut', async () => {
+    render(
+      <OverlayProvider>
+        <Tooltip text="Scrolled" whenCut><button type="button"><span style={{ overflow: 'auto' }}>Scrolled</span></button></Tooltip>
+      </OverlayProvider>,
+    )
+    widths(screen.getByText('Scrolled', { selector: 'span' }), 300, 120)
+    await userEvent.tab()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+})

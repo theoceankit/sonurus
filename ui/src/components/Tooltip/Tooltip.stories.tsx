@@ -3,6 +3,8 @@ import { StateMatrix } from '../../foundations/StateMatrix'
 import { Button } from '../Button/Button'
 import { IconButton } from '../IconButton/IconButton'
 import { Inline } from '../Inline/Inline'
+import { MenuItem } from '../MenuItem/MenuItem'
+import { Stack } from '../Stack/Stack'
 import { Tooltip, TooltipGroup } from './Tooltip'
 
 const meta: Meta<typeof Tooltip> = {
@@ -41,6 +43,17 @@ export const Live: Story = {
       <Tooltip text="Edit text" placement="below"><IconButton icon="edit" label="Edit text" /></Tooltip>
       <Tooltip text="No arrow" placement="none"><IconButton icon="more" label="No arrow" /></Tooltip>
     </Inline>
+  ),
+}
+
+// A name cut to fit shows whole (whenCut): the tooltip comes only while the text is
+// cut, here for the first row and not for the second. MenuItem has it built in.
+export const CutToFit: Story = {
+  render: () => (
+    <Stack gap="half" padding={8} align="stretch" style={{ width: 'var(--size-menu-compact)' }}>
+      <MenuItem>Alexandra Konstantinopolskaya-Wellington</MenuItem>
+      <MenuItem>Mark Ellis</MenuItem>
+    </Stack>
   ),
 }
 

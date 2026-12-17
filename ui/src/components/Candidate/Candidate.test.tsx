@@ -1,7 +1,12 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderBare, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import { Candidate } from './Candidate'
+
+// Names cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 const MARK = { name: 'Mark Ellis', color: 1 } as const
 

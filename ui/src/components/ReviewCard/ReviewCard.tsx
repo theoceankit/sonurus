@@ -53,7 +53,7 @@ export function ReviewCard({
       <div className={styles.head}>
         <Avatar {...avatarOf(speaker)} size="medium" />
         <div className={styles.who}>
-          <span className={styles.name}>{speaker.name}</span>
+          <Tooltip text={speaker.name} whenCut><span className={styles.name}>{speaker.name}</span></Tooltip>
           {possibleMatch && <span className={styles.caption}>Possible match</span>}
         </div>
       </div>

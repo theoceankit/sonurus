@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import { Icon } from '../Icon/Icon'
 import type { IconName } from '../Icon/icon-names'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './FilterChip.module.css'
 
 type FilterChipProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'value'> & {
@@ -24,11 +25,14 @@ export function FilterChip({ label, icon, value, lead, open, onClear, type = 'bu
   const on = value !== undefined
   return (
     <span className={cx(styles.filterChip, on && styles.on, open && styles.open, className)}>
-      <button type={type} className={styles.main} aria-label={on ? `${label}: ${value}` : undefined} {...props}>
-        {on && lead ? lead : <Icon name={icon} size={12} className={styles.icon} />}
-        <span className={styles.text}>{on ? value : label}</span>
-        {!on && <Icon name="chevron-down" size={12} className={styles.icon} />}
-      </button>
+      {/* A choice cut to fit shows whole in a tooltip. */}
+      <Tooltip text={on ? value : label} whenCut>
+        <button type={type} className={styles.main} aria-label={on ? `${label}: ${value}` : undefined} {...props}>
+          {on && lead ? lead : <Icon name={icon} size={12} className={styles.icon} />}
+          <span className={styles.text}>{on ? value : label}</span>
+          {!on && <Icon name="chevron-down" size={12} className={styles.icon} />}
+        </button>
+      </Tooltip>
       {on && (
         <button type="button" className={styles.clear} aria-label={`Remove ${label.toLowerCase()} filter`} onClick={onClear}>
           <Icon name="close" size={12} />

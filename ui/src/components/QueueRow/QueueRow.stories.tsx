@@ -51,8 +51,13 @@ export const Open: Story = { args: { status: 'failed', actions: retry, current: 
 // One of several selected; the open job taken out of them keeps a lighter fill.
 export const Selected: Story = { args: { actions: more, selected: true } }
 export const OpenNotSelected: Story = { args: { actions: more, current: true, selected: false } }
+// The title cut to fit shows whole in a tooltip on hover.
 export const LongTitle: Story = {
   args: { status: 'failed', actions: retry, title: 'A title long enough that it has to be cut at the end of the row' },
+}
+// Paused with its title cut: the tooltip says the title, then why it stands.
+export const PausedLongTitle: Story = {
+  args: { paused: 'Paused while recording', actions: more, title: 'A title long enough that it has to be cut at the end of the row' },
 }
 
 // While a row is dragged: the dragged one is dimmed, the line shows where it lands.

@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import { Avatar, avatarOf, type LabelledSpeaker } from '../Avatar/Avatar'
 import { Icon } from '../Icon/Icon'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './SearchHit.module.css'
 
 export type SearchHitKind = 'title' | 'segment' | 'note'
@@ -58,7 +59,7 @@ export function SearchHit({ kind, snippet, highlights, speaker, time, active, cl
       </span>
       <span className={styles.body}>
         <span className={styles.where}>
-          <span className={styles.who}>{place ? place.label : speaker?.name}</span>
+          <Tooltip text={(place ? place.label : speaker?.name) ?? ''} whenCut><span className={styles.who}>{place ? place.label : speaker?.name}</span></Tooltip>
           {time && <span className={styles.time}>{time}</span>}
         </span>
         <span className={styles.snippet}>{markMatches(snippet, highlights)}</span>
