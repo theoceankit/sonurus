@@ -24,7 +24,7 @@ export function useSpeakerChange() {
   // the speaker the segments went to, a new one too.
   const change = async ({ transcriptId, fromSpeakerId, segmentStarts, target: wanted }: SpeakerChange, onUndone?: () => void): Promise<string> => {
     const { photo, ...target } = { photo: undefined, ...wanted }
-    const { speakerId, emailAdded } = await assign({ transcriptId, segmentStarts, target })
+    const { speakerId, emailAdded, editedSegmentStarts } = await assign({ transcriptId, segmentStarts, target })
     // The speaker is there whatever happens to the photo: a failed one is only said.
     if (photo) {
       setPhoto({ speakerId, photo }).catch((error: Error) => {
@@ -46,7 +46,7 @@ export function useSpeakerChange() {
         label: 'Undo',
         onClick: () => {
           forget()
-          undo({ transcriptId, segmentStarts, speakerId: fromSpeakerId, ...created })
+          undo({ transcriptId, segmentStarts, speakerId: fromSpeakerId, editedSegmentStarts, ...created })
             .then(onUndone, (error: Error) => { toast({ message: `Failed to undo: ${error.message}`, type: 'error' }) })
         },
       },
