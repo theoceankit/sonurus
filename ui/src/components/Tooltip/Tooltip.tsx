@@ -1,8 +1,9 @@
 import * as RadixTooltip from '@radix-ui/react-tooltip'
 import {
-  cloneElement, createContext, useCallback, useContext, useEffect, useId, useRef, useState,
+  cloneElement, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
   type ComponentPropsWithRef, type FocusEvent, type PointerEvent, type ReactElement, type Ref,
 } from 'react'
+import { cx } from '../../styles/cx'
 import styles from './Tooltip.module.css'
 
 export type TooltipPlacement = 'above' | 'below' | 'none'
@@ -65,9 +66,6 @@ interface From {
   trigger: DOMRect | undefined
   lift: number
 }
-
-// Radix names the tooltip in the trigger's aria-describedby while it is open.
-const triggerOf = (element: HTMLElement) => element.id ? document.querySelector(`[aria-describedby~="${element.id}"]`) : null
 
 function liftOf(element: HTMLElement): number {
   const [, y] = getComputedStyle(element).translate.split(' ')
@@ -167,8 +165,8 @@ const OFFSET = 4
 
 export function Tooltip({ text, placement = 'above', children, open, whenCut, onPointerLeave, onFocus, ref, ...props }: TooltipProps) {
   const group = useContext(GroupContext)
-  const trigger = useRef<HTMLButtonElement | null>(null)
-  const triggerRef = useCallback((node: HTMLButtonElement | null) => {
+  const trigger = useRef<HTMLElement | null>(null)
+  const triggerRef = useCallback((node: HTMLElement | null) => {
     trigger.current = node
     setRef(ref, node)
   }, [ref])
@@ -182,6 +180,12 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
   useEffect(() => {
     group?.setActive(current => shown ? owner : current === owner ? null : current)
   }, [group?.setActive, shown, owner])
+
+  // The control is already named by the whole name, and Radix describes it by the
+  // tooltip once more while it is open: a screen reader would say the name twice.
+  useLayoutEffect(() => {
+    if (whenCut && shown) trigger.current?.removeAttribute('aria-describedby')
+  }, [whenCut, shown])
 
   const handleOpenChange = (next: boolean) => {
     if (next && whenCut && !(text && trigger.current && isCut(trigger.current))) return
@@ -213,15 +217,14 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
   const handlePlaced = () => {
     const element = content.current
     if (!group || !element || !plate.current) return
-    const trigger = triggerOf(element)
-    group.last.current = { owner, element, plate: plate.current, trigger, setOpen: setShown }
+    group.last.current = { owner, element, plate: plate.current, trigger: trigger.current, setOpen: setShown }
     const last = replacing.current
     replacing.current = null
     delete element.dataset.handoff
     if (!last) return
     const start = replace(last)
     if (start.side !== element.dataset.side) return
-    stayAndPoint(element, plate.current, start, lift(start, element, trigger))
+    stayAndPoint(element, plate.current, start, lift(start, element, trigger.current))
   }
 
   return (
@@ -229,7 +232,9 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
       open={open ?? (group || whenCut ? shown : undefined)}
       onOpenChange={handleOpenChange}
       delayDuration={group?.active ? 0 : undefined}
-      disableHoverableContent={group ? true : undefined}
+      // A name cut to fit may cover the row above it: it lets the pointer through to
+      // that row and goes as the pointer leaves the name.
+      disableHoverableContent={group || whenCut ? true : undefined}
     >
       <RadixTooltip.Trigger
         asChild
@@ -240,7 +245,7 @@ export function Tooltip({ text, placement = 'above', children, open, whenCut, on
           ref={content}
           side={placement === 'below' ? 'bottom' : 'top'}
           sideOffset={OFFSET}
-          className={styles.tooltip}
+          className={cx(styles.tooltip, whenCut && styles.passThrough)}
           {...{ onPlaced: handlePlaced } as object}
           onAnimationEnd={event => {
             // Settled, it does not come in again as Radix's opening.

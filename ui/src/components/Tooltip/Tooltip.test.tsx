@@ -210,6 +210,28 @@ describe('the whole of a name cut to fit', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('Studio microphone of the meeting room')
   })
 
+  test('the control is not described by the name it is already named by', async () => {
+    name('Studio microphone of the meeting room')
+    widths(nameIn('Studio microphone of the meeting room'), 300, 120)
+    await userEvent.tab()
+    expect(screen.getByRole('tooltip').textContent).toBe('Studio microphone of the meeting room')
+    const described = screen.getByRole('button').getAttribute('aria-describedby')
+    expect(described ? document.getElementById(described) : null).toBeNull()
+  })
+
+  // It may cover the row above, which the pointer then reaches through it.
+  test('goes as soon as the pointer leaves the name', () => {
+    vi.useFakeTimers()
+    name('Studio microphone of the meeting room')
+    widths(nameIn('Studio microphone of the meeting room'), 300, 120)
+    fireEvent.pointerMove(screen.getByRole('button'))
+    passed(350)
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+    fireEvent.pointerLeave(screen.getByRole('button'), { clientX: 10, clientY: -20 })
+    passed(10)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
   test('text that only overflows, with no ellipsis, is not cut', async () => {
     render(
       <OverlayProvider>

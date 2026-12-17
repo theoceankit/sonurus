@@ -30,6 +30,13 @@
   display: block;
 }
 
+/* A name cut to fit: the pointer goes through it, and through the box Radix places it in,
+   to the row it covers. */
+.passThrough,
+:global([data-radix-popper-content-wrapper]):has(> .passThrough) {
+  pointer-events: none;
+}
+
 .arrow {
   /* Into the plate: at a fractional scale two edges that only touch round apart and
      leave a line between them. */
