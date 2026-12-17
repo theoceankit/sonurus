@@ -58,6 +58,8 @@ export type ElectronSettings = {
   promptEnd: 'suggest' | 'auto' | 'off'
   // The width the user dragged the right panel to; null is the narrowest.
   inspectorWidth: number | null
+  // The width the user dragged the left panel to; null is the narrowest.
+  sidebarWidth: number | null
   // The note in the centre and the transcript in the right panel, rather than the other way round.
   notesInCentre: boolean
   // Rough text while a recording runs, by a small Whisper model on the CPU (Settings → Models).

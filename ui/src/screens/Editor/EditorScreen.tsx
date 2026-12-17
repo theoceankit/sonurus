@@ -20,7 +20,7 @@ import { ImportDialog } from '../Home/ImportDialog'
 import { NewRecordingDialog } from '../Home/NewRecordingDialog'
 import { StopRecordingDialog } from '../../recording/StopRecordingDialog'
 import type { WindowIntent } from '../../platform/electron-api'
-import { savedCollapsed, settingsStore, useCollapsedSections, useFirstDayOfWeek, useNotesInCentre, useSavedInspectorWidth } from '../../platform/settings'
+import { savedCollapsed, settingsStore, useCollapsedSections, useFirstDayOfWeek, useNotesInCentre, useSavedInspectorWidth, useSavedSidebarWidth } from '../../platform/settings'
 import { MOVE_DURATION } from '../../styles/motion'
 import { useWindowIntent } from '../../platform/window-intent'
 import { pickRecording, useRecentRecordings } from '../Home/last-opened'
@@ -41,7 +41,7 @@ import { restoreTranscriptPlace, transcriptPlace } from './swap-place'
 import { useNotesSaver } from './useNotesSaver'
 import { EditorPlayer, useTranscriptPlayback } from './EditorPlayer'
 import { InspectorPanel } from './InspectorPanel'
-import { INITIAL_PANELS, shownInspectorWidth, togglePanel, visiblePanels, type Panel } from './panels'
+import { INITIAL_PANELS, shownInspectorWidth, shownSidebarWidth, togglePanel, visiblePanels, type Panel } from './panels'
 import { goneFromList, groupRecordings, leftList, placeJobs, stackSpeakers } from './recordings'
 import { useEscapeClose } from './escape-close'
 import { useIdentifySpeakersOf } from './identify-speakers'
@@ -285,17 +285,30 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
   const panelsArea = useRef<HTMLDivElement>(null)
   const stopMoving = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(stopMoving.current), [])
+  const savedSidebarWidth = useSavedSidebarWidth()
   const savedInspectorWidth = useSavedInspectorWidth()
-  const inspectorWidth = shownInspectorWidth(savedInspectorWidth, width, visible.sidebar)
+  // The right panel gives way first: the sidebar's width leaves it the rest.
+  const sidebarWidth = shownSidebarWidth(savedSidebarWidth, width, visible.inspector)
+  const inspectorWidth = shownInspectorWidth(savedInspectorWidth, width, visible.sidebar ? sidebarWidth : null)
   const draggedWidth = useRef(inspectorWidth)
 
   // On the element and not in state, as a move of a panel: the transcript does not render
   // for each pixel. The width is written once, when the mouse lets go.
-  const showInspectorWidth = (value: number) => panelsArea.current!.style.setProperty('--inspector-width', `${value}px`)
-  const resizeInspector = (travel: number) => {
-    draggedWidth.current = shownInspectorWidth(inspectorWidth - travel, width, visible.sidebar)
-    showInspectorWidth(draggedWidth.current)
+  const showWidths = (sidebar: number, inspector: number) => {
+    panelsArea.current!.style.setProperty('--sidebar-width', `${sidebar}px`)
+    panelsArea.current!.style.setProperty('--inspector-width', `${inspector}px`)
   }
+  const resizeInspector = (travel: number) => {
+    draggedWidth.current = shownInspectorWidth(inspectorWidth - travel, width, visible.sidebar ? sidebarWidth : null)
+    showWidths(sidebarWidth, draggedWidth.current)
+  }
+  // A wider sidebar takes the room of the centre, then of the right panel down to its
+  // smallest; the right panel's saved width stays and comes back as the sidebar narrows.
+  const resizeSidebar = (travel: number) => {
+    draggedWidth.current = shownSidebarWidth(sidebarWidth + travel, width, visible.inspector)
+    showWidths(draggedWidth.current, shownInspectorWidth(savedInspectorWidth, width, draggedWidth.current))
+  }
+  const stopResizing = () => showWidths(sidebarWidth, inspectorWidth)
 
   // A recording deleted elsewhere lets go: nothing of it stays on the screen or in the
   // cache, and the effect below opens another one. Any other one gone from the list
@@ -598,7 +611,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
       <div
         ref={panelsArea}
         className={cx(styles.panels, !visible.sidebar && styles.noSidebar, !visible.inspector && styles.noInspector)}
-        style={{ '--inspector-width': `${inspectorWidth}px` } as CSSProperties}
+        style={{ '--sidebar-width': `${sidebarWidth}px`, '--inspector-width': `${inspectorWidth}px` } as CSSProperties}
       >
         <aside aria-label="Recordings" inert={!visible.sidebar} className={cx(styles.slot, styles.sidebarSlot)}>
           <div className={styles.sidebar}>
@@ -646,13 +659,22 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
             )}
           </div>
         </section>
+        {visible.sidebar && (
+          <PanelResizer
+            className={styles.sidebarResizer}
+            label="Resize sidebar"
+            onResize={resizeSidebar}
+            onResizeEnd={() => { void settingsStore().patch({ sidebarWidth: draggedWidth.current }) }}
+            onResizeCancel={stopResizing}
+          />
+        )}
         {visible.inspector && (
           <PanelResizer
             className={styles.inspectorResizer}
             label="Resize inspector"
             onResize={resizeInspector}
             onResizeEnd={() => { void settingsStore().patch({ inspectorWidth: draggedWidth.current }) }}
-            onResizeCancel={() => showInspectorWidth(inspectorWidth)}
+            onResizeCancel={stopResizing}
           />
         )}
         <section aria-label="Player" className={cx(styles.panel, styles.player)}>{player ?? <EditorPlayer transcriptId={shownId} playback={playback} highlight={highlight} jobId={centreJobId} />}</section>

@@ -1585,3 +1585,71 @@ describe('folded sections of the sidebar', () => {
     expect(within(screen.getByRole('main', { name: 'Transcript' })).queryByText(/To make a new transcription/)).toBeNull()
   })
 })
+
+describe('the width of the side panels', () => {
+  const panels = () => screen.getByLabelText('Recordings').parentElement!
+  const widths = () => [panels().style.getPropertyValue('--sidebar-width'), panels().style.getPropertyValue('--inspector-width')]
+  const drag = (label: string, travel: number, end: 'up' | 'cancel' = 'up') => {
+    HTMLElement.prototype.setPointerCapture = vi.fn()
+    const gap = screen.getByRole('separator', { name: label })
+    fireEvent.pointerDown(gap, { pointerId: 1, button: 0, clientX: 500 })
+    fireEvent.pointerMove(gap, { pointerId: 1, clientX: 500 + travel })
+    if (end === 'up') fireEvent.pointerUp(gap, { pointerId: 1, clientX: 500 + travel })
+    else fireEvent.pointerCancel(gap, { pointerId: 1 })
+  }
+
+  test('the sidebar is dragged wider by its gap and the width is written when the mouse lets go', async () => {
+    atWidth(1600)
+    setup({ initialSelectedId: WEEKLY_SYNC_ID })
+    await screen.findByRole('region', { name: 'Earlier' })
+    expect(widths()).toEqual(['300px', '300px'])
+    drag('Resize sidebar', 120)
+    expect(widths()).toEqual(['420px', '300px'])
+    await waitFor(() => expect(settingsStore().current()?.sidebarWidth).toBe(420))
+    expect(settingsStore().current()?.inspectorWidth).toBeNull()
+  })
+
+  test('a cancelled drag puts the sidebar back and writes nothing', async () => {
+    atWidth(1600)
+    setup({ initialSelectedId: WEEKLY_SYNC_ID })
+    await screen.findByRole('region', { name: 'Earlier' })
+    drag('Resize sidebar', 120, 'cancel')
+    expect(widths()).toEqual(['300px', '300px'])
+    expect(settingsStore().current()?.sidebarWidth).toBeNull()
+  })
+
+  test('the sidebar opens at the saved width, and a narrower window takes room from the right panel first', async () => {
+    await settingsStore().patch({ sidebarWidth: 420, inspectorWidth: 500 })
+    const resize = atWidth(1600)
+    setup({ initialSelectedId: WEEKLY_SYNC_ID })
+    await screen.findByRole('region', { name: 'Earlier' })
+    expect(widths()).toEqual(['420px', '500px'])
+    resize(1232)
+    expect(widths()).toEqual(['420px', '300px'])
+    resize(1200)
+    expect(widths()).toEqual(['388px', '300px'])
+    resize(1600)
+    expect(widths()).toEqual(['420px', '500px'])
+  })
+
+  test('a sidebar dragged wider narrows the right panel shown but not the width saved for it', async () => {
+    await settingsStore().patch({ inspectorWidth: 500 })
+    atWidth(1400)
+    setup({ initialSelectedId: WEEKLY_SYNC_ID })
+    await screen.findByRole('region', { name: 'Earlier' })
+    expect(widths()).toEqual(['300px', '500px'])
+    drag('Resize sidebar', 200)
+    expect(widths()).toEqual(['500px', '388px'])
+    await waitFor(() => expect(settingsStore().current()?.sidebarWidth).toBe(500))
+    expect(settingsStore().current()?.inspectorWidth).toBe(500)
+  })
+
+  test('the gap of a hidden sidebar does not drag', async () => {
+    atWidth(1600)
+    setup({ initialSelectedId: WEEKLY_SYNC_ID })
+    await screen.findByRole('region', { name: 'Earlier' })
+    await userEvent.click(getTitlebarButton('Toggle sidebar'))
+    expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).toBeNull()
+    expect(screen.getByRole('separator', { name: 'Resize inspector' })).toBeTruthy()
+  })
+})

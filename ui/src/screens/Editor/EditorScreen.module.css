@@ -7,7 +7,8 @@
 }
 
 .panels {
-  --track-sidebar: calc(var(--size-panel-side) + var(--space-2));
+  --sidebar-width: var(--size-panel-side);
+  --track-sidebar: calc(var(--sidebar-width) + var(--space-2));
   --inspector-width: var(--size-panel-side);
   --track-inspector: calc(var(--inspector-width) + var(--space-2));
   flex: 1;
@@ -78,9 +79,19 @@
 
 .sidebar {
   flex: none;
-  width: var(--size-panel-side);
+  width: var(--sidebar-width);
   min-height: 0;
   margin-inline-end: var(--space-2);
+}
+
+/* Its width changes with the right panel's room, as the right panel's does. */
+.panels[data-moving] .sidebar {
+  transition: width var(--duration-move) var(--ease-standard), opacity var(--duration-move) var(--ease-standard);
+}
+
+.sidebarResizer {
+  grid-area: sidebar;
+  justify-self: end;
 }
 
 .center {
