@@ -29,9 +29,12 @@
   }
 }
 
+/* No wider than the box even when unclipped: a grid item with visible overflow is
+   otherwise as wide as its content, and a long line in it would push out of the panel. */
 .inner {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
