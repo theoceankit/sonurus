@@ -16,8 +16,15 @@ ROOT = Path(__file__).resolve().parent.parent
 
 ML_MODULES = ["torch", "torchaudio", "pyannote", "lightning", "whisperx", "transformers", "sklearn"]
 
+# huggingface_hub is no ML library: the API imports it for model downloads. CI
+# installs only requirements-test.txt, which leaves it out, so the child gets a
+# stand-in for it there. The ML libraries get none, as they must stay unloaded.
 SCRIPT = """
-import json, sys
+import importlib.util, json, sys
+from unittest.mock import MagicMock
+if importlib.util.find_spec("huggingface_hub") is None:
+    for name in ("huggingface_hub", "huggingface_hub.constants", "huggingface_hub.file_download"):
+        sys.modules[name] = MagicMock()
 from fastapi.testclient import TestClient
 from app.api.main import app
 with TestClient(app) as client:
