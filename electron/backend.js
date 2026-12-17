@@ -7,7 +7,7 @@ const { gpuBackendEnv, gpuSupported, markPackError, prepareGpuStart, runProbe } 
 const { reuseDecision, servesDataDir } = require('./backend-identity')
 const { databaseRefusal } = require('./database-refusal')
 const { backendOutput, log } = require('./log')
-const { QUIT_KILL_AFTER_MS, stopChild, uvicornArgs } = require('./backend-process')
+const { QUIT_KILL_AFTER_MS, responseError, stopChild, uvicornArgs } = require('./backend-process')
 
 let proc = null
 
@@ -55,7 +55,7 @@ function checkHealth() {
 
 // A request of the main process to the backend → the JSON body; body, if given, is
 // sent as JSON. Rejects when nothing answers, on an error status (the error carries
-// it as .status) or after timeoutMs.
+// it as .status, the backend's message as .detail) or after timeoutMs.
 function backendRequest(method, route, timeoutMs = 5000, body = undefined) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body), 'utf8')
@@ -66,7 +66,7 @@ function backendRequest(method, route, timeoutMs = 5000, body = undefined) {
       res.on('data', d => { text += d })
       res.on('end', () => {
         if (res.statusCode >= 400) {
-          return reject(Object.assign(new Error(`${method} ${route}: ${res.statusCode}`), { status: res.statusCode }))
+          return reject(responseError(method, route, res.statusCode, text))
         }
         try { resolve(text ? JSON.parse(text) : null) } catch (err) { reject(err) }
       })

@@ -1,5 +1,5 @@
 // The backend process as the app runs it, with no Electron in it (tested on its own):
-// the uvicorn arguments and how a child process is stopped.
+// the uvicorn arguments, how a child process is stopped and what an error answer gives.
 
 // The arguments live in backend-args.json so the Python tests start a real backend
 // exactly as the app does. --timeout-graceful-shutdown: uvicorn waits for open
@@ -25,4 +25,16 @@ function stopChild(child, { killAfterMs }) {
   })
 }
 
-module.exports = { QUIT_KILL_AFTER_MS, stopChild, uvicornArgs }
+// An answer with an error status as an Error: .status, and .detail, the backend's
+// message for the user when its body has one ({"detail": "…"}; a list of a validation
+// error is not one).
+function responseError(method, route, status, text) {
+  let detail = null
+  try {
+    const body = JSON.parse(text)
+    if (typeof body?.detail === 'string' && body.detail) detail = body.detail
+  } catch { /* not JSON */ }
+  return Object.assign(new Error(`${method} ${route}: ${status}`), { status, detail })
+}
+
+module.exports = { QUIT_KILL_AFTER_MS, responseError, stopChild, uvicornArgs }
