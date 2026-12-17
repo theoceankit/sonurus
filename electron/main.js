@@ -228,6 +228,7 @@ const DEFAULT_SETTINGS = {
   promptStartSelected: [],
   promptEnd: 'suggest',
   inspectorWidth: null,
+  sidebarWidth: null,
   notesInCentre: false,
   liveTranscription: false,
   liveTranscriptionModel: 'base',

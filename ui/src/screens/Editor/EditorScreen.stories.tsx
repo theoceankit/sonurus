@@ -7,6 +7,7 @@ import { EVENT_SCRIPTS, type EventScript } from '../../api/fixtures/event-script
 import type { FixtureClient } from '../../api/fixtures/fixture-client'
 import type { QueueJob } from '../../api/types'
 import { App } from '../../App'
+import { settingsStore } from '../../platform/settings'
 import { RecordingProvider } from '../../recording/RecordingProvider'
 import { EditorScreen } from './EditorScreen'
 import styles from './EditorScreen.stories.module.css'
@@ -30,6 +31,15 @@ export const Default: Story = {}
 export const WithSpeakersOpen: Story = { args: { initialSelectedId: WEEKLY_SYNC_ID, initialSpeakersOpen: true } }
 export const Minimum: Story = { decorators: size('minimum') }
 export const AtTheBoundary: Story = { decorators: size('boundary') }
+// The sidebar dragged wider by its gap. On the board the right panel keeps its own
+// width and the centre gives way.
+export const WiderSidebar: Story = {
+  args: { initialSelectedId: WEEKLY_SYNC_ID },
+  beforeEach: async () => {
+    await settingsStore().patch({ sidebarWidth: 380 })
+    return () => { void settingsStore().patch({ sidebarWidth: null }) }
+  },
+}
 export const Loading: Story = { parameters: { api: { scenario: 'loading' } } }
 export const Empty: Story = { parameters: { api: { scenario: 'empty' } } }
 export const Failed: Story = { parameters: { api: { scenario: 'error' } } }

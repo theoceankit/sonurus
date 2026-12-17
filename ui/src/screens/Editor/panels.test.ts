@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { parseTokens } from '../../styles/tokens'
 import css from '../../styles/tokens.css?raw'
 import screenCss from './EditorScreen.module.css?raw'
-import { BOTH_PANELS_MIN_WIDTH, CENTER_MIN_WIDTH, INITIAL_PANELS, INSPECTOR_MIN_WIDTH, inspectorMaxWidth, shownInspectorWidth, togglePanel, visiblePanels } from './panels'
+import { BOTH_PANELS_MIN_WIDTH, CENTER_MIN_WIDTH, INITIAL_PANELS, INSPECTOR_MIN_WIDTH, inspectorMaxWidth, shownInspectorWidth, shownSidebarWidth, SIDEBAR_MIN_WIDTH, sidebarMaxWidth, togglePanel, visiblePanels } from './panels'
 
 const WIDE = 1200
 const NARROW = 900
@@ -67,34 +67,34 @@ test('reopening on a wide window still gives way to the sidebar when it narrows'
 })
 
 test('the right panel can grow until the centre is at its smallest', () => {
-  expect(inspectorMaxWidth(1600, true)).toBe(1600 - 24 - 308 - CENTER_MIN_WIDTH)
-  expect(inspectorMaxWidth(1600, false)).toBe(1600 - 24 - CENTER_MIN_WIDTH)
+  expect(inspectorMaxWidth(1600, 300)).toBe(1600 - 24 - 308 - CENTER_MIN_WIDTH)
+  expect(inspectorMaxWidth(1600, null)).toBe(1600 - 24 - CENTER_MIN_WIDTH)
 })
 
 test('at the boundary of two panels the right panel has only its smallest width', () => {
-  expect(inspectorMaxWidth(BOTH_PANELS_MIN_WIDTH, true)).toBe(INSPECTOR_MIN_WIDTH)
-  expect(shownInspectorWidth(700, BOTH_PANELS_MIN_WIDTH, true)).toBe(INSPECTOR_MIN_WIDTH)
+  expect(inspectorMaxWidth(BOTH_PANELS_MIN_WIDTH, 300)).toBe(INSPECTOR_MIN_WIDTH)
+  expect(shownInspectorWidth(700, BOTH_PANELS_MIN_WIDTH, 300)).toBe(INSPECTOR_MIN_WIDTH)
 })
 
 test('the right panel is never narrower than its smallest width', () => {
-  expect(shownInspectorWidth(100, 1600, true)).toBe(INSPECTOR_MIN_WIDTH)
-  expect(inspectorMaxWidth(700, false)).toBe(INSPECTOR_MIN_WIDTH)
+  expect(shownInspectorWidth(100, 1600, 300)).toBe(INSPECTOR_MIN_WIDTH)
+  expect(inspectorMaxWidth(700, null)).toBe(INSPECTOR_MIN_WIDTH)
 })
 
 test('with nothing usable saved the right panel has its smallest width', () => {
-  expect(shownInspectorWidth(null, 1600, true)).toBe(INSPECTOR_MIN_WIDTH)
-  expect(shownInspectorWidth(Number.NaN, 1600, true)).toBe(INSPECTOR_MIN_WIDTH)
-  expect(shownInspectorWidth('wide' as unknown as number, 1600, true)).toBe(INSPECTOR_MIN_WIDTH)
+  expect(shownInspectorWidth(null, 1600, 300)).toBe(INSPECTOR_MIN_WIDTH)
+  expect(shownInspectorWidth(Number.NaN, 1600, 300)).toBe(INSPECTOR_MIN_WIDTH)
+  expect(shownInspectorWidth('wide' as unknown as number, 1600, 300)).toBe(INSPECTOR_MIN_WIDTH)
 })
 
 test('a narrower window shrinks the shown width and the saved one comes back', () => {
-  expect(shownInspectorWidth(500, 1600, true)).toBe(500)
-  expect(shownInspectorWidth(500, 1200, true)).toBe(388)
-  expect(shownInspectorWidth(500, 1600, true)).toBe(500)
+  expect(shownInspectorWidth(500, 1600, 300)).toBe(500)
+  expect(shownInspectorWidth(500, 1200, 300)).toBe(388)
+  expect(shownInspectorWidth(500, 1600, 300)).toBe(500)
 })
 
 test('a window not measured yet shows the saved width', () => {
-  expect(shownInspectorWidth(500, Infinity, true)).toBe(500)
+  expect(shownInspectorWidth(500, Infinity, 300)).toBe(500)
 })
 
 // Opening or closing the sidebar can change the width the right panel may have: the
@@ -102,5 +102,58 @@ test('a window not measured yet shows the saved width', () => {
 test('the width of the right panel moves with its column', () => {
   const column = screenCss.match(/\.panels\[data-moving\] \{\s*transition: grid-template-columns ([^;]+);/)![1]
   const panel = screenCss.match(/\.panels\[data-moving\] \.inspector \{([^}]*)\}/)?.[1]
+  expect(panel).toContain(`width ${column}`)
+})
+
+test('a wider sidebar leaves the right panel less room', () => {
+  expect(inspectorMaxWidth(1600, 400)).toBe(1600 - 24 - 408 - CENTER_MIN_WIDTH)
+  expect(shownInspectorWidth(500, 1300, 400)).toBe(1300 - 24 - 408 - CENTER_MIN_WIDTH)
+})
+
+test('the sidebar can grow until the centre is at its smallest, with the right panel at its own', () => {
+  expect(sidebarMaxWidth(1600, true)).toBe(1600 - 24 - 308 - CENTER_MIN_WIDTH)
+  expect(sidebarMaxWidth(1600, false)).toBe(1600 - 24 - CENTER_MIN_WIDTH)
+})
+
+test('at the boundary of two panels the sidebar has only its smallest width', () => {
+  expect(SIDEBAR_MIN_WIDTH).toBe(300)
+  expect(sidebarMaxWidth(BOTH_PANELS_MIN_WIDTH, true)).toBe(SIDEBAR_MIN_WIDTH)
+  expect(shownSidebarWidth(700, BOTH_PANELS_MIN_WIDTH, true)).toBe(SIDEBAR_MIN_WIDTH)
+})
+
+test('the sidebar is never narrower than its smallest width', () => {
+  expect(shownSidebarWidth(100, 1600, true)).toBe(SIDEBAR_MIN_WIDTH)
+  expect(sidebarMaxWidth(700, false)).toBe(SIDEBAR_MIN_WIDTH)
+})
+
+test('with nothing usable saved the sidebar has its smallest width', () => {
+  expect(shownSidebarWidth(null, 1600, true)).toBe(SIDEBAR_MIN_WIDTH)
+  expect(shownSidebarWidth(Number.NaN, 1600, true)).toBe(SIDEBAR_MIN_WIDTH)
+  expect(shownSidebarWidth('wide' as unknown as number, 1600, true)).toBe(SIDEBAR_MIN_WIDTH)
+})
+
+test('a narrower window shrinks the sidebar shown and the saved width comes back', () => {
+  expect(shownSidebarWidth(420.4, 1600, true)).toBe(420)
+  expect(shownSidebarWidth(420, 1200, true)).toBe(388)
+  expect(shownSidebarWidth(420, 1600, true)).toBe(420)
+  expect(shownSidebarWidth(420, Infinity, true)).toBe(420)
+})
+
+// The right panel gives way first: down to its smallest width, and only then the sidebar.
+test('as the window narrows the right panel gives way before the sidebar', () => {
+  const at = (width: number) => {
+    const sidebar = shownSidebarWidth(420, width, true)
+    return [sidebar, shownInspectorWidth(500, width, sidebar)]
+  }
+  expect(at(1600)).toEqual([420, 500])
+  expect(at(1400)).toEqual([420, 1400 - 24 - 428 - CENTER_MIN_WIDTH])
+  expect(at(1232)).toEqual([420, 300])
+  expect(at(1200)).toEqual([388, 300])
+  expect(at(BOTH_PANELS_MIN_WIDTH)).toEqual([300, 300])
+})
+
+test('the width of the sidebar moves with its column', () => {
+  const column = screenCss.match(/\.panels\[data-moving\] \{\s*transition: grid-template-columns ([^;]+);/)![1]
+  const panel = screenCss.match(/\.panels\[data-moving\] \.sidebar \{([^}]*)\}/)?.[1]
   expect(panel).toContain(`width ${column}`)
 })

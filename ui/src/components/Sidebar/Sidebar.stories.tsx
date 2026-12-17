@@ -43,6 +43,18 @@ export const Scrolled: Story = { args: { sections: [PINNED, WEEK, earlier(30)], 
 export const LongTitles: Story = {
   args: { sections: [{ title: 'This week', rows: [recording(1, 'A title long enough that it has to be cut at the end of the row', true)] }] },
 }
+// In sections that fold, as in the app: the titles are cut and the speakers stay in the panel.
+export const LongTitlesFolding: Story = {
+  args: {
+    sections: [
+      { title: 'Pinned', rows: [recording(1, '03 Final Meeting White Voices of the quarterly planning', false, true)] },
+      { title: 'This week', rows: [recording(2, 'A title long enough that it has to be cut at the end of the row', true), recording(3, 'Call with Mark')] },
+    ],
+    currentId: 1,
+    collapsed: [],
+    onCollapsedChange: () => {},
+  },
+}
 export const Loading: Story = { args: { state: 'loading' } }
 export const Empty: Story = { args: { sections: [] } }
 export const Failed: Story = { args: { state: 'error' } }
