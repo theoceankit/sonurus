@@ -10,7 +10,7 @@ const { showModelsFolder } = require('./models-folder')
 const { openLink, openThirdPartyComponents } = require('./links')
 const { openPrivacySettings, privacySettingsUrl } = require('./privacy-settings')
 const { askWindowToFinish } = require('./window-closing')
-const { closeAction, confirmQuit, rememberTrayHint, trayAvailable, trayHintShown, trayIcon, trayMenu, trayRecordingState } = require('./tray')
+const { changeTraySource, closeAction, confirmQuit, rememberTrayHint, sameTrayState, trayAvailable, trayHintShown, trayIcon, trayMenu, trayState } = require('./tray')
 const { watchTaskbarTheme, WM_SETTINGCHANGE } = require('./taskbar-theme')
 const { watchBackendEvents } = require('./backend-events')
 const { appUserModelId, micApps, notificationsOn, promptFor, rememberMicApp, stopOutcome, stopTimedOut } = require('./recording-prompts')
@@ -107,7 +107,7 @@ const startup = createStartup({
     backendEvents = watchBackendEvents({ url: 'ws://127.0.0.1:8000/ws/queue',
       onEvent: onBackendEvent,
       onSnapshot: onQueueSnapshot,
-      onDisconnect: () => setTrayRecording('unknown'),
+      onDisconnect: () => setTrayState(trayState(null, { connected: false })),
     })
     if (await hasTray) createTray()
     void calendars.start()
@@ -443,7 +443,7 @@ function onBackendEvent(event) {
 
 function onQueueSnapshot(event) {
   onAutoStopOutcome(event)
-  setTrayRecording(trayRecordingState(event.recording))
+  setTrayState(trayState(event.recording))
 }
 
 // Stop answers before the recording is saved: the notice waits for how it ended.
@@ -545,24 +545,30 @@ function createTray() {
   tray.on('click', showWindow)
 }
 
-// The state of the recording item (electron/tray.js). Kept here, as the first snapshot
-// may come before the tray exists.
-let trayRecording = 'unknown'
+// The state of the recording item and the sources (electron/tray.js). Kept here, as
+// the first snapshot may come before the tray exists.
+let trayShown = trayState(null, { connected: false })
 
 // Only on a change: a menu set again while it is open may close on some systems.
-function setTrayRecording(state) {
-  if (state === trayRecording) return
-  trayRecording = state
+function setTrayState(state) {
+  if (sameTrayState(state, trayShown)) return
+  trayShown = state
   if (tray) buildTrayMenu()
 }
 
 function buildTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate(trayMenu({
-    recording: trayRecording,
+    ...trayShown,
     open: showWindow,
     quit: () => void requestQuit(),
     newRecording: () => openWithIntent({ dialog: 'new-recording', app: null }),
     stopRecording: () => openWithIntent({ dialog: 'stop-recording' }),
+    setSource: (kind, on) => void changeTraySource(kind, on, {
+      // As long as a start from the window may wait: the system may ask for the microphone.
+      request: (method, route, body) => backendRequest(method, route, 60000, body),
+      notifyError: notice => { if (notificationsOn(savedSettings())) notify(notice, () => showWindow()) },
+      log,
+    }),
   })))
 }
 

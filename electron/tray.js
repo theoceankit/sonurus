@@ -52,14 +52,68 @@ function trayRecordingState(recording) {
   return Object.hasOwn(RECORDING_ITEMS, recording.phase) ? recording.phase : 'unknown'
 }
 
-function trayMenu({ open, quit, recording = 'unknown', ...commands }) {
+const SOURCE_PHASES = new Set(['starting', 'live', 'stopping'])
+
+// What the menu shows of a queue snapshot's recording: the recording item and, while
+// there is a recording the menu knows, its sources. Not connected to the backend (lost,
+// or before the first snapshot): the item off, no sources. The menu is built again
+// only when this changes (sameTrayState).
+function trayState(recording, { connected = true } = {}) {
+  if (!connected) return { recording: 'unknown', sources: null }
+  const state = trayRecordingState(recording)
+  if (!recording || !SOURCE_PHASES.has(state)) return { recording: state, sources: null }
+  const source = kind => ({ on: recording[kind]?.on === true, available: recording[kind]?.available !== false })
+  return { recording: state, sources: { mic: source('mic'), system: source('system') } }
+}
+
+const sameTrayState = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+const SOURCE_NAMES = { mic: 'microphone', system: 'system audio' }
+
+// A source of the recording mutes or unmutes as its button in the title bar does, one
+// the recording was not started with too; only while live, as the backend changes a
+// source only then. One this computer cannot record says so, dim.
+function sourceItem(kind, { on, available }, live, setSource) {
+  const name = SOURCE_NAMES[kind]
+  if (!available) return { label: `${name[0].toUpperCase()}${name.slice(1)} not available`, enabled: false }
+  return {
+    label: `${on ? 'Mute' : 'Unmute'} ${name}`,
+    enabled: live,
+    click: () => { if (live) setSource(kind, !on) },
+  }
+}
+
+function trayMenu({ open, quit, recording = 'unknown', sources = null, setSource = () => {}, ...commands }) {
   const { label, enabled, command } = RECORDING_ITEMS[recording]
+  const live = recording === 'live'
   return [
     { label: 'Open Sonorus', click: () => open() },
     { label, enabled, click: () => { if (command) commands[command]() } },
+    ...(sources ? [
+      { type: 'separator' },
+      sourceItem('mic', sources.mic, live, setSource),
+      sourceItem('system', sources.system, live, setSource),
+    ] : []),
     { type: 'separator' },
     { label: 'Quit Sonorus', click: () => quit() },
   ]
+}
+
+// A click on a source's item: PATCH /audio/recording/sources/{kind} from the main
+// process, with or without a window. The snapshot that follows changes the menu. A
+// recording that stopped meanwhile (409) is no error: the next snapshot drops the
+// items. Any other failure is logged, and told by notifyError({title, body}), as no
+// window heard of the request to show a toast.
+async function changeTraySource(kind, on, { request, notifyError, log }) {
+  try {
+    await request('PATCH', `/audio/recording/sources/${kind}`, { on })
+  } catch (err) {
+    if (err?.status === 409) return
+    const title = `Could not ${on ? 'turn on' : 'change'} the ${SOURCE_NAMES[kind]}`
+    const body = err?.detail || (err?.status ? 'The backend refused the change.' : 'The backend did not answer.')
+    log(`[tray] ${title}: ${err?.detail || err?.message || err}`)
+    notifyError({ title, body })
+  }
 }
 
 // The file of the tray icon in electron/assets, the same quill everywhere. macOS: a
@@ -124,4 +178,4 @@ const trayHintShown = statePath => readAppState(statePath).trayHintShown === tru
 
 const rememberTrayHint = statePath => updateAppState(statePath, state => ({ ...state, trayHintShown: true }))
 
-module.exports = { closeAction, quitQuestion, trayMenu, trayRecordingState, trayIcon, trayAvailable, confirmQuit, trayHintShown, rememberTrayHint }
+module.exports = { closeAction, quitQuestion, trayMenu, trayRecordingState, trayState, sameTrayState, changeTraySource, trayIcon, trayAvailable, confirmQuit, trayHintShown, rememberTrayHint }
