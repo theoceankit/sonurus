@@ -53,7 +53,7 @@ unassigned ? UNASSIGNED : speaker_resolved ?? speaker_raw
 
 `unassigned` (set when the segment's speaker is deleted) wins over every speaker field: such a segment has no speaker until the user assigns one, and it never falls back to the unstable `speaker_raw`. `UNASSIGNED` is a pseudo-id — never stored in `segments.speaker_id` and never a speaker in memory.
 
-A user's correction rewrites `segments.speaker_id`, which loads as `speaker_resolved`. No automatic step writes a segment's speaker after the job that made the transcript: matching runs once, before the save.
+A user's correction rewrites `segments.speaker_id`, which loads as `speaker_resolved`, and sets `segments.speaker_edited`; a correction of the text keeps the job's text in `segments.text_auto` ([Data Models → Corrections by hand](../data-models.md#corrections-by-hand)). No automatic step writes a segment's speaker after the job that made the transcript: matching runs once, before the save. Only a new version of the recording (transcribed again) replaces corrected segments, as the user asked.
 
 **Why:** The speaker the user chose is the explicit user decision. An automatic result written over it would silently undo user corrections.
 

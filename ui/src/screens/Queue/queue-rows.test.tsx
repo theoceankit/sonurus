@@ -18,7 +18,7 @@ const job = (id: string, changes: Partial<QueueJob> = {}): QueueJob => ({
   ...QUEUE_JOB, id, title: `Job ${id}`, audio_path: `/data/recordings/sonorus-import-${id}.wav`, whisper_model: 'small', ...changes,
 })
 const recording = (id: number, title: string, created_at = '2026-10-05T09:00:00'): TranscriptListItem => ({
-  id, title, created_at, speakers: [], status: 'done', opened: true, has_note: false, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
+  id, title, created_at, speakers: [], status: 'done', opened: true, has_note: false, edited_segments: 0, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
 })
 const QUEUE = queueSnapshot({
   running_job_id: 'a',

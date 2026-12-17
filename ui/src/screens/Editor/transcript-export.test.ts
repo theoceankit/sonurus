@@ -4,7 +4,7 @@ import { buildTurns, transcriptText } from './transcript'
 import { exportContent, headingsBelowNotes, type ExportOptions, type ExportSource } from './transcript-export'
 
 const segment = (start: number, text: string, change: Partial<Segment> = {}): Segment => ({
-  start, end: start + 2, text, speaker_raw: 'SPEAKER_00', speaker_resolved: null, unassigned: false, ...change,
+  start, end: start + 2, text, speaker_raw: 'SPEAKER_00', speaker_resolved: null, unassigned: false, speaker_edited: false, text_edited: false, ...change,
 })
 const speakers = [
   { id: 'anna', name: 'Anna', handle: 'anna.p', color_index: 0 },

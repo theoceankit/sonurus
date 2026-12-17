@@ -48,6 +48,8 @@ export function longSegments(): Segment[] {
       speaker_raw: `SPEAKER_0${speaker}`,
       speaker_resolved: speakers[speaker],
       unassigned: false,
+      speaker_edited: false,
+      text_edited: false,
     })
     time = Math.round((end + (random() < 0.1 ? random() * 2 : 0)) * 100) / 100
   }
@@ -61,6 +63,7 @@ export const LONG_RECORDING_ITEM: TranscriptListItem = {
   status: 'done',
   opened: true,
   has_note: false,
+  edited_segments: 0,
   diarized: true,
   has_speech: true,
   language: 'en',

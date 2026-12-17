@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from collections.abc import Collection
 from datetime import datetime, date, timedelta
 
 from app.models.transcript import Transcript
@@ -9,7 +10,7 @@ from app.db import search_index
 from app.db.migrations import ensure_schema
 from app.db.serializers import serialize_embedding, deserialize_embedding
 from app.services.app_events import AppEvents, app_events
-from app.services import highlight_ranges
+from app.services import edited_text, highlight_ranges
 from app.services.highlight_ranges import Span
 
 log = get_logger("DB")
@@ -146,7 +147,7 @@ class TranscriptStorageService:
         return db_id
 
     def replace(self, db_id: int, transcript: Transcript, job_id: str | None = None,
-                keep_highlights: bool = False) -> bool:
+                same_text: bool = False) -> bool:
         """Put a new version of a finished transcript in place of its segments:
         transcribed again, or with its speakers identified. Its segments and
         speaker matches are replaced, its language and whether it was diarized
@@ -157,24 +158,32 @@ class TranscriptStorageService:
         transaction, as with save(). False, writing nothing but that, when the
         transcript is gone.
 
-        Highlights are deleted, or with keep_highlights (speakers identified:
-        the same text, cut where the speaker changes) carried over word by
-        word to the new segments."""
+        The new segments are unedited, and highlights are deleted. With
+        same_text (speakers identified: the same text, cut where the speaker
+        changes) highlights are carried over word by word to the new segments,
+        and so is the job's text of an edited segment (text_auto), cut with it.
+        The speakers are new either way: none of them was set by the user."""
         with self._connect() as conn:
             exists = conn.execute("SELECT 1 FROM transcriptions WHERE id = ?", (db_id,)).fetchone()
             if exists:
                 old = _Layout.read(conn, db_id)
-                spans = self._read_spans(conn, db_id, old) if keep_highlights else []
+                spans = self._read_spans(conn, db_id, old) if same_text else []
+                autos = dict(conn.execute(
+                    "SELECT id, text_auto FROM segments WHERE transcription_id = ? AND text_auto IS NOT NULL",
+                    (db_id,))) if same_text else {}
                 conn.execute("DELETE FROM highlights WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM segments WHERE transcription_id = ?", (db_id,))
                 conn.execute("DELETE FROM speaker_matches WHERE transcription_id = ?", (db_id,))
                 conn.execute("UPDATE transcriptions SET language = ?, diarized = ? WHERE id = ?",
                              (transcript.language, int(transcript.diarized), db_id))
                 self._insert_segments(conn, db_id, transcript)
-                if spans:
+                if spans or autos:
                     new = _Layout.read(conn, db_id)
                     mapping = highlight_ranges.word_mapping(old.words(), new.words())
-                    self._write_spans(conn, db_id, new, highlight_ranges.remap(spans, mapping))
+                    if spans:
+                        self._write_spans(conn, db_id, new, highlight_ranges.remap(spans, mapping))
+                    if autos:
+                        self._carry_text_auto(conn, old, new, mapping, autos)
             if job_id is not None:
                 conn.execute("DELETE FROM transcription_jobs WHERE id = ?", (job_id,))
         if not exists:
@@ -183,6 +192,31 @@ class TranscriptStorageService:
         log.info(f"REPLACE segments of transcription {db_id}: {len(transcript.segments)} rows")
         transcript.db_id = db_id
         return True
+
+    @staticmethod
+    def _carry_text_auto(conn, old: "_Layout", new: "_Layout", mapping: list[int | None], autos: dict) -> None:
+        """The job's text of each edited old segment (autos: old id → text_auto)
+        onto the new segments its words went to (mapping: old word → new word),
+        cut where they begin. A new segment belongs to the old one its first
+        matched word came from; a piece that reads as the job wrote it is unedited."""
+        source = {}  # new word → (old segment id, word in it)
+        for seg_id, _, found in old.segments:
+            first = old.offset[seg_id]
+            for k in range(len(found)):
+                if mapping[first + k] is not None:
+                    source[mapping[first + k]] = (seg_id, k)
+        pieces: dict[int, list[tuple[int, int, str]]] = {}  # old id → [(new id, first word in old, text)]
+        for seg_id, _, found in new.segments:
+            first = new.offset[seg_id]
+            hit = next((source[first + k] for k in range(len(found)) if first + k in source), None)
+            if hit is not None and hit[0] in autos:
+                pieces.setdefault(hit[0], []).append((seg_id, hit[1], " ".join(found)))
+        for old_id, parts in pieces.items():
+            words = next(found for seg_id, _, found in old.segments if seg_id == old_id)
+            texts = edited_text.cut(autos[old_id], words, [0] + [k for _, k, _ in parts[1:]])
+            conn.executemany("UPDATE segments SET text_auto = ? WHERE id = ?", [
+                (text, seg_id) for (seg_id, _, current), text in zip(parts, texts)
+                if not edited_text.same_words(text, current)])
 
     @staticmethod
     def _insert_segments(conn, db_id: int, transcript: Transcript) -> None:
@@ -206,15 +240,21 @@ class TranscriptStorageService:
             [(db_id, spk_id, float(score)) for spk_id, score in transcript.match_scores.items()],
         )
 
-    def set_segments_speaker(self, db_id: int, ranges: list[tuple[float, float]], speaker_id: str) -> None:
+    def set_segments_speaker(self, db_id: int, ranges: list[tuple[float, float]], speaker_id: str,
+                             edited: bool | Collection[float] = True) -> None:
         """Give segments, identified by their time ranges, one speaker in one transaction.
-        speaker_id may be UNASSIGNED, which is a flag and never a stored id."""
+        speaker_id may be UNASSIGNED, which is a flag and never a stored id.
+
+        edited: whether the user set the speaker (speaker_edited), for all the
+        segments, or only for those starting at the given times: an undo puts
+        back the marks the segments had."""
         stored_id, unassigned = (None, 1) if speaker_id == UNASSIGNED else (speaker_id, 0)
+        marked = (lambda start: edited) if isinstance(edited, bool) else (lambda start: start in edited)
         with self._connect() as conn:
             conn.executemany(
-                "UPDATE segments SET speaker_id = ?, unassigned = ? "
+                "UPDATE segments SET speaker_id = ?, unassigned = ?, speaker_edited = ? "
                 "WHERE transcription_id = ? AND start = ? AND end = ?",
-                [(stored_id, unassigned, db_id, start, end) for start, end in ranges],
+                [(stored_id, unassigned, int(marked(start)), db_id, start, end) for start, end in ranges],
             )
         log.info(f"UPDATE segments speaker_id={speaker_id} for {len(ranges)} segments of transcription={db_id}")
 
@@ -285,12 +325,17 @@ class TranscriptStorageService:
 
     def update_segment_text(self, db_id: int, start: float, end: float, new_text: str) -> None:
         """Highlights keep the words of the segment left as they were; changed
-        and deleted words lose theirs."""
+        and deleted words lose theirs.
+
+        The text the job wrote stays in text_auto at the first change, and
+        goes once the text is the job's again."""
         with self._connect() as conn:
             old = _Layout.read(conn, db_id)
             spans = self._read_spans(conn, db_id, old)
             conn.execute(
-                "UPDATE segments SET text = ? WHERE transcription_id = ? AND start = ? AND end = ?",
+                "UPDATE segments SET text_auto = CASE WHEN COALESCE(text_auto, text) = ?1 THEN NULL "
+                "ELSE COALESCE(text_auto, text) END, text = ?1 "
+                "WHERE transcription_id = ?2 AND start = ?3 AND end = ?4",
                 (new_text, db_id, start, end)
             )
             if spans:
@@ -694,7 +739,8 @@ class TranscriptStorageService:
 
             emb_col = "embedding" if with_embeddings else "NULL"
             seg_rows = conn.execute(
-                f"""SELECT start, end, text, speaker_raw, speaker_id, {emb_col}, unassigned
+                f"""SELECT start, end, text, speaker_raw, speaker_id, {emb_col}, unassigned,
+                          speaker_edited, text_auto
                    FROM segments
                    WHERE transcription_id = ?
                    ORDER BY start""",
@@ -709,6 +755,8 @@ class TranscriptStorageService:
                 speaker_resolved=r[4],
                 embedding=deserialize_embedding(r[5]),
                 unassigned=bool(r[6]),
+                speaker_edited=bool(r[7]),
+                text_auto=r[8],
             )
             for r in seg_rows
         ]
@@ -762,6 +810,7 @@ class TranscriptStorageService:
                           MAX(s.end)                         AS duration_sec,
                           GROUP_CONCAT(DISTINCT s.speaker_id) AS speaker_ids,
                           EXISTS (SELECT 1 FROM notes n WHERE n.transcription_id = t.id) AS has_note,
+                          COUNT(CASE WHEN s.speaker_edited OR s.text_auto IS NOT NULL THEN 1 END) AS edited_segments,
                           (SELECT e.title FROM recording_events e WHERE e.transcription_id = t.id) AS event_title
                    FROM transcriptions t
                    LEFT JOIN segments s ON s.transcription_id = t.id
@@ -776,7 +825,8 @@ class TranscriptStorageService:
         records = []
         for r in rows:
             (db_id, audio_file, title_db, created_at_str, status, opened, diarized, language, started_at,
-             ended_at, pin_position, has_speech, duration_sec, speaker_ids_str, has_note, event_title) = r
+             ended_at, pin_position, has_speech, duration_sec, speaker_ids_str, has_note, edited_segments,
+             event_title) = r
 
             created = date.fromisoformat(created_at_str[:10]) if created_at_str else today
             if created == today:
@@ -803,6 +853,7 @@ class TranscriptStorageService:
                 "opened":     bool(opened),
                 "pinned":     pin_position,
                 "has_note":   bool(has_note),
+                "edited_segments": edited_segments,
                 "event_title": event_title,
                 "diarized":   bool(diarized),
                 "has_speech": bool(has_speech),

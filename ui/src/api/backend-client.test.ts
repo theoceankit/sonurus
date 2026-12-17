@@ -53,7 +53,7 @@ describe('speaker emails', () => {
   test('Undo takes the email back', async () => {
     const { client, sent } = setup(() => new Response(null, { status: 204 }))
     await client.undoSpeakerAssignment({ transcriptId: 7, segmentStarts: [0], speakerId: 'a', addedEmail: 'b@example.com' })
-    expect(sent[0].body).toEqual({ segment_starts: [0], speaker_id: 'a', added_email: 'b@example.com' })
+    expect(sent[0].body).toEqual({ segment_starts: [0], speaker_id: 'a', added_email: 'b@example.com', edited_segment_starts: [] })
   })
 
   test('a refused email carries its code', async () => {
@@ -119,14 +119,20 @@ describe('undoSpeakerAssignment', () => {
     expect(sent).toEqual([{
       url: 'http://localhost:8000/transcripts/7/speaker-assignments/undo',
       method: 'POST',
-      body: { segment_starts: [0, 1.5], speaker_id: 'a' },
+      body: { segment_starts: [0, 1.5], speaker_id: 'a', edited_segment_starts: [] },
     }])
   })
 
   test('names the speaker the assignment created', async () => {
     const { client, sent } = setup(() => new Response(null, { status: 204 }))
     await client.undoSpeakerAssignment({ transcriptId: 7, segmentStarts: [0], speakerId: 'a', createdSpeakerId: 'n' })
-    expect(sent[0].body).toEqual({ segment_starts: [0], speaker_id: 'a', created_speaker_id: 'n' })
+    expect(sent[0].body).toEqual({ segment_starts: [0], speaker_id: 'a', created_speaker_id: 'n', edited_segment_starts: [] })
+  })
+
+  test('sends which segments had their speaker set by hand before', async () => {
+    const { client, sent } = setup(() => new Response(null, { status: 204 }))
+    await client.undoSpeakerAssignment({ transcriptId: 7, segmentStarts: [0, 1.5], speakerId: 'a', editedSegmentStarts: [1.5] })
+    expect(sent[0].body).toEqual({ segment_starts: [0, 1.5], speaker_id: 'a', edited_segment_starts: [1.5] })
   })
 })
 

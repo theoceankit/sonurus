@@ -22,6 +22,8 @@ function allHandsSegments(): Segment[] {
         speaker_raw: `SPEAKER_${String(i).padStart(2, '0')}`,
         speaker_resolved: speaker,
         unassigned: false,
+        speaker_edited: false,
+        text_edited: false,
       })
       start = end
     })
@@ -36,6 +38,7 @@ export const ALL_HANDS_ITEM: TranscriptListItem = {
   status: 'done',
   opened: true,
   has_note: false,
+  edited_segments: 0,
   diarized: true,
   has_speech: true,
   language: 'en',

@@ -26,7 +26,7 @@ from app.logger import get_logger
 
 log = get_logger("DB")
 
-LATEST = 10
+LATEST = 11
 
 # Made once, before a database of an earlier release is first brought up to
 # the chain; never overwritten.
@@ -519,6 +519,19 @@ def _step_10(conn) -> None:
         conn.execute("ALTER TABLE transcriptions ADD COLUMN pin_position INTEGER")
 
 
+def _step_11(conn) -> None:
+    """What the user corrected by hand in a segment, apart from what a job
+    made: speaker_edited, the user set its speaker (to someone or to nobody);
+    text_auto, the text the job wrote before the user changed it, NULL while
+    the text is the job's own. A segment of a database before this step counts
+    as unedited: earlier corrections were not told apart."""
+    columns = _columns(conn, "segments")
+    if "speaker_edited" not in columns:
+        conn.execute("ALTER TABLE segments ADD COLUMN speaker_edited INTEGER NOT NULL DEFAULT 0")
+    if "text_auto" not in columns:
+        conn.execute("ALTER TABLE segments ADD COLUMN text_auto TEXT")
+
+
 def _drop_old_counters(conn) -> None:
     conn.execute("DROP TABLE _ts_schema_version")
     conn.execute("DELETE FROM _meta WHERE key IN ('schema_version', 'm001_uuid_speakers')")
@@ -535,4 +548,5 @@ STEPS = {
     8: _step_8,
     9: _step_9,
     10: _step_10,
+    11: _step_11,
 }

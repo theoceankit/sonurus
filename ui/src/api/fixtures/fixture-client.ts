@@ -352,11 +352,14 @@ export function createFixtureClient({
     const emailAdded = email !== null && !owner.emails.includes(email)
     if (emailAdded) owner.emails = [...owner.emails, email].sort()
     const from = new Set(changed.map(effectiveSpeaker))
+    const editedSegmentStarts = changed.filter(segment => segment.speaker_edited).map(segment => segment.start)
     // The backend keeps one speaker per segment: a correction is in speaker_resolved.
     for (const segment of changed) {
       segment.speaker_resolved = speakerId
       segment.unassigned = false
+      segment.speaker_edited = true
     }
+    countEdits(transcriptId)
     const left = new Set(transcript(transcriptId).segments.map(effectiveSpeaker))
     const candidates = data.candidates[transcriptId] ?? {}
     // A speaker with no segments left has nothing to review.
@@ -367,10 +370,18 @@ export function createFixtureClient({
     }
     const item = listItem(transcriptId)
     if (item) item.speakers = [...left]
-    return { speakerId, emailAdded }
+    return { speakerId, emailAdded, editedSegmentStarts }
   }
 
-  const undo = ({ transcriptId, segmentStarts, speakerId, createdSpeakerId, addedEmail }: SpeakerUndo) => {
+  // The job's text of segments the user edited, by `${transcript id}:${start}`.
+  const jobTexts = new Map<string, string>()
+  // The list counts a recording's edited segments, as the backend does.
+  const countEdits = (transcriptId: number) => {
+    const item = listItem(transcriptId)
+    if (item) item.edited_segments = transcript(transcriptId).segments.filter(s => s.speaker_edited || s.text_edited).length
+  }
+
+  const undo = ({ transcriptId, segmentStarts, speakerId, createdSpeakerId, addedEmail, editedSegmentStarts = [] }: SpeakerUndo) => {
     const segments = transcript(transcriptId).segments.filter(segment => segmentStarts.includes(segment.start))
     // The address the assignment gave goes back, only from whoever got the segments.
     const holders = new Set(segments.map(effectiveSpeaker))
@@ -381,7 +392,9 @@ export function createFixtureClient({
     for (const segment of segments) {
       segment.unassigned = speakerId === UNASSIGNED
       segment.speaker_resolved = speakerId === UNASSIGNED ? null : speakerId
+      segment.speaker_edited = editedSegmentStarts.includes(segment.start)
     }
+    countEdits(transcriptId)
     const before = reviewed.get(transcriptId)?.[speakerId]
     if (before) (data.candidates[transcriptId] ??= {})[speakerId] = before
     const item = listItem(transcriptId)
@@ -419,7 +432,7 @@ export function createFixtureClient({
     if (!item) throw new ApiError(404, 'Transcript not found')
     return item.speakers.map((speakerId, i) => ({
       start: i * 6, end: i * 6 + 5, text: `Something said in "${item.title}".`,
-      speaker_raw: `SPEAKER_0${i}`, speaker_resolved: speakerId, unassigned: false,
+      speaker_raw: `SPEAKER_0${i}`, speaker_resolved: speakerId, unassigned: false, speaker_edited: false, text_edited: false,
     }))
   }
   const hasAudio = (id: number) => !noAudio && !GONE_AUDIO_IDS.includes(id)
@@ -854,12 +867,19 @@ export function createFixtureClient({
     },
     updateSegmentText: (id, start, text) => answer(() => {
       const found = segmentAt(id, start)
+      // The text the job wrote, kept from the first change, as the backend's text_auto.
+      const key = `${id}:${start}`
+      if (!jobTexts.has(key)) jobTexts.set(key, found.text)
+      found.text_edited = text !== jobTexts.get(key)
+      if (!found.text_edited) jobTexts.delete(key)
       dropWordsOf(id, start, () => { found.text = text })
+      countEdits(id)
     }),
     deleteSegment: (id, start) => answer(() => {
       const found = transcript(id)
       segmentAt(id, start)
       dropWordsOf(id, start, () => { found.segments = found.segments.filter(s => s.start !== start) })
+      countEdits(id)
     }),
     listHighlights: id => answer(() => highlightsOf(id)),
     addHighlight: (id, from, to) => answer(() => {

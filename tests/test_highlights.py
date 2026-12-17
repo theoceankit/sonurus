@@ -173,7 +173,7 @@ def test_with_speakers_identified_highlights_keep_their_words(storage, rec, tmp_
         _seg(1.0, "at ten. Bring the", BORIS),
         _seg(2.5, "budget for the spring."),
         _seg(4.0, "I will send the numbers.", BORIS),
-    ]), keep_highlights=True)
+    ]), same_text=True)
     [highlight] = storage.highlights(rec)
     assert highlight["id"] == kept and highlight["comment"] == "Plan"
     assert _pieces(highlight) == [(1.0, 0, 3)]
@@ -181,7 +181,7 @@ def test_with_speakers_identified_highlights_keep_their_words(storage, rec, tmp_
 
 def test_with_speakers_identified_changed_words_lose_their_highlight(storage, rec, tmp_path):
     storage.add_highlight(rec, (0.0, 0), (0.0, 5))
-    storage.replace(rec, _new_version(tmp_path, [_seg(0.0, "We meet on Monday at 10.")]), keep_highlights=True)
+    storage.replace(rec, _new_version(tmp_path, [_seg(0.0, "We meet on Monday at 10.")]), same_text=True)
     assert [_pieces(h) for h in storage.highlights(rec)] == [[(0.0, 0, 4)]]
 
 

@@ -152,8 +152,8 @@ describe('transcriptText', () => {
 
 test('transcriptText: a recording without speakers is the title and its paragraphs', () => {
   const turns = buildTurns([
-    { start: 0, end: 1, text: 'One.', speaker_raw: 'UNKNOWN', speaker_resolved: null, unassigned: true },
-    { start: 2, end: 3, text: 'Two.', speaker_raw: 'UNKNOWN', speaker_resolved: null, unassigned: true },
+    { start: 0, end: 1, text: 'One.', speaker_raw: 'UNKNOWN', speaker_resolved: null, unassigned: true, speaker_edited: false, text_edited: false },
+    { start: 2, end: 3, text: 'Two.', speaker_raw: 'UNKNOWN', speaker_resolved: null, unassigned: true, speaker_edited: false, text_edited: false },
   ], [])
   expect(transcriptText('Call', turns, false)).toBe('Call\n\nOne.\nTwo.')
 })
