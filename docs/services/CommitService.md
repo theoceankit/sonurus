@@ -125,9 +125,9 @@ Segments of an unconfirmed possible match were never in the profile, so giving t
 
 ---
 
-### `undo_assignment(transcript_id, ranges, speaker_id, holders, created_speaker_id=None)`
+### `undo_assignment(transcript_id, ranges, speaker_id, holders, created_speaker_id=None, edited=frozenset())`
 
-Undoes an assignment (`POST /transcripts/{id}/speaker-assignments/undo`): `storage.set_segments_speaker()` puts the segments in `ranges` back under `speaker_id`, the speaker they had before (or `UNASSIGNED`). Then `commit_speaker(speaker_id)` recomputes them, which brings back a voice the assignment removed, and `release_speaker()` each of the `holders`, who had the segments until now. A speaker the assignment created (`created_speaker_id`) is released with `created=True`, so with no segments left they are removed entirely: otherwise the undone voice would stay as their profile and catch the same voice in the next recording.
+Undoes an assignment (`POST /transcripts/{id}/speaker-assignments/undo`): `storage.set_segments_speaker()` puts the segments in `ranges` back under `speaker_id`, the speaker they had before (or `UNASSIGNED`); the segments starting at `edited` stay marked `speaker_edited`, the others are not any more. Then `commit_speaker(speaker_id)` recomputes them, which brings back a voice the assignment removed, and `release_speaker()` each of the `holders`, who had the segments until now. A speaker the assignment created (`created_speaker_id`) is released with `created=True`, so with no segments left they are removed entirely: otherwise the undone voice would stay as their profile and catch the same voice in the next recording.
 
 ---
 
