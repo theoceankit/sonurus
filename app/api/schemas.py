@@ -18,6 +18,10 @@ class SegmentResponse(ResponseModel):
     speaker_raw: str
     speaker_resolved: str | None
     unassigned: bool = False
+    # The user set this segment's speaker; changed its text from what the job
+    # wrote. Corrections made before the app kept them count as unedited.
+    speaker_edited: bool = False
+    text_edited: bool = False
 
 
 class TranscriptListItem(BaseModel):
@@ -37,6 +41,9 @@ class TranscriptListItem(BaseModel):
     pinned: int | None = None
     # The recording has a note; the delete dialog says it goes too.
     has_note: bool
+    # How many segments the user corrected (speaker_edited or text_edited):
+    # Transcribe again says they go.
+    edited_segments: int = 0
     # The title of the calendar event the recording is linked to, or null.
     event_title: str | None = None
     speakers: list[str]
@@ -693,20 +700,25 @@ class SpeakerAssignmentRequest(BaseModel):
 
 
 class SpeakerAssignmentResponse(ResponseModel):
-    """email_added: speaker_email was given to the speaker now (not theirs before)."""
+    """email_added: speaker_email was given to the speaker now (not theirs before).
+    edited_segment_starts: those of the segments whose speaker the user had set
+    already, for an undo to give back."""
     speaker_id: str
     email_added: bool = False
+    edited_segment_starts: list[float] = []
 
 
 class SpeakerAssignmentUndoRequest(BaseModel):
     """speaker_id is who the segments had: a voice removed by the assignment is not
     in memory any more, or UNASSIGNED. created_speaker_id is the speaker the
     assignment made, if it did. added_email is the address the assignment gave,
-    taken back from whoever got the segments."""
+    taken back from whoever got the segments. edited_segment_starts: those the
+    assignment answered as set by the user already; they stay marked as such."""
     segment_starts: list[float] = Field(min_length=1)
     speaker_id: str
     created_speaker_id: str | None = None
     added_email: str | None = Field(default=None, max_length=320)
+    edited_segment_starts: list[float] = []
 
 
 class SegmentTextRequest(BaseModel):

@@ -292,7 +292,7 @@ def test_assign_to_a_speaker_adds_the_email(client, memory, storage):
         "segment_starts": [0.0], "speaker_id": dana, "speaker_email": "dana@fbi.example",
     })
     assert r.status_code == 200, r.text
-    assert r.json() == {"speaker_id": dana, "email_added": True}
+    assert r.json() == {"speaker_id": dana, "email_added": True, "edited_segment_starts": []}
     assert memory.get_emails(dana) == ["dana@fbi.example"]
 
 
@@ -312,7 +312,7 @@ def test_assign_without_an_email_adds_none(client, memory, storage):
     dana = memory.create_named_speaker("Dana")
     db_id = _recording(storage, [voice])
     r = client.post(f"/transcripts/{db_id}/speaker-assignments", json={"segment_starts": [0.0], "speaker_id": dana})
-    assert r.json() == {"speaker_id": dana, "email_added": False}
+    assert r.json() == {"speaker_id": dana, "email_added": False, "edited_segment_starts": []}
 
 
 def test_assign_with_an_email_of_another_speaker_changes_nothing(client, memory, storage):

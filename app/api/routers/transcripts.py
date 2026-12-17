@@ -142,6 +142,7 @@ def list_transcripts(storage: TranscriptStorageService = Depends(get_storage_ser
             opened=row["opened"],
             pinned=row["pinned"],
             has_note=row["has_note"],
+            edited_segments=row["edited_segments"],
             event_title=row.get("event_title"),
             speakers=row.get("speakers", []),
             diarized=row["diarized"],
@@ -182,6 +183,8 @@ def get_transcript(
                 speaker_raw=s.speaker_raw,
                 speaker_resolved=s.speaker_resolved,
                 unassigned=s.unassigned,
+                speaker_edited=s.speaker_edited,
+                text_edited=s.text_edited,
             )
             for s in t.segments
         ],
@@ -618,7 +621,8 @@ def assign_speaker(
     commit_svc.commit_speaker(to_spk_id)
     for from_spk_id in {effective_speaker(seg) for seg in segments} - {to_spk_id}:
         commit_svc.release_speaker(from_spk_id, transcript_id)
-    return SpeakerAssignmentResponse(speaker_id=to_spk_id, email_added=email_added)
+    return SpeakerAssignmentResponse(speaker_id=to_spk_id, email_added=email_added,
+                                     edited_segment_starts=[seg.start for seg in segments if seg.speaker_edited])
 
 
 @router.post("/{transcript_id}/speaker-assignments/undo", status_code=204, responses={409: {"model": RefusalResponse}})
@@ -650,6 +654,7 @@ def undo_speaker_assignment(
         body.speaker_id,
         holders,
         body.created_speaker_id,
+        edited=set(body.edited_segment_starts),
     )
     # The address the assignment gave goes back too, only from whoever got the segments.
     if body.added_email is not None:

@@ -107,7 +107,7 @@ stateDiagram-v2
 
 **Raw is never persisted.** `resolve()` maps only diarization speakers that have an embedding (enough speech). `TranscriptBuilder.build()` gives every other `SPEAKER_XX` its own new UUID (one per label per transcript — an unnamed speaker without a voice profile), and segments with no diarization speaker at all (`UNKNOWN`) start as **Unassigned**. So a stored segment always has either a UUID or the unassigned flag.
 
-**Resolved** is stored in `segments.speaker_id` and read back into `speaker_resolved`. A user's correction rewrites that column (`set_segments_speaker()`), so from then on it is the segment's speaker; the database does not keep whether a speaker was matched or chosen by the user.
+**Resolved** is stored in `segments.speaker_id` and read back into `speaker_resolved`. A user's correction rewrites that column (`set_segments_speaker()`), so from then on it is the segment's speaker, and sets `segments.speaker_edited`, which tells a speaker chosen by the user from a matched one ([Data Models → Corrections by hand](../data-models.md#corrections-by-hand)).
 
 **Unassigned** — the segment's speaker was deleted (`CommitService.delete_speaker()`). `segments.speaker_id` is `NULL` and `segments.unassigned = 1`; the same state is used for segments diarization gave no speaker. The segment does not fall back to `speaker_raw`, feeds no voice profile, and is never committed. Assigning a speaker to it — one segment or all unassigned segments of a transcript at once — sets `speaker_id` and clears the flag. Undoing that assignment is the only way back to this state from a user's action (`POST /speaker-assignments/undo`).
 

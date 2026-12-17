@@ -39,7 +39,9 @@ CREATE TABLE segments (
     text             TEXT NOT NULL,
     speaker_raw      TEXT,
     embedding        BLOB,
-    unassigned       INTEGER NOT NULL DEFAULT 0
+    unassigned       INTEGER NOT NULL DEFAULT 0,
+    speaker_edited   INTEGER NOT NULL DEFAULT 0,                        -- the user set the speaker
+    text_auto        TEXT                                               -- the job's text once the user changed it
 )
 
 CREATE INDEX idx_segments_transcription ON segments(transcription_id);
@@ -82,6 +84,8 @@ CREATE TABLE highlights (                                               -- see D
 `speaker_raw` — original diarization ID (`SPEAKER_00` etc.), stored for auditing and never changed. It is never used as a speaker: `TranscriptBuilder` gives unmatched diarization speakers their own UUID (one per transcript and raw label).
 
 `unassigned` — `1` for a segment without a speaker: its speaker was deleted (`unassign_speaker()`), or diarization gave it none (`UNKNOWN`). `speaker_id` is then `NULL`; `load()` returns `Segment.unassigned = True`. Assigning a speaker (`set_segments_speaker()`) clears it.
+
+`speaker_edited` — `1` once the user set the segment's speaker, to someone or to no one (`set_segments_speaker()`); an undo gives back the mark the segment had. Deleting and merging speakers leave it. `text_auto` — the text the job wrote, kept from the first change of `text` (`update_segment_text()`), `NULL` while the text is the job's own. Both are `0` and `NULL` for every segment from before schema step 11 ([Data Models → Corrections by hand](../data-models.md#corrections-by-hand)).
 
 `status` — transcript status: `'draft'` immediately after the pipeline.
 
@@ -137,9 +141,9 @@ None if seg.unassigned else seg.speaker_resolved
 
 ---
 
-### `replace(db_id, transcript, job_id=None, keep_highlights=False) → bool`
+### `replace(db_id, transcript, job_id=None, same_text=False) → bool`
 
-A new version of a finished recording (transcribed again, or its speakers identified). In one transaction: its segments and speaker matches are deleted and the new ones inserted, `language` and `diarized` set, and the job `job_id` deleted. Its highlights are deleted; with `keep_highlights` (speakers identified, the text kept) they follow their words to the new segments. The row in `transcriptions` stays: id, title, note, opened flag, creation time and when the recording started and ended. The search index follows the segments by its triggers. Sets `transcript.db_id`. `False`, deleting only the job, when the recording is gone.
+A new version of a finished recording (transcribed again, or its speakers identified). In one transaction: its segments and speaker matches are deleted and the new ones inserted, `language` and `diarized` set, and the job `job_id` deleted. The new segments are unedited and its highlights are deleted; with `same_text` (speakers identified, the text kept) the highlights follow their words to the new segments, and so does the job's text of an edited segment (`text_auto`), cut with it. None of the new speakers is marked `speaker_edited`. The row in `transcriptions` stays: id, title, note, opened flag, creation time and when the recording started and ended. The search index follows the segments by its triggers. Sets `transcript.db_id`. `False`, deleting only the job, when the recording is gone.
 
 ---
 
@@ -179,9 +183,9 @@ Each item:
 
 ---
 
-### `set_segments_speaker(db_id, ranges, speaker_id)`
+### `set_segments_speaker(db_id, ranges, speaker_id, edited=True)`
 
-Gives the segments identified by their `(start, end)` ranges one speaker, in one transaction, and clears their `unassigned` flag. With `speaker_id = UNASSIGNED` (`app.models.segment`) it sets the flag and stores no id. Feeds `POST /transcripts/{id}/speaker-assignments` and its undo.
+Gives the segments identified by their `(start, end)` ranges one speaker, in one transaction, and clears their `unassigned` flag. With `speaker_id = UNASSIGNED` (`app.models.segment`) it sets the flag and stores no id. `edited` sets `speaker_edited`: `True` or `False` for all of them, or a collection of starts, marked and the others not, which the undo uses to give back the marks. Feeds `POST /transcripts/{id}/speaker-assignments` and its undo.
 
 ```python
 TranscriptStorageService().set_segments_speaker(42, [(12.4, 17.8), (17.8, 20.1)], "spk_new")
@@ -227,7 +231,7 @@ Sets or clears `speaker_matches.confirmed`. Returns `False` if the speaker has n
 
 ### `update_segment_text(db_id, start, end, new_text)`
 
-Updates the text for a single segment identified by its time range. In the same transaction its highlights keep the words left as they were and lose changed and deleted ones ([Highlight](../data-models.md#highlight)).
+Updates the text for a single segment identified by its time range. In the same transaction its highlights keep the words left as they were and lose changed and deleted ones ([Highlight](../data-models.md#highlight)). The first change keeps the job's text in `text_auto`; a text changed back to it clears it.
 
 ---
 

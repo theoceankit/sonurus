@@ -34,6 +34,11 @@ export const OneRecording: Story = {}
 // From the menu of recordings selected in the sidebar: the same settings for all.
 export const SeveralRecordings: Story = { args: { titles: ['Design review', 'Weekly product sync', 'Call with Mark'] } }
 
+// Paragraphs corrected by hand are counted: they go with the old transcript.
+export const WithCorrections: Story = { args: { edited: 3 } }
+
+export const SeveralWithCorrections: Story = { args: { titles: ['Design review', 'Weekly product sync'], edited: 1 } }
+
 // One of them cannot be queued: none is, and the dialog says which.
 export const OneOfThemRefused: Story = {
   args: {

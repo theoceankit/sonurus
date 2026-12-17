@@ -348,7 +348,7 @@ describe('review', () => {
     await userEvent.click(within(card()).getByRole('button', { name: 'Assign' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(undo).toHaveBeenCalledOnce())
-    expect(undo.mock.calls[0][0]).toEqual({ transcriptId: WEEKLY_SYNC_ID, segmentStarts: [16], speakerId: unknown1 })
+    expect(undo.mock.calls[0][0]).toEqual({ transcriptId: WEEKLY_SYNC_ID, segmentStarts: [16], speakerId: unknown1, editedSegmentStarts: [] })
   })
 
   test('a failed undo says so', async () => {

@@ -2291,6 +2291,11 @@
             "title": "End",
             "type": "number"
           },
+          "speaker_edited": {
+            "default": false,
+            "title": "Speaker Edited",
+            "type": "boolean"
+          },
           "speaker_raw": {
             "title": "Speaker Raw",
             "type": "string"
@@ -2314,6 +2319,11 @@
             "title": "Text",
             "type": "string"
           },
+          "text_edited": {
+            "default": false,
+            "title": "Text Edited",
+            "type": "boolean"
+          },
           "unassigned": {
             "default": false,
             "title": "Unassigned",
@@ -2326,7 +2336,9 @@
           "text",
           "speaker_raw",
           "speaker_resolved",
-          "unassigned"
+          "unassigned",
+          "speaker_edited",
+          "text_edited"
         ],
         "title": "SegmentResponse",
         "type": "object"
@@ -2482,8 +2494,16 @@
         "type": "object"
       },
       "SpeakerAssignmentResponse": {
-        "description": "email_added: speaker_email was given to the speaker now (not theirs before).",
+        "description": "email_added: speaker_email was given to the speaker now (not theirs before).\nedited_segment_starts: those of the segments whose speaker the user had set\nalready, for an undo to give back.",
         "properties": {
+          "edited_segment_starts": {
+            "default": [],
+            "items": {
+              "type": "number"
+            },
+            "title": "Edited Segment Starts",
+            "type": "array"
+          },
           "email_added": {
             "default": false,
             "title": "Email Added",
@@ -2496,13 +2516,14 @@
         },
         "required": [
           "speaker_id",
-          "email_added"
+          "email_added",
+          "edited_segment_starts"
         ],
         "title": "SpeakerAssignmentResponse",
         "type": "object"
       },
       "SpeakerAssignmentUndoRequest": {
-        "description": "speaker_id is who the segments had: a voice removed by the assignment is not\nin memory any more, or UNASSIGNED. created_speaker_id is the speaker the\nassignment made, if it did. added_email is the address the assignment gave,\ntaken back from whoever got the segments.",
+        "description": "speaker_id is who the segments had: a voice removed by the assignment is not\nin memory any more, or UNASSIGNED. created_speaker_id is the speaker the\nassignment made, if it did. added_email is the address the assignment gave,\ntaken back from whoever got the segments. edited_segment_starts: those the\nassignment answered as set by the user already; they stay marked as such.",
         "properties": {
           "added_email": {
             "anyOf": [
@@ -2526,6 +2547,14 @@
               }
             ],
             "title": "Created Speaker Id"
+          },
+          "edited_segment_starts": {
+            "default": [],
+            "items": {
+              "type": "number"
+            },
+            "title": "Edited Segment Starts",
+            "type": "array"
           },
           "segment_starts": {
             "items": {
@@ -3133,6 +3162,11 @@
           "duration": {
             "title": "Duration",
             "type": "string"
+          },
+          "edited_segments": {
+            "default": 0,
+            "title": "Edited Segments",
+            "type": "integer"
           },
           "ended_at": {
             "anyOf": [

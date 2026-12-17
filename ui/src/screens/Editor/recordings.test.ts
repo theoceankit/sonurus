@@ -4,7 +4,7 @@ import type { QueueJob, Speaker, TranscriptListItem } from '../../api/types'
 import { deleteRecordingPrompt, deleteRecordingsPrompt, goneFromList, groupRecordings, leftList, placeJobs, stackSpeakers, startOfWeek } from './recordings'
 
 const item = (id: number, created_at: string, speakers: string[] = []): TranscriptListItem => ({
-  id, created_at, speakers, title: `Recording ${id}`, status: 'done', opened: true, has_note: false, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
+  id, created_at, speakers, title: `Recording ${id}`, status: 'done', opened: true, has_note: false, edited_segments: 0, diarized: true, has_speech: true, language: 'en', section: '', duration: '',
 })
 const titles = (sections: ReturnType<typeof groupRecordings>) =>
   sections.map(section => [section.title, section.items.map(i => i.id)])

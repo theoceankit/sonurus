@@ -510,7 +510,23 @@ describe('changing a speaker', () => {
     await userEvent.click(menu.getByText('Anna Petrova'))
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(undo).toHaveBeenCalledOnce())
-    expect(undo.mock.calls[0][0]).toEqual({ transcriptId: WEEKLY_SYNC_ID, segmentStarts: [8], speakerId: SPEAKER_IDS.mark })
+    expect(undo.mock.calls[0][0]).toEqual({ transcriptId: WEEKLY_SYNC_ID, segmentStarts: [8], speakerId: SPEAKER_IDS.mark, editedSegmentStarts: [] })
+  })
+
+  test('Undo leaves a paragraph whose speaker was set by hand before marked so', async () => {
+    const { client } = setup()
+    await client.assignSpeaker({ transcriptId: WEEKLY_SYNC_ID, segmentStarts: [8], target: { id: SPEAKER_IDS.mark } })
+    const undo = vi.spyOn(client, 'undoSpeakerAssignment')
+    await userEvent.hover(await text(MARK_SECOND))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Paragraph' })).getByRole('button', { name: 'More' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Change speaker' }))
+    const menu = within(await screen.findByRole('dialog', { name: 'Change speaker' }))
+    await userEvent.click(menu.getByText('Anna Petrova'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(undo).toHaveBeenCalledOnce())
+    expect(undo.mock.calls[0][0].editedSegmentStarts).toEqual([8])
+    const { segments } = await client.getTranscript(WEEKLY_SYNC_ID)
+    expect(segments.find(s => s.start === 8)?.speaker_edited).toBe(true)
   })
 
   test('a failed change says so', async () => {
@@ -1215,6 +1231,17 @@ describe('transcribe again', () => {
     await userEvent.click(confirm)
     await waitFor(() => expect(transcribeAgain).toHaveBeenCalledOnce())
     expect(transcribeAgain.mock.calls[0][0]).toBe(WEEKLY_SYNC_ID)
+  })
+
+  test('Transcribe again counts the paragraphs corrected by hand', async () => {
+    setup()
+    await userEvent.dblClick(await text(MARK_SECOND))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Paragraph text' }), ' Really.{Control>}{Enter}{/Control}')
+    await text(`${MARK_SECOND} Really.`)
+    await userEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Transcribe again' }))
+    const dialog = await screen.findByRole('dialog', { name: /Transcribe ".*" again/ })
+    await waitFor(() => expect(within(dialog).getByText(/with your edits and speaker changes in 1 paragraph, highlights/)).toBeTruthy())
   })
 
   test('a recording in the queue cannot be edited and says why', async () => {

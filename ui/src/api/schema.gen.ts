@@ -2351,6 +2351,11 @@ export interface components {
         SegmentResponse: {
             /** End */
             end: number;
+            /**
+             * Speaker Edited
+             * @default false
+             */
+            speaker_edited: boolean;
             /** Speaker Raw */
             speaker_raw: string;
             /** Speaker Resolved */
@@ -2359,6 +2364,11 @@ export interface components {
             start: number;
             /** Text */
             text: string;
+            /**
+             * Text Edited
+             * @default false
+             */
+            text_edited: boolean;
             /**
              * Unassigned
              * @default false
@@ -2428,8 +2438,15 @@ export interface components {
         /**
          * SpeakerAssignmentResponse
          * @description email_added: speaker_email was given to the speaker now (not theirs before).
+         *     edited_segment_starts: those of the segments whose speaker the user had set
+         *     already, for an undo to give back.
          */
         SpeakerAssignmentResponse: {
+            /**
+             * Edited Segment Starts
+             * @default []
+             */
+            edited_segment_starts: number[];
             /**
              * Email Added
              * @default false
@@ -2443,13 +2460,19 @@ export interface components {
          * @description speaker_id is who the segments had: a voice removed by the assignment is not
          *     in memory any more, or UNASSIGNED. created_speaker_id is the speaker the
          *     assignment made, if it did. added_email is the address the assignment gave,
-         *     taken back from whoever got the segments.
+         *     taken back from whoever got the segments. edited_segment_starts: those the
+         *     assignment answered as set by the user already; they stay marked as such.
          */
         SpeakerAssignmentUndoRequest: {
             /** Added Email */
             added_email?: string | null;
             /** Created Speaker Id */
             created_speaker_id?: string | null;
+            /**
+             * Edited Segment Starts
+             * @default []
+             */
+            edited_segment_starts: number[];
             /** Segment Starts */
             segment_starts: number[];
             /** Speaker Id */
@@ -2714,6 +2737,11 @@ export interface components {
             diarized: boolean;
             /** Duration */
             duration: string;
+            /**
+             * Edited Segments
+             * @default 0
+             */
+            edited_segments: number;
             /** Ended At */
             ended_at?: string | null;
             /** Event Title */

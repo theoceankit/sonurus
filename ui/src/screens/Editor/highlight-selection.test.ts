@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import type { Highlight, Segment } from '../../api/types'
 import { createMarksStore, paragraphMarks, selectionWords } from './highlight-selection'
 
-const segment = (start: number, text: string): Segment => ({ start, end: start + 1, text, speaker_raw: 'SPEAKER_00', speaker_resolved: null, unassigned: false })
+const segment = (start: number, text: string): Segment => ({ start, end: start + 1, text, speaker_raw: 'SPEAKER_00', speaker_resolved: null, unassigned: false, speaker_edited: false, text_edited: false })
 
 // Two turns as the list draws them, the second paragraph with a mark and its icon.
 function list() {

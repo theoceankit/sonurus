@@ -24,3 +24,14 @@ class Segment:
 
     # speaker was deleted; the segment waits for the user to assign someone
     unassigned: bool = False
+
+    # the user set the speaker of this segment (segments.speaker_edited)
+    speaker_edited: bool = False
+
+    # the text a job wrote, kept once the user changed it; None while the
+    # text is the job's own (segments.text_auto)
+    text_auto: Optional[str] = None
+
+    @property
+    def text_edited(self) -> bool:
+        return self.text_auto is not None

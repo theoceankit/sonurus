@@ -142,15 +142,18 @@ class CommitService:
             self.memory.remove_embedding(speaker_id)
 
     @_holding_memory_lock
-    def undo_assignment(self, transcript_id: int, ranges, speaker_id: str, holders, created_speaker_id: str | None = None):
+    def undo_assignment(self, transcript_id: int, ranges, speaker_id: str, holders, created_speaker_id: str | None = None,
+                        edited=frozenset()):
         """Put segments back under the speaker they had before an assignment, then
-        recompute that speaker and the holders, who have them now.
+        recompute that speaker and the holders, who have them now. edited: the
+        starts of the segments whose speaker the user had set before it; they
+        stay marked as set by the user, the others are not any more.
 
         created_speaker_id is a speaker the assignment made: with no segments left
         they go entirely. Otherwise the undone voice would stay as their profile and
         catch the same voice in the next recording.
         """
-        self.storage.set_segments_speaker(transcript_id, ranges, speaker_id)
+        self.storage.set_segments_speaker(transcript_id, ranges, speaker_id, edited=edited)
         self.commit_speaker(speaker_id)
         for holder in set(holders) - {speaker_id}:
             self.release_speaker(holder, transcript_id, created=holder == created_speaker_id)

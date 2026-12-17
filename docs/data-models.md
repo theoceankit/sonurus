@@ -45,6 +45,9 @@ class Segment:
     speaker_raw: str
     speaker_resolved: Optional[str] = None
     embedding: Any = field(default=None, compare=False, repr=False)
+    unassigned: bool = False
+    speaker_edited: bool = False
+    text_auto: Optional[str] = None
 ```
 
 | Field | Type | Description |
@@ -55,6 +58,20 @@ class Segment:
 | `speaker_raw` | `str` | Raw diarization ID (`SPEAKER_00`, …) |
 | `speaker_resolved` | `str \| None` | The speaker (UUID4): matched against memory, or the user's correction, which replaces it |
 | `embedding` | `np.ndarray \| None` | Per-segment speaker embedding (WeSpeaker ResNet34-LM, 256 values) |
+| `unassigned` | `bool` | The segment's speaker was deleted: it has no speaker until the user assigns one |
+| `speaker_edited` | `bool` | The user set the segment's speaker (see [Corrections by hand](#corrections-by-hand)) |
+| `text_auto` | `str \| None` | The text the job wrote, kept once the user changed it; `None` while `text` is the job's own. `text_edited` is true when it is set |
+
+### Corrections by hand
+
+What the user corrected is told apart from what a job made, segment by segment (`segments.speaker_edited`, `segments.text_auto`, schema step 11):
+
+- A speaker assignment marks its segments `speaker_edited`, to a speaker or to no one. Its undo gives each segment back the mark it had before (`edited_segment_starts`). Merging two speakers and deleting one leave the marks: they change who a speaker is, not which speaker the user gave a segment.
+- The first change of a segment's text keeps the job's text in `text_auto`; later changes keep it as it is, and a text changed back to it clears it.
+- A recording transcribed again starts unedited. With its speakers identified the text stays, cut where a speaker changes: the job's text of an edited segment is cut with it, each piece keeping the part its words came from, and a piece that reads as the job wrote it is unedited. None of its speakers is marked: they are new.
+- Corrections made before the app kept them count as unedited.
+
+The marks change nothing the app does with a segment: its effective speaker, speaker memory, search and export read it as before. `GET /transcripts/{id}` shows them per segment and `GET /transcripts` counts the edited segments of each recording, which Transcribe again says go with the old version. Carrying corrections over to the new version of a recording transcribed again is not done.
 
 ### Transcript without diarization
 
@@ -62,7 +79,7 @@ class Segment:
 
 ### A new version of a transcript
 
-A finished recording can get a new version from a queued job: transcribed again with another model or language, or, without speakers, given them (its text aligned again and diarized). `TranscriptStorageService.replace()` swaps its segments and speaker matches and sets `language` and `diarized`; the row in `transcriptions` stays, so its id, title, note, opened flag, pin and creation time do too. Text edits and speaker corrections of the old version go with it. The job's row in `transcription_jobs` has `kind` (`transcribe_again`, `identify_speakers`; `transcribe` for a new recording) and `transcript_id`.
+A finished recording can get a new version from a queued job: transcribed again with another model or language, or, without speakers, given them (its text aligned again and diarized). `TranscriptStorageService.replace()` swaps its segments and speaker matches and sets `language` and `diarized`; the row in `transcriptions` stays, so its id, title, note, opened flag, pin and creation time do too. Text edits and speaker corrections of the old version go with it ([Corrections by hand](#corrections-by-hand)). The job's row in `transcription_jobs` has `kind` (`transcribe_again`, `identify_speakers`; `transcribe` for a new recording) and `transcript_id`.
 
 ### Speaker ID priority
 
@@ -72,7 +89,7 @@ Unless the segment is unassigned, the first non-null value wins:
 speaker_resolved  →  speaker_raw
 ```
 
-A user's correction is stored in place of the match, so it wins over automatic results. The rule is one function in the backend (`transcript_text.effective_speaker()`) and one in the UI (`effectiveSpeaker`).
+A user's correction is stored in place of the match, so it wins over automatic results; `speaker_edited` marks it as one. The rule is one function in the backend (`transcript_text.effective_speaker()`) and one in the UI (`effectiveSpeaker`).
 
 ### `embedding` field
 
@@ -170,6 +187,7 @@ Everything above lives in one SQLite file, `$SONORUS_DATA_DIR/speaker_memory.db`
 - **Step 8.** The table `recording_events`: the calendar event a recording is linked to ([Calendar](#calendar)).
 - **Step 9.** The table `speaker_emails`: the email addresses of speakers ([Speaker](#speaker)).
 - **Step 10.** The column `transcriptions.pin_position`: the place of a pinned recording in Pinned of the sidebar, the smallest on top; NULL for one not pinned, every recording before this step included. A recording newly pinned gets one less than the smallest (`set_pinned_many()`), a new order numbers them from 0 (`set_pin_order()`). It goes with the recording's row, so deleting a recording or Reset data takes its pin away; Transcribe again and Identify speakers keep it.
+- **Step 11.** The columns `segments.speaker_edited` and `segments.text_auto`: what the user corrected by hand, apart from what a job made ([Corrections by hand](#corrections-by-hand)). Every segment before this step counts as unedited: `0` and `NULL`.
 - **Refused databases.** The backend does not start on a database it cannot bring up, and leaves the file as it was: one of a newer version of Sonorus (`user_version` above `LATEST`), or one older than 0.2.0 or with counters that do not fit together. It writes `SONORUS_DB_REFUSED newer` or `SONORUS_DB_REFUSED unsupported` to stderr, and the app says why in its start-up dialog instead of a generic backend error ([Electron](ui/electron/overview.md)).
 
 `_meta` keeps values that are not the schema: `embedding_model` (the model that computed the voices; another one resets them, see [SpeakerMemoryService](services/SpeakerMemoryService.md)), `voice_averaging` (how the stored profiles were averaged; another way recomputes them at start-up, see [CommitService](services/CommitService.md) → `recompute_outdated_profiles()`) and `handle_format`.

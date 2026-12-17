@@ -75,6 +75,8 @@ const segment = (start: number, end: number, text: string, resolved: string, raw
   speaker_raw: raw,
   speaker_resolved: resolved,
   unassigned: false,
+  speaker_edited: false,
+  text_edited: false,
 })
 
 export const WEEKLY_SYNC_ID = 1
@@ -142,6 +144,7 @@ const listItem = (id: number, title: string, createdAt: string, section: string,
   status: 'done',
   opened,
   has_note: false,
+  edited_segments: 0,
   speakers,
   diarized: true,
   has_speech: speakers.length > 0,

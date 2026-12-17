@@ -506,6 +506,7 @@ Returns all transcripts for the sidebar, newest recording first.
     "opened": false,
     "pinned": null,
     "has_note": false,
+    "edited_segments": 0,
     "event_title": null,
     "speakers": ["385dbc1d-ec85-4486-9b91-f80b7dfdf1ca"],
     "diarized": true,
@@ -516,7 +517,7 @@ Returns all transcripts for the sidebar, newest recording first.
 ]
 ```
 
-`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `pinned` is the recording's place in Pinned, the smallest on top, and `null` for one not pinned (`POST /transcripts/pinned`); the numbers say only the order. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `event_title` is the title of the calendar event the recording is linked to, `null` without one (`event` in `GET /transcripts/{id}`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
+`created_at` is the date of the recording, which `section` and the order go by: when a live recording started, otherwise when its transcript was saved. `started_at` and `ended_at` are when a live recording started (its first track) and was stopped, local time with its UTC offset (`"2026-12-09T15:30:00+01:00"`); `null` for an import and for recordings made before they were kept. `speakers` is a list of speaker UUIDs (may include unrecognized ones without a display name). `opened` is false until the user opens the transcript (`POST /transcripts/{id}/opened`), and again after Mark as unread (`DELETE /transcripts/{id}/opened`); transcripts that existed before the flag count as opened. `pinned` is the recording's place in Pinned, the smallest on top, and `null` for one not pinned (`POST /transcripts/pinned`); the numbers say only the order. `has_note` is true when the recording has a note (`GET /transcripts/{id}/note`). `edited_segments` counts the segments the user corrected, their speaker or text (`speaker_edited` or `text_edited` in `GET /transcripts/{id}`); Transcribe again says they go. `event_title` is the title of the calendar event the recording is linked to, `null` without one (`event` in `GET /transcripts/{id}`). `diarized` is false for a recording transcribed without speakers, and `has_speech` false for one without segments; `language` is the recording's, as in `GET /transcripts/{id}`. With them, Identify speakers can be offered, and the models it needs checked, without loading the recording.
 
 ### `GET /transcripts/{id}`
 
@@ -538,7 +539,9 @@ Full transcript with segments.
       "start": 0.0, "end": 4.2, "text": "Good morning everyone.",
       "speaker_raw": "SPEAKER_00",
       "speaker_resolved": "385dbc1d-ec85-4486-9b91-f80b7dfdf1ca",
-      "unassigned": false
+      "unassigned": false,
+      "speaker_edited": false,
+      "text_edited": false
     }
   ]
 }
@@ -547,6 +550,8 @@ Full transcript with segments.
 `started_at` and `ended_at` are as in `GET /transcripts`. `event` is the calendar event the recording is linked to, as `PUT /transcripts/{id}/event` returns it, or `null`. `speaker_resolved` is the segment's speaker, matched or corrected by the user, always a UUID4 string (a diarization speaker with too little speech for a voice profile still gets its own UUID). Display names are resolved separately via `GET /speakers`.
 
 `unassigned: true` marks a segment whose speaker was deleted (`DELETE /speakers/{id}`): `speaker_resolved` is `null` and its effective speaker is the pseudo-id `UNASSIGNED`, not `speaker_raw`. Assigning a speaker to it (single or bulk) clears the flag.
+
+`speaker_edited` is true when the user set the segment's speaker, `text_edited` when they changed its text from what the job wrote ([Data Models → Corrections by hand](../data-models.md#corrections-by-hand)). Corrections made before the app kept them read as `false`.
 
 ### `GET /transcripts/{id}/audio`
 
@@ -759,7 +764,7 @@ Deletes several transcripts at once, as Delete in the menu of recordings selecte
 { "text": "Good morning everyone." }
 ```
 
-Highlights keep the words left as they were ([Highlight](../data-models.md#highlight)). Returns `204`.
+Highlights keep the words left as they were ([Highlight](../data-models.md#highlight)). The first change keeps the job's text, and the segment reads `text_edited` until its text is the job's again. Returns `204`.
 
 ### `POST /transcripts/{id}/speaker-assignments`
 
@@ -778,12 +783,12 @@ Gives the listed segments one speaker, all or none. The UI uses it for a turn, a
 Exactly one of `speaker_id` (a UUID4 of a known speaker — one with a voice profile or a display name) or `speaker_name` (1–128 chars, trimmed) must be provided, otherwise `400`. Optional `color_index` (`0`–`4`) sets the new speaker's palette color; it is only accepted together with `speaker_name` and inside the palette, otherwise `400`. Without it a color is assigned automatically. Optional `speaker_handle` gives the new speaker a handle set by hand, by the rules of `PATCH /speakers/{id}`; it too is only accepted with `speaker_name`, otherwise `400`, and without it the speaker gets the handle made from the name. A taken or invalid handle is refused (`409` `handle_taken`, `400` `handle_invalid`) before anything changes. Optional `speaker_email` gives the speaker, existing or new, an email address too, such as that of an invitee of the recording's event; it is refused as in [Speaker emails](#speaker-emails) before anything changes, and an existing speaker without a name cannot get one (`email_needs_name`). An empty list is `422`. An unknown transcript or a start with no segment is `404`, and then nothing changes and no speaker is created. Returns `200`:
 
 ```json
-{ "speaker_id": "385dbc1d-ec85-4486-9b91-f80b7dfdf1ca", "email_added": false }
+{ "speaker_id": "385dbc1d-ec85-4486-9b91-f80b7dfdf1ca", "email_added": false, "edited_segment_starts": [18.0] }
 ```
 
-`email_added` is `true` when `speaker_email` was given to the speaker now, `false` without one or when the speaker had it already.
+`email_added` is `true` when `speaker_email` was given to the speaker now, `false` without one or when the speaker had it already. `edited_segment_starts` are those of the segments whose speaker the user had set before, for the undo to give back.
 
-The segments change in one transaction, and their flag `unassigned` clears. Then `commit_speaker` recomputes the new speaker and `release_speaker` each previous one: a named speaker left with no voice to compute from loses the profile (the given-away voice) but keeps the name, an unnamed one with no segments left is removed.
+The segments change in one transaction, their flag `unassigned` clears and they are marked `speaker_edited`. Then `commit_speaker` recomputes the new speaker and `release_speaker` each previous one: a named speaker left with no voice to compute from loses the profile (the given-away voice) but keeps the name, an unnamed one with no segments left is removed.
 
 ### `POST /transcripts/{id}/speaker-assignments/undo`
 
@@ -800,6 +805,7 @@ Puts segments back under the speaker they had before an assignment. A reverse as
 - `speaker_id`: who had the segments, a UUID4 or `"UNASSIGNED"`, otherwise `400`. It need not be in memory, since the assignment may have removed the voice.
 - `created_speaker_id`: optional, the speaker the assignment made.
 - `added_email`: optional, the `speaker_email` the assignment gave (`email_added`). It is taken from whoever holds it among the speakers who had the segments after the assignment, never from `speaker_id`.
+- `edited_segment_starts`: optional, the assignment's own answer. These segments stay marked `speaker_edited`, the others are not any more.
 - A start with no segment is skipped: it was deleted since the assignment.
 - A transcript with `diarized: false` had no assignment to undo: `409 transcript_not_diarized`, and nothing changes.
 
