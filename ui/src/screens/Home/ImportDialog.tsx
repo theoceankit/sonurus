@@ -7,6 +7,7 @@ import { ModalBody } from '../../components/ModalBody/ModalBody'
 import { ModalFooter } from '../../components/ModalFooter/ModalFooter'
 import { ModalHeader } from '../../components/ModalHeader/ModalHeader'
 import { Stack } from '../../components/Stack/Stack'
+import { Tooltip } from '../../components/Tooltip/Tooltip'
 import type { TranscribeChoice } from '../../transcribe/choice'
 import { TITLE_MAX_LENGTH } from '../../api/types'
 import { splitName, SUPPORTED_EXTENSIONS, type ImportFile } from './import-files'
@@ -107,10 +108,12 @@ function FileRow({ file, disabled, onRename, onRemove }: FileRowProps) {
           />
         </span>
       ) : (
-        <button type="button" className={styles.fileName} title={file.path} aria-label={`Rename ${file.name}`} disabled={disabled} onClick={() => setEditing(true)}>
-          <span className={styles.stem}>{shown}</span>
-          <span className={styles.extension}>{extension}</span>
-        </button>
+        <Tooltip text={`${shown}${extension}`} whenCut>
+          <button type="button" className={styles.fileName} aria-label={`Rename ${file.name}`} disabled={disabled} onClick={() => setEditing(true)}>
+            <span className={styles.stem}>{shown}</span>
+            <span className={styles.extension}>{extension}</span>
+          </button>
+        </Tooltip>
       )}
       <IconButton icon="delete" size="xs" label={`Remove ${file.name}`} disabled={disabled} onClick={onRemove} />
     </div>

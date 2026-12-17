@@ -6,6 +6,7 @@ import { Icon } from '../Icon/Icon'
 import { MenuSurface } from '../Menu/Menu'
 import { ScrollBar } from '../ScrollBar/ScrollBar'
 import { SearchField } from '../SearchField/SearchField'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './SpeakerFilterMenu.module.css'
 
 export interface FilterSpeaker {
@@ -87,8 +88,8 @@ export function SpeakerFilterMenu({ speakers, selectedId, onSelect, initialQuery
               onClick={() => onSelect(speaker)}
             >
               <Avatar size="small" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
-              <span className={styles.name}>{speaker.name}</span>
-              <span className={styles.handle}>@{speaker.handle}</span>
+              <Tooltip text={speaker.name} whenCut><span className={styles.name}>{speaker.name}</span></Tooltip>
+              <Tooltip text={`@${speaker.handle}`} whenCut><span className={styles.handle}>@{speaker.handle}</span></Tooltip>
               <span className={styles.check}>{selected && <Icon name="check" size={12} />}</span>
             </div>
           )

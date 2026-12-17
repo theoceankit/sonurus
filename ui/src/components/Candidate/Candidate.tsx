@@ -4,6 +4,7 @@ import { Avatar, avatarOf, type LabelledSpeaker } from '../Avatar/Avatar'
 import { Badge } from '../Badge/Badge'
 import { Icon } from '../Icon/Icon'
 import type { IconName } from '../Icon/icon-names'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './Candidate.module.css'
 
 type Common = Omit<ComponentPropsWithRef<'button'>, 'children'> & {
@@ -40,27 +41,30 @@ export function Candidate({ kind = 'speaker', speaker, handle, email, score, sug
       {invited && <Badge tone={invited === 'email' ? 'accent' : 'neutral'} className={styles.badge}>{invited === 'email' ? 'Invited' : 'Maybe invited'}</Badge>}
     </>
   )
+  // A name or a handle cut to fit shows whole in a tooltip.
   return (
-    <button type={type} className={classes} {...props}>
-      <Avatar {...avatarOf(speaker!)} size="small" />
-      {below ? (
-        <span className={styles.who}>
-          <span className={styles.nameLine}>
+    <Tooltip text={below ? `${speaker!.name} ${below}` : speaker!.name} whenCut>
+      <button type={type} className={classes} {...props}>
+        <Avatar {...avatarOf(speaker!)} size="small" />
+        {below ? (
+          <span className={styles.who}>
+            <span className={styles.nameLine}>
+              <span className={cx(styles.name, selected && styles.strong)}>{speaker!.name}</span>
+              {badges}
+            </span>
+            <span className={styles.handle}>{below}</span>
+          </span>
+        ) : (
+          <>
             <span className={cx(styles.name, selected && styles.strong)}>{speaker!.name}</span>
             {badges}
-          </span>
-          <span className={styles.handle}>{below}</span>
-        </span>
-      ) : (
-        <>
-          <span className={cx(styles.name, selected && styles.strong)}>{speaker!.name}</span>
-          {badges}
-        </>
-      )}
-      {suggested && <span role="img" aria-label="Suggested" className={styles.mark}><Icon name="sparkle" size={14} /></span>}
-      {score !== undefined && <span className={cx(styles.meta, suggested && styles.mark)}>{percent(score)}</span>}
-      {usage && <span className={styles.meta}>{usage}</span>}
-      {time && <span className={cx(styles.meta, styles.time)}>{time}</span>}
-    </button>
+          </>
+        )}
+        {suggested && <span role="img" aria-label="Suggested" className={styles.mark}><Icon name="sparkle" size={14} /></span>}
+        {score !== undefined && <span className={cx(styles.meta, suggested && styles.mark)}>{percent(score)}</span>}
+        {usage && <span className={styles.meta}>{usage}</span>}
+        {time && <span className={cx(styles.meta, styles.time)}>{time}</span>}
+      </button>
+    </Tooltip>
   )
 }

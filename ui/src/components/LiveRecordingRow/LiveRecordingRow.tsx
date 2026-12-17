@@ -1,6 +1,7 @@
 import type { ComponentPropsWithRef } from 'react'
 import { cx } from '../../styles/cx'
 import live from '../../styles/live.module.css'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './LiveRecordingRow.module.css'
 
 export type LiveRecordingPhase = 'starting' | 'live' | 'stopping'
@@ -26,17 +27,19 @@ const LABEL: Record<LiveRecordingPhase, string> = { starting: 'Starting', live: 
 export function LiveRecordingRow({ title, phase, selected, menuOpen, onClick, className, ...props }: LiveRecordingRowProps) {
   const isLive = phase === 'live'
   return (
-    <button
-      type="button"
-      aria-current={selected ? 'true' : undefined}
-      className={cx(styles.liveRecordingRow, !isLive && styles.waiting, selected && styles.selected, menuOpen && styles.menuOpen, className)}
-      onClick={onClick}
-      {...props}
-    >
-      <span className={styles.status}>
-        <span role="img" aria-label={LABEL[phase]} className={cx(live.liveDot, !isLive && live.waiting)} />
-      </span>
-      <span className={styles.title}>{title}</span>
-    </button>
+    <Tooltip text={title} whenCut>
+      <button
+        type="button"
+        aria-current={selected ? 'true' : undefined}
+        className={cx(styles.liveRecordingRow, !isLive && styles.waiting, selected && styles.selected, menuOpen && styles.menuOpen, className)}
+        onClick={onClick}
+        {...props}
+      >
+        <span className={styles.status}>
+          <span role="img" aria-label={LABEL[phase]} className={cx(live.liveDot, !isLive && live.waiting)} />
+        </span>
+        <span className={styles.title}>{title}</span>
+      </button>
+    </Tooltip>
   )
 }

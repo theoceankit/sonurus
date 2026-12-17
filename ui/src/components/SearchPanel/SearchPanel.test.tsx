@@ -1,9 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderBare, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { describe, expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import css from './SearchPanel.module.css?raw'
 import { SearchPanel, type PanelRecording, type SearchPanelState, type SearchSort } from './SearchPanel'
 import { BARE_RECORDINGS, RECORDINGS, SPEAKERS, SUGGESTIONS } from './search-stories-data'
+
+// Names cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 function rule(selector: string) {
   const start = css.indexOf(`${selector} {`)

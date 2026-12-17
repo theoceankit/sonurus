@@ -1,7 +1,7 @@
-import type { ComponentPropsWithRef, MouseEventHandler, ReactNode } from 'react'
+import { useState, type ComponentPropsWithRef, type FocusEvent, type MouseEventHandler, type PointerEvent, type ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import shimmer from '../../styles/shimmer.module.css'
-import { Tooltip } from '../Tooltip/Tooltip'
+import { isCut, Tooltip } from '../Tooltip/Tooltip'
 import styles from './QueueRow.module.css'
 
 export type QueueRowStatus = 'waiting' | 'running' | 'failed'
@@ -46,10 +46,15 @@ export function QueueRow({ title, status, actions, current, selected, onClick, d
   // The time left is said with the state, so the row's name starts with what it is.
   const label = meta ? `${state}, ${metaLabel ?? meta}` : state
   const dot = status === 'failed' ? styles.dot : paused ? cx(styles.dot, styles.pausedDot) : undefined
-  // The tooltip of the pause is on the main button, so it comes over the whole row
-  // but its buttons; a paused row has no Retry, the one of them with a tooltip.
+  // A paused row says why in its tooltip, with the title before it while the title is
+  // cut; whether it is, is read as the pointer or the focus comes to the row.
+  const [cut, setCut] = useState(false)
+  const pausedRow = Boolean(paused && status !== 'failed')
+  const measure = (event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>) => { if (pausedRow) setCut(isCut(event.currentTarget)) }
+  // The tooltip is on the main button, so it comes over the whole row but its
+  // buttons; a paused row has no Retry, the one of them with a tooltip.
   const row = (
-    <button type="button" aria-keyshortcuts={keyShortcuts} aria-current={current ? 'true' : undefined} aria-pressed={selected === undefined ? undefined : selected} className={styles.row} onClick={onClick}>
+    <button type="button" aria-keyshortcuts={keyShortcuts} aria-current={current ? 'true' : undefined} aria-pressed={selected === undefined ? undefined : selected} className={styles.row} onClick={onClick} onPointerEnter={measure} onFocus={measure}>
       <span className={styles.status}>
         <span role="img" aria-label={label} className={dot} />
       </span>
@@ -63,7 +68,9 @@ export function QueueRow({ title, status, actions, current, selected, onClick, d
       {...props}
     >
       {drop && <span className={styles.dropLine} data-place={drop} aria-hidden />}
-      {paused && status !== 'failed' ? <Tooltip text={paused}>{row}</Tooltip> : row}
+      {pausedRow
+        ? <Tooltip key="paused" text={cut ? `${title} (${paused})` : paused!}>{row}</Tooltip>
+        : <Tooltip key="title" text={title} whenCut>{row}</Tooltip>}
       {actions != null && <span className={styles.actions} data-row-actions>{actions}</span>}
     </div>
   )

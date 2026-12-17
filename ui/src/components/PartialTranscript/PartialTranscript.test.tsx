@@ -1,6 +1,11 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render as renderBare, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import { PartialTranscript, type TextPiece } from './PartialTranscript'
+
+// Names cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 const piece = (i: number, text = `Piece number ${i} has five words.`): TextPiece => ({ start: i * 30, end: i * 30 + 28, text })
 const pieces = (n: number) => Array.from({ length: n }, (_, i) => piece(i))

@@ -1,8 +1,12 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderBare, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
 import { RecordingRow } from './RecordingRow'
+
+// Titles cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 const speakers = ['Anna Petrova', 'Mark Ellis', 'Lena Kovacs', 'Oliver Grant', 'Priya Shah']
   .map((name, i) => ({ id: name, name, color: 1 as const, title: `${i}` }))
@@ -85,4 +89,17 @@ test('Escape in the field gives nothing', async () => {
   render(<RecordingRow title="Weekly sync" renaming onRenameDone={onRenameDone} />)
   await userEvent.keyboard('Renamed{Escape}')
   expect(onRenameDone).toHaveBeenCalledExactlyOnceWith(null)
+})
+
+test('a title cut to fit shows whole in a tooltip, one that fits has none', async () => {
+  const LONG = 'Quarterly planning with the design, research and engineering teams'
+  render(<><RecordingRow title="Standup" /><RecordingRow title={LONG} /></>)
+  // jsdom has no layout: the long title is wider than its place.
+  const title = screen.getByText(LONG)
+  Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 400 })
+  Object.defineProperty(title, 'clientWidth', { configurable: true, value: 120 })
+  screen.getByRole('button', { name: 'Standup' }).focus()
+  expect(screen.queryByRole('tooltip')).toBeNull()
+  screen.getByRole('button', { name: LONG }).focus()
+  expect((await screen.findByRole('tooltip')).textContent).toBe(LONG)
 })

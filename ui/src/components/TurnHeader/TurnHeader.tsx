@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef } from 'react'
 import { cx } from '../../styles/cx'
 import type { SpeakerColor } from '../../styles/speaker-colors'
 import { Avatar } from '../Avatar/Avatar'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './TurnHeader.module.css'
 
 export interface TurnHeaderSpeaker {
@@ -30,31 +31,34 @@ type TurnHeaderProps = Omit<ComponentPropsWithRef<'div'>, 'children'> & {
 export function TurnHeader({ speaker, time, open, onOpenMenu, onSeek, className, ...props }: TurnHeaderProps) {
   return (
     <div className={cx(styles.turnHeader, className)} {...props}>
-      <button
-        type="button"
-        tabIndex={-1}
-        data-nav=""
-        className={cx(styles.name, open && styles.open)}
-        aria-haspopup={onOpenMenu ? 'dialog' : undefined}
-        aria-expanded={onOpenMenu ? (open ?? false) : undefined}
-        aria-disabled={onOpenMenu ? undefined : true}
-        aria-label={speaker.kind === 'pending' ? 'Speaker not known yet' : undefined}
-        onClick={event => onOpenMenu?.(event.currentTarget)}
-      >
-        {speaker.kind === 'pending' ? (
-          <>
-            <span className={styles.avatarSkeleton} />
-            <span className={styles.nameSkeleton} />
-          </>
-        ) : (
-          <>
-            {speaker.kind === 'named'
-              ? <Avatar size="small" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
-              : <Avatar size="small" kind={speaker.kind} aria-hidden />}
-            <span className={styles.label}>{speaker.name}</span>
-          </>
-        )}
-      </button>
+      {/* A long name ends in an ellipsis before the time and shows whole in a tooltip. */}
+      <Tooltip text={speaker.kind === 'pending' ? '' : speaker.name} whenCut>
+        <button
+          type="button"
+          tabIndex={-1}
+          data-nav=""
+          className={cx(styles.name, open && styles.open)}
+          aria-haspopup={onOpenMenu ? 'dialog' : undefined}
+          aria-expanded={onOpenMenu ? (open ?? false) : undefined}
+          aria-disabled={onOpenMenu ? undefined : true}
+          aria-label={speaker.kind === 'pending' ? 'Speaker not known yet' : undefined}
+          onClick={event => onOpenMenu?.(event.currentTarget)}
+        >
+          {speaker.kind === 'pending' ? (
+            <>
+              <span className={styles.avatarSkeleton} />
+              <span className={styles.nameSkeleton} />
+            </>
+          ) : (
+            <>
+              {speaker.kind === 'named'
+                ? <Avatar size="small" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
+                : <Avatar size="small" kind={speaker.kind} aria-hidden />}
+              <span className={styles.label}>{speaker.name}</span>
+            </>
+          )}
+        </button>
+      </Tooltip>
       <button type="button" tabIndex={-1} data-nav="" className={styles.time} aria-label={`Go to ${time}`} onClick={onSeek}><span className={styles.timeText}>{time}</span></button>
     </div>
   )

@@ -12,6 +12,7 @@ import { ModalBody } from '../ModalBody/ModalBody'
 import { ModalFooter } from '../ModalFooter/ModalFooter'
 import { ModalHeader } from '../ModalHeader/ModalHeader'
 import { Stack } from '../Stack/Stack'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './EventPickerModal.module.css'
 
 export interface EventPickerModalProps {
@@ -53,7 +54,7 @@ const sameEvent = (event: CalendarEvent, key: RecordingEventKey | null | undefin
 function EventRow({ event, calendar, linked, disabled, onPick }: { event: CalendarEvent; calendar: string; linked: boolean; disabled: boolean; onPick: () => void }) {
   return (
     <button type="button" className={cx(styles.row, linked && styles.linked)} disabled={linked || disabled} onClick={onPick}>
-      <span className={styles.rowTitle}>{event.title}</span>
+      <Tooltip text={event.title} whenCut><span className={styles.rowTitle}>{event.title}</span></Tooltip>
       <span className={styles.rowTime}>{timeOf(event.start)}–{timeOf(event.end)}</span>
       <span className={styles.rowMeta}>
         {calendar}

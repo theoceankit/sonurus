@@ -2,6 +2,7 @@ import { useEffect, useRef, type ComponentPropsWithRef } from 'react'
 import { cx } from '../../styles/cx'
 import { Avatar } from '../Avatar/Avatar'
 import { Icon } from '../Icon/Icon'
+import { Tooltip } from '../Tooltip/Tooltip'
 import type { MentionOption, MentionSection } from './mention-list'
 import styles from './MentionList.module.css'
 
@@ -44,14 +45,14 @@ export function MentionList({ sections, active, onSelect, onHover, className, ..
                   ? (
                       <>
                         <Avatar name={option.speaker.name} color={option.speaker.color} photo={option.speaker.photo} size="small" />
-                        <span className={styles.label}>{option.speaker.name}</span>
+                        <Tooltip text={option.speaker.name} whenCut><span className={styles.label}>{option.speaker.name}</span></Tooltip>
                         {option.speaker.handle && <span className={styles.meta}>@{option.speaker.handle}</span>}
                       </>
                     )
                   : (
                       <>
                         <Icon name="add" className={styles.leading} />
-                        <span className={styles.label}>Mention "{option.name}"</span>
+                        <Tooltip text={`Mention "${option.name}"`} whenCut><span className={styles.label}>Mention "{option.name}"</span></Tooltip>
                       </>
                     )}
               </div>

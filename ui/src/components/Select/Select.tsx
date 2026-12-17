@@ -1,5 +1,5 @@
 import * as RadixSelect from '@radix-ui/react-select'
-import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { cx } from '../../styles/cx'
 import field from '../../styles/field.module.css'
 import { Icon } from '../Icon/Icon'
@@ -7,6 +7,7 @@ import { MenuItem } from '../MenuItem/MenuItem'
 import { MenuSurface } from '../Menu/Menu'
 import { useModal } from '../Modal/Modal'
 import { Stack } from '../Stack/Stack'
+import { markFocusGivenBack, Tooltip } from '../Tooltip/Tooltip'
 import styles from './Select.module.css'
 
 export type SelectOption = {
@@ -47,21 +48,26 @@ export function Select({ label, 'aria-label': ariaLabel, value, options, onValue
   const labelId = useId()
   const current = options.find(option => option.value === value)
   const [openedBy, setOpenedBy] = useState<'pointer' | undefined>()
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <Stack gap={1} align="stretch" className={cx(styles.select, disabled && styles.disabled, className)}>
       {label
         ? <span id={labelId} className={styles.label}>{label}</span>
         : <span id={labelId} hidden>{ariaLabel}</span>}
       <RadixSelect.Root value={current ? value : ''} onValueChange={onValueChange} disabled={disabled}>
-        <RadixSelect.Trigger
-          className={cx(field.field, styles.trigger)}
-          aria-labelledby={labelId}
-          onPointerDown={() => setOpenedBy('pointer')}
-          onKeyDown={() => setOpenedBy(undefined)}
-        >
-          <span className={cx(styles.value, !current && styles.placeholder)}>{current?.label ?? placeholder ?? ''}</span>
-          <Icon name="chevron-down" size={12} className={styles.chevron} />
-        </RadixSelect.Trigger>
+        {/* A value cut to fit shows whole in a tooltip, as an option of the list does. */}
+        <Tooltip text={current?.label ?? ''} whenCut>
+          <RadixSelect.Trigger
+            ref={trigger}
+            className={cx(field.field, styles.trigger)}
+            aria-labelledby={labelId}
+            onPointerDown={() => setOpenedBy('pointer')}
+            onKeyDown={() => setOpenedBy(undefined)}
+          >
+            <span className={cx(styles.value, !current && styles.placeholder)}>{current?.label ?? placeholder ?? ''}</span>
+            <Icon name="chevron-down" size={12} className={styles.chevron} />
+          </RadixSelect.Trigger>
+        </Tooltip>
         <RadixSelect.Portal>
           <RadixSelect.Content
             asChild
@@ -74,6 +80,8 @@ export function Select({ label, 'aria-label': ariaLabel, value, options, onValue
             collisionPadding={OFFSET}
             onPointerMove={pointerInput}
             onKeyDownCapture={keyboardInput}
+            // Focus given back to the field on closing does not show its tooltip.
+            onCloseAutoFocus={() => { if (trigger.current) markFocusGivenBack(trigger.current) }}
           >
             <MenuSurface className={styles.list}>
               <RadixSelect.Viewport asChild>

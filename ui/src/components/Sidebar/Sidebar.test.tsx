@@ -1,10 +1,13 @@
-import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, render as renderBare, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { useState, type ReactElement } from 'react'
 import { expect, test, vi } from 'vitest'
 import { OverlayProvider } from '../../OverlayProvider'
 import { MenuAction } from '../Menu/Menu'
 import { Sidebar, type SidebarRecording, type SidebarSection, type SidebarSlot } from './Sidebar'
+
+// Titles cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 const recording = (id: number, title: string) => ({ id, title, speakers: [], isNew: false })
 const SECTIONS: SidebarSection[] = [
@@ -73,14 +76,14 @@ const row = (name: string) => screen.getByRole('button', { name: new RegExp(name
 
 test('the contextmenu event of a row opens its menu and does not open the recording', () => {
   const onOpen = vi.fn()
-  render(<OverlayProvider><Sidebar sections={SECTIONS} onOpen={onOpen} rowMenu={rowMenu()} /></OverlayProvider>)
+  render(<Sidebar sections={SECTIONS} onOpen={onOpen} rowMenu={rowMenu()} />)
   fireEvent.contextMenu(row('Call with Mark'))
   expect(screen.getByRole('menuitem', { name: 'Rename Call with Mark' })).toBeTruthy()
   expect(onOpen).not.toHaveBeenCalled()
 })
 
 test('the row of an open menu looks as under the pointer until it closes', async () => {
-  render(<OverlayProvider><Sidebar sections={SECTIONS} rowMenu={rowMenu()} /></OverlayProvider>)
+  render(<Sidebar sections={SECTIONS} rowMenu={rowMenu()} />)
   fireEvent.contextMenu(row('Call with Mark'))
   expect(row('Call with Mark').className).toMatch(/menuOpen/)
   expect(row('Design review').className).not.toMatch(/menuOpen/)
@@ -89,7 +92,7 @@ test('the row of an open menu looks as under the pointer until it closes', async
 })
 
 test('without a menu the contextmenu event opens nothing', () => {
-  render(<OverlayProvider><Sidebar sections={SECTIONS} /></OverlayProvider>)
+  render(<Sidebar sections={SECTIONS} />)
   fireEvent.contextMenu(row('Call with Mark'))
   expect(screen.queryByRole('menu')).toBeNull()
 })
@@ -107,9 +110,9 @@ test('Rename from the menu leaves the focus in the field', async () => {
   const Harness = () => {
     const [renamingId, setRenamingId] = useState<number | null>(null)
     return (
-      <OverlayProvider>
+      <>
         <Sidebar sections={SECTIONS} rowMenu={rowMenu(setRenamingId)} renamingId={renamingId} onRenameDone={() => setRenamingId(null)} />
-      </OverlayProvider>
+      </>
     )
   }
   render(<Harness />)
@@ -125,7 +128,7 @@ test('Rename from the menu leaves the focus in the field', async () => {
 })
 
 test('a menu opened from the keyboard gives the focus back to its row', async () => {
-  render(<OverlayProvider><Sidebar sections={SECTIONS} rowMenu={rowMenu()} /></OverlayProvider>)
+  render(<Sidebar sections={SECTIONS} rowMenu={rowMenu()} />)
   row('Call with Mark').focus()
   fireEvent.contextMenu(row('Call with Mark'))
   await userEvent.keyboard('{Escape}')
@@ -144,7 +147,7 @@ const ctrl = navigator.platform.match(/mac/i) ? 'Meta' : 'Control'
 function Selectable({ currentId = 1, initial = null, onOpen = vi.fn(), withMenu = false, sections = SECTIONS }: { currentId?: number; initial?: number[] | null; onOpen?: (id: number) => void; withMenu?: boolean; sections?: SidebarSection[] }) {
   const [selected, setSelected] = useState<number[] | null>(initial)
   return (
-    <OverlayProvider>
+    <>
       <Sidebar
         sections={sections}
         currentId={currentId}
@@ -153,7 +156,7 @@ function Selectable({ currentId = 1, initial = null, onOpen = vi.fn(), withMenu 
         onSelectionChange={setSelected}
         rowMenu={withMenu ? rowMenu() : undefined}
       />
-    </OverlayProvider>
+    </>
   )
 }
 const selectedTitles = () => screen.queryAllByRole('button', { pressed: true }).map(b => b.textContent)

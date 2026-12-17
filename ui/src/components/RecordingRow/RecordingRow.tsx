@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { cx } from '../../styles/cx'
 import { AvatarStack, type StackSpeaker } from '../AvatarStack/AvatarStack'
 import { TitleField } from '../TitleField/TitleField'
+import { Tooltip } from '../Tooltip/Tooltip'
 import styles from './RecordingRow.module.css'
 
 interface RecordingRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title' | 'children'> {
@@ -45,16 +46,19 @@ export function RecordingRow({ title, speakers = [], isNew, current, selected, m
       </div>
     )
   }
+  // A title cut to fit shows whole in a tooltip.
   return (
-    <button
-      type={type}
-      aria-current={current ? 'true' : undefined}
-      aria-pressed={selected === undefined ? undefined : selected}
-      className={cx(styles.recordingRow, current && styles.current, selected && styles.selected, menuOpen && styles.menuOpen, dragging && styles.dragging, className)}
-      {...props}
-    >
-      {content(<span className={styles.title}>{title}</span>)}
-      {drop && <span className={styles.dropLine} data-place={drop} aria-hidden />}
-    </button>
+    <Tooltip text={title} whenCut>
+      <button
+        type={type}
+        aria-current={current ? 'true' : undefined}
+        aria-pressed={selected === undefined ? undefined : selected}
+        className={cx(styles.recordingRow, current && styles.current, selected && styles.selected, menuOpen && styles.menuOpen, dragging && styles.dragging, className)}
+        {...props}
+      >
+        {content(<span className={styles.title}>{title}</span>)}
+        {drop && <span className={styles.dropLine} data-place={drop} aria-hidden />}
+      </button>
+    </Tooltip>
   )
 }

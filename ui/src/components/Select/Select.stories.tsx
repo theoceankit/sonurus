@@ -45,6 +45,16 @@ export const Disabled: Story = { args: { disabled: true } }
 
 export const LongList: Story = { render: () => <Controlled label="Language" options={LANGUAGES} value="0" /> }
 
+const MICROPHONES: SelectOption[] = [
+  { value: 'default', label: 'System default' },
+  { value: 'studio', label: 'Built-in Audio Analog Stereo, Studio Microphone of the Meeting Room' },
+  { value: 'headset', label: 'Jabra Evolve2 65 Flex Headset, Hands-Free Profile, Bluetooth' },
+]
+
+// A name cut to fit, in the field and in the list, shows whole in a tooltip: on
+// hover, on Tab to the field and on the arrow keys in the list. A name that fits has none.
+export const LongNames: Story = { render: () => <Controlled label="Microphone" options={MICROPHONES} value="studio" /> }
+
 // The list near the bottom of a window opens upwards or scrolls, and stays in the window.
 export const AtTheBottomOfAModal: Story = {
   decorators: [Story => <Story />],

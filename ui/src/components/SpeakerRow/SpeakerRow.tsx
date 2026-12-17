@@ -65,9 +65,11 @@ export function SpeakerRow(props: SpeakerRowProps) {
   const hasActions = Boolean(onPlay || onAssign)
   return (
     <div className={cx(styles.speakerRow, selected && styles.selected, hasActions && styles.hasActions, highlighted !== undefined && styles.followsHighlight, className)} data-highlighted={highlighted ? '' : undefined} {...rest}>
-      {onSelect
-        ? <button type="button" className={styles.main} aria-current={selected ? 'true' : undefined} onClick={onSelect}>{content}</button>
-        : <div className={styles.main}>{content}</div>}
+      <Tooltip text={speaker.name} whenCut>
+        {onSelect
+          ? <button type="button" className={styles.main} aria-current={selected ? 'true' : undefined} onClick={onSelect}>{content}</button>
+          : <div className={styles.main}>{content}</div>}
+      </Tooltip>
       {hasActions && (
         <TooltipGroup>
           <span className={styles.actions}>

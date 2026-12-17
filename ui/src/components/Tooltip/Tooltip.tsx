@@ -1,8 +1,9 @@
 import * as RadixTooltip from '@radix-ui/react-tooltip'
 import {
-  cloneElement, createContext, useContext, useEffect, useId, useRef, useState,
-  type ComponentPropsWithRef, type FocusEvent, type PointerEvent, type ReactElement,
+  cloneElement, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
+  type ComponentPropsWithRef, type FocusEvent, type PointerEvent, type ReactElement, type Ref,
 } from 'react'
+import { cx } from '../../styles/cx'
 import styles from './Tooltip.module.css'
 
 export type TooltipPlacement = 'above' | 'below' | 'none'
@@ -65,9 +66,6 @@ interface From {
   trigger: DOMRect | undefined
   lift: number
 }
-
-// Radix names the tooltip in the trigger's aria-describedby while it is open.
-const triggerOf = (element: HTMLElement) => element.id ? document.querySelector(`[aria-describedby~="${element.id}"]`) : null
 
 function liftOf(element: HTMLElement): number {
   const [, y] = getComputedStyle(element).translate.split(' ')
@@ -147,13 +145,31 @@ interface TooltipProps extends Omit<ComponentPropsWithRef<typeof RadixTooltip.Tr
   // One element that takes a ref and pointer handlers.
   children: ReactElement
   open?: boolean
+  // For a name that may be cut to fit: the tooltip, its whole text, shows only while
+  // the control or text in it is cut by an ellipsis.
+  whenCut?: boolean
+}
+
+// Text of the element or in it that does not fit its place and ends in an ellipsis.
+export function isCut(element: Element): boolean {
+  return [element, ...element.querySelectorAll('*')].some(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow === 'ellipsis')
+}
+
+function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (typeof ref === 'function') ref(value)
+  else if (ref) ref.current = value
 }
 
 // The distance from the control, the arrow comes on top of it.
 const OFFSET = 4
 
-export function Tooltip({ text, placement = 'above', children, open, onPointerLeave, onFocus, ...props }: TooltipProps) {
+export function Tooltip({ text, placement = 'above', children, open, whenCut, onPointerLeave, onFocus, ref, ...props }: TooltipProps) {
   const group = useContext(GroupContext)
+  const trigger = useRef<HTMLElement | null>(null)
+  const triggerRef = useCallback((node: HTMLElement | null) => {
+    trigger.current = node
+    setRef(ref, node)
+  }, [ref])
   const owner = useId()
   const [shown, setShown] = useState(false)
   const content = useRef<HTMLDivElement>(null)
@@ -165,7 +181,14 @@ export function Tooltip({ text, placement = 'above', children, open, onPointerLe
     group?.setActive(current => shown ? owner : current === owner ? null : current)
   }, [group?.setActive, shown, owner])
 
+  // The control is already named by the whole name, and Radix describes it by the
+  // tooltip once more while it is open: a screen reader would say the name twice.
+  useLayoutEffect(() => {
+    if (whenCut && shown) trigger.current?.removeAttribute('aria-describedby')
+  }, [whenCut, shown])
+
   const handleOpenChange = (next: boolean) => {
+    if (next && whenCut && !(text && trigger.current && isCut(trigger.current))) return
     if (!next && overGap.current) {
       overGap.current = false
       return
@@ -194,31 +217,35 @@ export function Tooltip({ text, placement = 'above', children, open, onPointerLe
   const handlePlaced = () => {
     const element = content.current
     if (!group || !element || !plate.current) return
-    const trigger = triggerOf(element)
-    group.last.current = { owner, element, plate: plate.current, trigger, setOpen: setShown }
+    group.last.current = { owner, element, plate: plate.current, trigger: trigger.current, setOpen: setShown }
     const last = replacing.current
     replacing.current = null
     delete element.dataset.handoff
     if (!last) return
     const start = replace(last)
     if (start.side !== element.dataset.side) return
-    stayAndPoint(element, plate.current, start, lift(start, element, trigger))
+    stayAndPoint(element, plate.current, start, lift(start, element, trigger.current))
   }
 
   return (
     <RadixTooltip.Root
-      open={open ?? (group ? shown : undefined)}
+      open={open ?? (group || whenCut ? shown : undefined)}
       onOpenChange={handleOpenChange}
       delayDuration={group?.active ? 0 : undefined}
-      disableHoverableContent={group ? true : undefined}
+      // A name cut to fit may cover the row above it: it lets the pointer through to
+      // that row and goes as the pointer leaves the name.
+      disableHoverableContent={group || whenCut ? true : undefined}
     >
-      <RadixTooltip.Trigger asChild onPointerLeave={handlePointerLeave} onFocus={handleFocus} {...props}>{children}</RadixTooltip.Trigger>
+      <RadixTooltip.Trigger
+        asChild
+        ref={triggerRef}
+        onPointerLeave={handlePointerLeave} onFocus={handleFocus} {...props}>{children}</RadixTooltip.Trigger>
       <RadixTooltip.Portal>
         <RadixTooltip.Content
           ref={content}
           side={placement === 'below' ? 'bottom' : 'top'}
           sideOffset={OFFSET}
-          className={styles.tooltip}
+          className={cx(styles.tooltip, whenCut && styles.passThrough)}
           {...{ onPlaced: handlePlaced } as object}
           onAnimationEnd={event => {
             // Settled, it does not come in again as Radix's opening.

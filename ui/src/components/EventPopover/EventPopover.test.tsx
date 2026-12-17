@@ -1,8 +1,13 @@
 import * as Popover from '@radix-ui/react-popover'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render as renderBare, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import type { RecordingEvent } from '../../api/types'
 import { EventPopover } from './EventPopover'
+
+// Names cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 const EVENT: RecordingEvent = {
   calendar_id: 'work', calendar_name: 'Work', uid: 'standup', title: 'Standup',

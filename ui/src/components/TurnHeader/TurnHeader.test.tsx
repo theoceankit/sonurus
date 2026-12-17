@@ -1,10 +1,15 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderBare, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 import { expect, test, vi } from 'vitest'
+import { OverlayProvider } from '../../OverlayProvider'
 import tokens from '../../styles/tokens.css?raw'
 import { TurnHeader } from './TurnHeader'
 import css from './TurnHeader.module.css?raw'
 import turnHeaderCss from './TurnHeader.module.css?raw'
+
+// Names cut to fit show in tooltips, which need the provider of the app.
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: OverlayProvider })
 
 const NAMED = { kind: 'named', name: 'Mark Ellis', color: 1 } as const
 
@@ -106,4 +111,18 @@ test('the letters are centred, not their line boxes', () => {
 
 test('the layer of a paragraph under it keeps away from the avatar', () => {
   expect(turnHeaderCss).toMatch(/\.turnHeader \{[^}]*padding: var\(--space-1\) var\(--space-2\);/)
+})
+
+test('a long name cut before the time shows whole in a tooltip, one that fits does not', async () => {
+  const LONG = { kind: 'named', name: 'Alexandra Konstantinopolskaya-Wellington', color: 2 } as const
+  render(<><TurnHeader speaker={NAMED} time="00:05" /><TurnHeader speaker={LONG} time="00:12" /></>)
+  // jsdom has no layout: the long name is wider than its place.
+  const label = screen.getByText(LONG.name)
+  Object.defineProperty(label, 'scrollWidth', { configurable: true, value: 400 })
+  Object.defineProperty(label, 'clientWidth', { configurable: true, value: 120 })
+  // The buttons take no stop of Tab: the list moves to them with the arrow keys.
+  screen.getByRole('button', { name: 'Mark Ellis' }).focus()
+  expect(screen.queryByRole('tooltip')).toBeNull()
+  screen.getByRole('button', { name: LONG.name }).focus()
+  expect((await screen.findByRole('tooltip')).textContent).toBe(LONG.name)
 })

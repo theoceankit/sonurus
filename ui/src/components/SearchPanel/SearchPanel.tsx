@@ -14,6 +14,7 @@ import { ScrollFade, useScrollEdges } from '../ScrollFade/ScrollFade'
 import { SearchHit, type SearchHitKind } from '../SearchHit/SearchHit'
 import { SearchResult } from '../SearchResult/SearchResult'
 import { SpeakerFilterMenu, type FilterSpeaker } from '../SpeakerFilterMenu/SpeakerFilterMenu'
+import { Tooltip } from '../Tooltip/Tooltip'
 import shimmer from '../../styles/shimmer.module.css'
 import styles from './SearchPanel.module.css'
 
@@ -292,7 +293,7 @@ export function SearchPanel({
           {shownSuggestions.map(speaker => (
             <button key={speaker.id} type="button" className={styles.suggestion} onClick={() => onSpeakerFilter(speaker)}>
               <Avatar size="xs" name={speaker.name} color={speaker.color} photo={speaker.photo} aria-hidden />
-              <span className={styles.suggestionName}>{speaker.name}</span>
+              <Tooltip text={speaker.name} whenCut><span className={styles.suggestionName}>{speaker.name}</span></Tooltip>
             </button>
           ))}
         </div>

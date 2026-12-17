@@ -108,7 +108,7 @@ export function NotesPanel({
               {expanded && (
                 <Inline gap={2} className={styles.heading}>
                   <span className={styles.title}>Notes</span>
-                  {title && <span className={styles.recording}>{title}</span>}
+                  {title && <Tooltip text={title} placement="below" whenCut><span className={styles.recording}>{title}</span></Tooltip>}
                 </Inline>
               )}
               <span className={styles.spacer} />
