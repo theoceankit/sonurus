@@ -1530,6 +1530,17 @@ def test_audio_mp3_that_cannot_be_encoded_is_500(client, tmp_path):
     assert res.json()["detail"] == "Could not encode the audio"
 
 
+def test_audio_mp3_whose_encoding_stalls_says_so(client, tmp_path):
+    from app.services import audio_export
+    audio = tmp_path / "talk.wav"
+    audio.write_bytes(b"RIFF")
+    stalled = audio_export.AudioExportStalled("ffmpeg made no progress for 60 s")
+    with patch.object(audio_export, "mp3_of", side_effect=stalled):
+        res = client.get(f"/transcripts/{_save(audio)}/audio/mp3")
+    assert res.status_code == 500
+    assert res.json()["detail"] == "Encoding the audio stopped making progress"
+
+
 def test_audio_mp3_unknown_transcript_or_missing_file_is_404(client, tmp_path):
     assert client.get("/transcripts/999/audio/mp3").status_code == 404
     res = client.get(f"/transcripts/{_save(tmp_path / 'gone.wav')}/audio/mp3")

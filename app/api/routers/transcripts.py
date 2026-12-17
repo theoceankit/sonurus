@@ -242,7 +242,7 @@ def get_transcript_audio(
     responses={
         200: {"content": {"audio/mpeg": {}}},
         404: {"description": "No such transcript, or its audio file is gone"},
-        500: {"description": "The audio could not be encoded"},
+        500: {"description": "The audio could not be encoded, or the encoding stopped making progress"},
     },
 )
 def get_transcript_audio_mp3(
@@ -251,7 +251,8 @@ def get_transcript_audio_mp3(
 ):
     """The audio of a recording as an mp3, for Export: an mp3 as it is, anything
     else encoded with ffmpeg into a temporary file that is deleted once sent.
-    Nothing is written to the recordings directory."""
+    ffmpeg making no progress for a minute is stopped. Nothing is written to
+    the recordings directory."""
     try:
         audio_path = storage.audio_file(transcript_id)
     except ValueError:
@@ -260,6 +261,9 @@ def get_transcript_audio_mp3(
         raise HTTPException(status_code=404, detail="Audio file not found")
     try:
         mp3 = audio_export.mp3_of(audio_path)
+    except audio_export.AudioExportStalled as e:
+        log.warning(f"mp3 of transcript {transcript_id}: {e}")
+        raise HTTPException(status_code=500, detail="Encoding the audio stopped making progress")
     except audio_export.AudioExportError as e:
         log.warning(f"mp3 of transcript {transcript_id}: {e}")
         raise HTTPException(status_code=500, detail="Could not encode the audio")

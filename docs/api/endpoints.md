@@ -558,7 +558,9 @@ The audio of a recording as an mp3 (`audio/mpeg`), for [Export](../ui/electron/t
 
 The temporary file is `sonorus-export-<tag>-<random>.mp3`, the tag made from the data folder (12 hex digits of the SHA-256 of `DATA_DIR`). A backend stopped while encoding leaves it behind; the next start removes the files of its own tag (`remove_orphan_exports()`, in the lifespan), and never those of another data folder, since a dev and a packaged backend may be exporting at the same time.
 
-Returns `404` for an unknown id, or when the recording has no file or its file is gone, and `500` when ffmpeg is missing or cannot encode the file.
+ffmpeg reports its progress twice a second (`-progress pipe:1`); the encoding has moved when the time encoded (`out_time_us`) or the bytes written (`total_size`) change. ffmpeg that has not moved for 60 seconds (`STALL_SECONDS`), as on a file that cannot be read, is killed, its temporary file deleted, and the answer is `500` with the detail `Encoding the audio stopped making progress`. A long recording on a slow machine is never cut off for the time it takes: an encoding many times faster than real time moves in every report. A minute and not less, so that a disk waking up or a busy machine does not stop an encoding that would have finished; Electron stops waiting only after 10 minutes without a byte, so the backend's limit comes first.
+
+Returns `404` for an unknown id, or when the recording has no file or its file is gone, and `500` when ffmpeg is missing, cannot encode the file (detail `Could not encode the audio`) or stops making progress.
 
 ### `GET /transcripts/{id}/waveform`
 

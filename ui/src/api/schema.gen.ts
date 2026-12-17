@@ -1072,7 +1072,8 @@ export interface paths {
          * Get Transcript Audio Mp3
          * @description The audio of a recording as an mp3, for Export: an mp3 as it is, anything
          *     else encoded with ffmpeg into a temporary file that is deleted once sent.
-         *     Nothing is written to the recordings directory.
+         *     ffmpeg making no progress for a minute is stopped. Nothing is written to
+         *     the recordings directory.
          */
         get: operations["get_transcript_audio_mp3_transcripts__transcript_id__audio_mp3_get"];
         put?: never;
@@ -5066,7 +5067,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description The audio could not be encoded */
+            /** @description The audio could not be encoded, or the encoding stopped making progress */
             500: {
                 headers: {
                     [name: string]: unknown;
