@@ -162,9 +162,11 @@ export function Modal({ size = 'small', type = 'default', open, defaultOpen, onO
       onCloseAutoFocus={event => {
         event.preventDefault()
         // What opened it may be gone by now, such as the row of a deleted model, or a
-        // window that closed to open this one: then the window still open under it.
+        // window that closed to open this one, or on its way out, inert, such as the
+        // last card of a review: then the window still open under it.
         // Focus given back does not show the tooltip of what opened it.
-        const back = returnTo.current?.isConnected ? returnTo.current : openWindowUnder(content.current)
+        const there = returnTo.current?.isConnected && !returnTo.current.closest('[inert]')
+        const back = there ? returnTo.current : openWindowUnder(content.current)
         if (back) returnFocus(back)
       }}
     >

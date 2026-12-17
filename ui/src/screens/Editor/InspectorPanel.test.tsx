@@ -899,3 +899,71 @@ describe('invitees of the event of the recording', () => {
     expect((await client.listSpeakers()).find(s => s.name === 'Casper')?.emails).toEqual(['ghost@example.com'])
   })
 })
+
+// The control that had the focus leaves with the card: the focus goes on in the panel.
+describe('focus after a voice leaves the review', () => {
+  const focused = () => document.activeElement as HTMLElement
+
+  test('the last assignment puts it on the row of the speaker the voice went to', async () => {
+    setup(WEEKLY_SYNC_ID)
+    await counter('1 of 1')
+    await userEvent.click(within(card()).getByRole('button', { name: /Mark Ellis/ }))
+    await userEvent.click(within(card()).getByRole('button', { name: 'Assign' }))
+    await waitFor(() => expect(focused().getAttribute('aria-label')).toBe('Assign Mark Ellis'))
+  })
+
+  test('so does the last one from More speakers', async () => {
+    setup(WEEKLY_SYNC_ID)
+    await counter('1 of 1')
+    await userEvent.click(within(card()).getByRole('button', { name: 'More speakers' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Assign' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(focused().getAttribute('aria-label')).toBe('Assign Mark Ellis'))
+  })
+
+  test('and the last one to a new speaker, on their row', async () => {
+    setup(WEEKLY_SYNC_ID)
+    await counter('1 of 1')
+    await userEvent.click(within(card()).getByRole('button', { name: 'New speaker' }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'Olivia Brown')
+    await userEvent.click(button('Create and assign'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(focused().getAttribute('aria-label')).toBe('Assign Olivia Brown'))
+  })
+
+  test('a speaker behind Show N more: on Show N more', async () => {
+    room(58)
+    setup(WEEKLY_SYNC_ID)
+    await counter('1 of 1')
+    await userEvent.click(within(card()).getByRole('button', { name: /Lena Kovacs/ }))
+    await userEvent.click(within(card()).getByRole('button', { name: 'Assign' }))
+    await waitFor(() => expect(focused().textContent).toMatch(/^Show \d more/))
+  })
+
+  test('a confirmed possible match moves it on too', async () => {
+    setup(WEEKLY_SYNC_ID, possibleMatches, { initialSpeakerId: oliver })
+    await counter('3 of 4')
+    await userEvent.click(within(card()).getByRole('button', { name: 'Assign' }))
+    await counter('4 of 4')
+    await waitFor(() => expect(focused()).toBe(card().querySelector('[aria-pressed]')))
+  })
+
+  test('with more to review, on the first choice of the next card', async () => {
+    setup()
+    await counter('1 of 4')
+    await userEvent.click(within(card()).getByRole('button', { name: /Sofia Ramos/ }))
+    await userEvent.click(within(card()).getByRole('button', { name: 'Assign' }))
+    await counter('2 of 4')
+    await waitFor(() => expect(focused()).toBe(card().querySelector('[aria-pressed]')))
+  })
+
+  test('and from a window over the card', async () => {
+    setup()
+    await counter('1 of 4')
+    await userEvent.click(within(card()).getByRole('button', { name: 'More speakers' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Assign' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await counter('2 of 4')
+    await waitFor(() => expect(focused()).toBe(card().querySelector('[aria-pressed]')))
+  })
+})

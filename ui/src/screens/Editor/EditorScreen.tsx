@@ -527,7 +527,7 @@ export function EditorScreen({ openRequest, jobDone = null, onFollow, onAlignmen
       transcriptId,
       speakerId: currentId,
       start: 'choose',
-      onAssign: target => latestChange.current({ transcriptId, fromSpeakerId: currentId, segmentStarts, target }),
+      onAssign: async target => { await latestChange.current({ transcriptId, fromSpeakerId: currentId, segmentStarts, target }) },
     })
   }, [selectedId])
 

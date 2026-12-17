@@ -73,10 +73,11 @@ export function ReviewCard({
             invited={candidate.invited}
             selected={candidate.id === selectedId}
             aria-pressed={candidate.id === selectedId}
+            data-review-choice
             onClick={() => onSelect?.(candidate.id)}
           />
         ))}
-        <Candidate kind="add" icon="more" onClick={onMore}>More speakers</Candidate>
+        <Candidate kind="add" icon="more" data-review-choice onClick={onMore}>More speakers</Candidate>
       </div>
       <div className={styles.actions}>
         <Button variant="secondary" className={styles.action} onClick={onSkip}>Skip</Button>

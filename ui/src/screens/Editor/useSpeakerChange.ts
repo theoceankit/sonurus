@@ -20,8 +20,9 @@ export function useSpeakerChange() {
   const speakers = useSpeakers().data
 
   // Rejects if it fails: whoever asked says so in its own place. A toast outlives
-  // the panel that showed it, so Undo works from another recording too.
-  const change = async ({ transcriptId, fromSpeakerId, segmentStarts, target: wanted }: SpeakerChange, onUndone?: () => void) => {
+  // the panel that showed it, so Undo works from another recording too. Resolves to
+  // the speaker the segments went to, a new one too.
+  const change = async ({ transcriptId, fromSpeakerId, segmentStarts, target: wanted }: SpeakerChange, onUndone?: () => void): Promise<string> => {
     const { photo, ...target } = { photo: undefined, ...wanted }
     const { speakerId, emailAdded } = await assign({ transcriptId, segmentStarts, target })
     // The speaker is there whatever happens to the photo: a failed one is only said.
@@ -51,6 +52,7 @@ export function useSpeakerChange() {
       },
     })
     forget = trackUndoToast([fromSpeakerId, ...('name' in target ? [speakerId] : [])], dismiss)
+    return speakerId
   }
 
   return { change, busy }
