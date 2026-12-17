@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type FocusEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type FocusEvent, type ReactNode, type RefObject } from 'react'
 import { useApi } from '../../api/ApiProvider'
 import type { SpeakerTarget } from '../../api/client'
 import { useBackendConnected, useConfirmPossibleMatch, useSpeakerCandidates, useSpeakers, useTranscript, useTranscriptJob, useWaveform } from '../../api/queries'
@@ -15,6 +15,7 @@ import { invitedMarks, inviteesOf, matchInvitees } from './invitees'
 import { SpeakerRow, type SpeakerRowProps } from '../../components/SpeakerRow/SpeakerRow'
 import { TalkTime } from '../../components/TalkTime/TalkTime'
 import { toast } from '../../components/Toast/toast-store'
+import { returnFocus } from '../../components/Tooltip/Tooltip'
 import { BAR_COUNT } from '../../components/Waveform/bars'
 import { createKeyStore, useIsKey, useKey, type KeyStore } from '../../media/active-segment'
 import { useClipPlayback, useClipState } from '../../media/clip-playback'
@@ -173,6 +174,8 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
     setShowAll(false)
   }
   const [picked, setPicked] = useState<{ speakerId: string; candidateId: string | null } | null>(null)
+  const cardRef = useRef<HTMLElement>(null)
+  const land = useFocusAfterReview(pending, cardRef, rowsBox)
 
   useEffect(() => { clip.stop() }, [clip, currentId, mode, open])
 
@@ -196,12 +199,14 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
     : isPossibleMatch ? answer?.candidates.find(candidate => candidate.suggested)?.speaker_id ?? null : null
 
   // All segments of a voice. Rejects if it fails: whoever asked says so in its own place.
-  const assignVoice = async (speakerId: string, target: SpeakerTarget) => {
+  // From the card, the focus goes on once the voice has left the review.
+  const assignVoice = async (speakerId: string, target: SpeakerTarget, fromCard = false) => {
     const segmentStarts = segments.filter(segment => effectiveSpeaker(segment) === speakerId).map(segment => segment.start)
     const reviewed = pending.includes(speakerId)
-    await change({ transcriptId, fromSpeakerId: speakerId, segmentStarts, target }, () => {
+    const to = await change({ transcriptId, fromSpeakerId: speakerId, segmentStarts, target }, () => {
       if (reviewed) setReview(state => selectSpeaker(state, speakerId))
     })
+    if (fromCard && reviewed) land(speakerId, to)
     // An undo brings the card back with nothing chosen, like any other.
     setPicked(null)
   }
@@ -210,6 +215,7 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
   // Undo works from another recording too, as with an assignment.
   const confirmMatch = async (speakerId: string) => {
     await setConfirmed({ transcriptId, speakerId, confirmed: true })
+    land(speakerId, speakerId)
     setPicked(null)
     toast({
       message: `Confirmed as ${speakers.find(speaker => speaker.id === speakerId)?.name}`,
@@ -233,13 +239,13 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
       })
       return
     }
-    assignVoice(currentId, { id: selectedId }).catch((error: Error) => {
+    assignVoice(currentId, { id: selectedId }, true).catch((error: Error) => {
       toast({ message: `Failed to assign the speaker: ${error.message}`, type: 'error' })
     })
   }
 
-  const ask = (speakerId: string, start: SpeakerRequest['start'], preselected: string | null = null) => {
-    onChooseSpeaker?.({ transcriptId, speakerId, start, preselected, onAssign: target => assignVoice(speakerId, target) })
+  const ask = (speakerId: string, start: SpeakerRequest['start'], preselected: string | null = null, fromCard = false) => {
+    onChooseSpeaker?.({ transcriptId, speakerId, start, preselected, onAssign: target => assignVoice(speakerId, target, fromCard) })
   }
 
   const renderRow = (row: SpeakerRowData) => {
@@ -250,6 +256,7 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
       <HighlightedRow
         key={row.id}
         highlight={highlight}
+        data-speaker-row={row.id}
         speaker={row}
         time={row.time}
         onPointerEnter={() => intent.enter(row.id)}
@@ -276,6 +283,7 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
           card: current && (
             <ReviewCard
               key={current.id}
+              ref={cardRef}
               speaker={current}
               possibleMatch={isPossibleMatch}
               initialTextExpanded={isPossibleMatch}
@@ -301,8 +309,8 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
               selectedId={selectedId}
               busy={busy || confirming}
               onSelect={id => setPicked({ speakerId: current.id, candidateId: id === selectedId ? null : id })}
-              onMore={() => ask(current.id, 'choose', selectedId)}
-              onNewSpeaker={() => ask(current.id, 'new')}
+              onMore={() => ask(current.id, 'choose', selectedId, true)}
+              onNewSpeaker={() => ask(current.id, 'new', null, true)}
               onSkip={() => setReview(state => skipSpeaker(state, pending))}
               onAssign={assignPicked}
               onClose={() => setReview(closeReview)}
@@ -348,6 +356,51 @@ function InspectorView({ transcript, speakers, candidates, playback, open, onClo
         )}
     </Inspector>
   )
+}
+
+// How long the focus may wait for a window over the panel to give it up.
+const LANDING_FRAMES = 120
+
+// The control that had the focus goes with the card once a voice leaves the review,
+// and a window opened from the card gives the focus back to nothing. It goes on to the
+// next card, on its first choice, or with the review over to the row of the speaker
+// the voice went to, or to Show N more when that row is behind it. Only focus left
+// with nothing takes it: what the person moved it to in the meantime keeps it.
+function useFocusAfterReview(pending: readonly string[], card: RefObject<HTMLElement | null>, rows: HTMLElement | null) {
+  const [landing, setLanding] = useState<{ from: string; to: string } | null>(null)
+  const target = useRef<(to: string) => HTMLElement | null>(() => null)
+  target.current = to => {
+    // The last card stays a moment on its way out, inert.
+    if (card.current?.isConnected && !card.current.closest('[inert]')) return card.current.querySelector<HTMLElement>('[data-review-choice]')
+    const row = rows?.querySelector(`[data-speaker-row="${CSS.escape(to)}"]`)
+    if (row && !row.closest('[inert]')) return row.querySelector<HTMLElement>('button:not(:disabled)')
+    return rows?.querySelector<HTMLElement>('button[aria-expanded]') ?? null
+  }
+  const cancel = useRef(() => {})
+  useEffect(() => () => cancel.current(), [])
+  useEffect(() => {
+    if (!landing || pending.includes(landing.from)) return
+    setLanding(null)
+    cancel.current()
+    let frame = 0
+    let frames = 0
+    const attempt = () => {
+      // A window over the panel holds the focus until it is gone.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+        if (++frames < LANDING_FRAMES) frame = requestAnimationFrame(attempt)
+        return
+      }
+      // On a control of the card on its way out it is as good as nowhere.
+      const now = document.activeElement
+      if (now && now !== document.body && !now.closest('[inert]')) return
+      const to = target.current(landing.to)
+      // Focus put there does not show the tooltip of a row's button.
+      if (to) returnFocus(to)
+    }
+    attempt()
+    cancel.current = () => cancelAnimationFrame(frame)
+  }, [landing, pending])
+  return (from: string, to: string) => setLanding({ from, to })
 }
 
 // How many rows the room under talk time holds. The box takes the room whatever is

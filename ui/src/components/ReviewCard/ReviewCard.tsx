@@ -62,7 +62,8 @@ export function ReviewCard({
       <div className={styles.answer}>
         <SectionHeader
           title="Select speaker"
-          action={<Tooltip text="New speaker"><IconButton icon="add" size="small" label="New speaker" onClick={onNewSpeaker} /></Tooltip>}
+          // Above, it would cover the length and the text of the clip.
+          action={<Tooltip text="New speaker" placement="below"><IconButton icon="add" size="small" label="New speaker" onClick={onNewSpeaker} /></Tooltip>}
         />
         {candidates.map(candidate => (
           <Candidate
@@ -73,10 +74,11 @@ export function ReviewCard({
             invited={candidate.invited}
             selected={candidate.id === selectedId}
             aria-pressed={candidate.id === selectedId}
+            data-review-choice
             onClick={() => onSelect?.(candidate.id)}
           />
         ))}
-        <Candidate kind="add" icon="more" onClick={onMore}>More speakers</Candidate>
+        <Candidate kind="add" icon="more" data-review-choice onClick={onMore}>More speakers</Candidate>
       </div>
       <div className={styles.actions}>
         <Button variant="secondary" className={styles.action} onClick={onSkip}>Skip</Button>
